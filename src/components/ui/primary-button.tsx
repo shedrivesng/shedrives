@@ -6,13 +6,19 @@ type Props = {
   label: string;
   onPress: () => void;
   trailingIcon?: React.ReactNode;
+  disabled?: boolean;
 };
 
-export function PrimaryButton({ label, onPress, trailingIcon }: Props) {
+export function PrimaryButton({ label, onPress, trailingIcon, disabled }: Props) {
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
+      disabled={disabled}
+      style={({ pressed }) => [
+        styles.button,
+        disabled && styles.disabled,
+        pressed && !disabled && styles.pressed,
+      ]}>
       <View style={styles.inner}>
         <Text style={styles.label}>{label}</Text>
         {trailingIcon ? <View style={styles.icon}>{trailingIcon}</View> : null}
@@ -32,6 +38,9 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.85,
+  },
+  disabled: {
+    opacity: 0.4,
   },
   inner: {
     flexDirection: 'row',

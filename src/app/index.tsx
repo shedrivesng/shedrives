@@ -25,7 +25,7 @@ export default function OnboardingScreen() {
   }, []);
 
   const finishOnboarding = useCallback(() => {
-    router.replace('/home');
+    router.replace('/login');
   }, []);
 
   const handleCta = useCallback(() => {

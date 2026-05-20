@@ -8,6 +8,10 @@ export const Colors = {
   mutedText: '#5a5a5a',
   inactiveDot: '#d9d9d9',
   pillBackground: '#f9eef4',
+  authBackground: '#fdf3f6',
+  inputBorder: '#f3d7e2',
+  inputBackground: '#ffffff',
+  success: '#16a34a',
 } as const;
 
 export const Fonts = {
