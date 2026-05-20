@@ -1,98 +1,113 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useRef, useState } from 'react';
+import { FlatList, StyleSheet, View, type ViewToken } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { OnboardingHeader } from '@/components/onboarding/onboarding-header';
+import { PaginationDots } from '@/components/onboarding/pagination-dots';
+import { SlideOne } from '@/components/onboarding/slide-one';
+import { SlideThree } from '@/components/onboarding/slide-three';
+import { SlideTwo } from '@/components/onboarding/slide-two';
+import { Colors, Spacing } from '@/constants/theme';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+const SLIDE_COUNT = 3;
+
+type SlideItem = { key: string };
+const SLIDES: SlideItem[] = [{ key: '0' }, { key: '1' }, { key: '2' }];
+
+export default function OnboardingScreen() {
+  const listRef = useRef<FlatList<SlideItem>>(null);
+  const [index, setIndex] = useState(0);
+
+  const goToIndex = useCallback((nextIndex: number) => {
+    listRef.current?.scrollToIndex({ index: nextIndex, animated: true });
+  }, []);
+
+  const finishOnboarding = useCallback(() => {
+    router.replace('/home');
+  }, []);
+
+  const handleCta = useCallback(() => {
+    if (index < SLIDE_COUNT - 1) {
+      goToIndex(index + 1);
+    } else {
+      finishOnboarding();
+    }
+  }, [index, goToIndex, finishOnboarding]);
+
+  const onViewableItemsChanged = useRef(
+    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
+      const first = viewableItems[0];
+      if (first?.index != null) setIndex(first.index);
+    }
+  ).current;
+
+  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 60 }).current;
+
+  const renderItem = useCallback(
+    ({ item }: { item: SlideItem }) => {
+      if (item.key === '0') return <SlideOne onCta={handleCta} />;
+      if (item.key === '1') return <SlideTwo onCta={handleCta} />;
+      return <SlideThree onCta={handleCta} />;
+    },
+    [handleCta]
   );
-}
 
-export default function HomeScreen() {
+  const isFinal = index === SLIDE_COUNT - 1;
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+    <View style={styles.root}>
+      <StatusBar style="dark" />
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+      <FlatList
+        ref={listRef}
+        data={SLIDES}
+        keyExtractor={(item) => item.key}
+        renderItem={renderItem}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onViewableItemsChanged={onViewableItemsChanged}
+        viewabilityConfig={viewabilityConfig}
+        bounces={false}
+      />
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
+      <View
+        pointerEvents="box-none"
+        style={[styles.headerOverlay, isFinal && styles.headerOverlaySolid]}>
+        <SafeAreaView edges={['top']}>
+          <OnboardingHeader isFinal={isFinal} onSkip={finishOnboarding} />
+        </SafeAreaView>
+      </View>
 
-        {Platform.OS === 'web' && <WebBadge />}
+      <SafeAreaView edges={['bottom']} style={styles.dotsArea}>
+        <PaginationDots count={SLIDE_COUNT} activeIndex={index} />
       </SafeAreaView>
-    </ThemedView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  root: {
     flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
+    backgroundColor: Colors.white,
   },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
+  headerOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 10,
+    backgroundColor: 'transparent',
   },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+  headerOverlaySolid: {
+    backgroundColor: Colors.white,
+    borderBottomWidth: 1,
+    borderBottomColor: '#ECECEC',
   },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+  dotsArea: {
+    backgroundColor: Colors.white,
+    paddingVertical: Spacing.lg,
   },
 });
