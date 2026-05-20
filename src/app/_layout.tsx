@@ -40,7 +40,7 @@ export default function RootLayout() {
           <Stack.Screen name="sign-up" />
           <Stack.Screen name="reset-password" />
           <Stack.Screen name="verify-otp" />
-          <Stack.Screen name="home" />
+          <Stack.Screen name="(tabs)" />
         </Stack>
       </SafeAreaProvider>
     </GestureHandlerRootView>
