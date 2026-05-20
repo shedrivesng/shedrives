@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { GoogleIcon } from '@/components/auth/google-icon';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
+import { useAnimatedPress } from '@/hooks/use-animated-press';
 
 type Provider = 'google' | 'apple';
 
@@ -17,25 +18,33 @@ const labels: Record<Provider, string> = {
 };
 
 export function SocialButton({ provider, onPress }: Props) {
+  const press = useAnimatedPress();
+
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-      <View style={styles.iconWrap}>
-        {provider === 'google' ? (
-          <GoogleIcon size={20} />
-        ) : (
-          <Ionicons name="logo-apple" size={20} color={Colors.black} />
-        )}
-      </View>
-      <Text style={styles.label}>{labels[provider]}</Text>
-    </Pressable>
+    <Animated.View style={[press.style, styles.wrap]}>
+      <Pressable
+        onPress={onPress}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
+        <View style={styles.iconWrap}>
+          {provider === 'google' ? (
+            <GoogleIcon size={20} />
+          ) : (
+            <Ionicons name="logo-apple" size={20} color={Colors.black} />
+          )}
+        </View>
+        <Text style={styles.label}>{labels[provider]}</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  button: {
+  wrap: {
     flex: 1,
+  },
+  button: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -48,7 +57,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
   },
   pressed: {
-    opacity: 0.7,
+    opacity: 0.85,
   },
   iconWrap: {
     width: 22,

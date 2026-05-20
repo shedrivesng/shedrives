@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
+import { useAnimatedPress } from '@/hooks/use-animated-press';
 
 type Props = {
   name: string;
@@ -11,24 +12,30 @@ type Props = {
 };
 
 export function PaymentMethodItem({ name, subtitle, isDefault, onPress }: Props) {
+  const press = useAnimatedPress(0.98);
+
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-      <View style={styles.cardIcon}>
-        <View style={styles.cardStrip} />
-      </View>
-      <View style={styles.text}>
-        <Text style={styles.name}>{name}</Text>
-        <Text style={styles.subtitle}>{subtitle}</Text>
-      </View>
-      {isDefault ? (
-        <View style={styles.defaultChip}>
-          <Text style={styles.defaultText}>DEFAULT</Text>
+    <Animated.View style={press.style}>
+      <Pressable
+        onPress={onPress}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        style={styles.row}>
+        <View style={styles.cardIcon}>
+          <View style={styles.cardStrip} />
         </View>
-      ) : null}
-      <Ionicons name="chevron-forward" size={18} color={Colors.mutedText} />
-    </Pressable>
+        <View style={styles.text}>
+          <Text style={styles.name}>{name}</Text>
+          <Text style={styles.subtitle}>{subtitle}</Text>
+        </View>
+        {isDefault ? (
+          <View style={styles.defaultChip}>
+            <Text style={styles.defaultText}>DEFAULT</Text>
+          </View>
+        ) : null}
+        <Ionicons name="chevron-forward" size={18} color={Colors.mutedText} />
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -42,9 +49,6 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     borderWidth: 1,
     borderColor: '#f0e6eb',
-  },
-  pressed: {
-    opacity: 0.9,
   },
   cardIcon: {
     width: 44,

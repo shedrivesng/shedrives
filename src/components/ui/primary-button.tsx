@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
+import { useAnimatedPress } from '@/hooks/use-animated-press';
 
 type Props = {
   label: string;
@@ -10,20 +11,26 @@ type Props = {
 };
 
 export function PrimaryButton({ label, onPress, trailingIcon, disabled }: Props) {
+  const press = useAnimatedPress();
+
   return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      style={({ pressed }) => [
-        styles.button,
-        disabled && styles.disabled,
-        pressed && !disabled && styles.pressed,
-      ]}>
-      <View style={styles.inner}>
-        <Text style={styles.label}>{label}</Text>
-        {trailingIcon ? <View style={styles.icon}>{trailingIcon}</View> : null}
-      </View>
-    </Pressable>
+    <Animated.View style={press.style}>
+      <Pressable
+        onPress={onPress}
+        disabled={disabled}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        style={({ pressed }) => [
+          styles.button,
+          disabled && styles.disabled,
+          pressed && !disabled && styles.pressed,
+        ]}>
+        <View style={styles.inner}>
+          <Text style={styles.label}>{label}</Text>
+          {trailingIcon ? <View style={styles.icon}>{trailingIcon}</View> : null}
+        </View>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -37,7 +44,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pressed: {
-    opacity: 0.85,
+    opacity: 0.9,
   },
   disabled: {
     opacity: 0.4,

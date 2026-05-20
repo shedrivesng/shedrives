@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
+import { useAnimatedPress } from '@/hooks/use-animated-press';
 
 export type RideFilter = 'all' | 'recent' | 'cancelled';
 
@@ -17,26 +18,41 @@ type Props = {
   onChange: (next: RideFilter) => void;
 };
 
+type ChipProps = {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+};
+
+function Chip({ label, active, onPress }: ChipProps) {
+  const press = useAnimatedPress();
+
+  return (
+    <Animated.View style={press.style}>
+      <Pressable
+        onPress={onPress}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        style={[styles.chip, active ? styles.chipActive : styles.chipInactive]}>
+        <Text style={[styles.label, active ? styles.labelActive : styles.labelInactive]}>
+          {label}
+        </Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 export function FilterChips({ value, onChange }: Props) {
   return (
     <View style={styles.row}>
-      {OPTIONS.map((opt) => {
-        const active = opt.value === value;
-        return (
-          <Pressable
-            key={opt.value}
-            onPress={() => onChange(opt.value)}
-            style={({ pressed }) => [
-              styles.chip,
-              active ? styles.chipActive : styles.chipInactive,
-              pressed && !active && styles.pressed,
-            ]}>
-            <Text style={[styles.label, active ? styles.labelActive : styles.labelInactive]}>
-              {opt.label}
-            </Text>
-          </Pressable>
-        );
-      })}
+      {OPTIONS.map((opt) => (
+        <Chip
+          key={opt.value}
+          label={opt.label}
+          active={opt.value === value}
+          onPress={() => onChange(opt.value)}
+        />
+      ))}
     </View>
   );
 }
@@ -56,9 +72,6 @@ const styles = StyleSheet.create({
   },
   chipInactive: {
     backgroundColor: Colors.lightGray,
-  },
-  pressed: {
-    opacity: 0.7,
   },
   label: {
     fontFamily: Fonts.semiBold,

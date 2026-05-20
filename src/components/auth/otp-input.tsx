@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Colors, Fonts, Radius } from '@/constants/theme';
 
@@ -27,13 +27,7 @@ export function OtpInput({ length = 6, value, onChange, autoFocus }: Props) {
         {Array.from({ length }).map((_, i) => {
           const char = value[i] ?? '';
           const isActive = focused && i === value.length;
-          return (
-            <View
-              key={i}
-              style={[styles.box, isActive && styles.boxActive, char && styles.boxFilled]}>
-              <Text style={styles.char}>{char}</Text>
-            </View>
-          );
+          return <Box key={i} char={char} isActive={isActive} />;
         })}
       </View>
       <TextInput
@@ -51,6 +45,39 @@ export function OtpInput({ length = 6, value, onChange, autoFocus }: Props) {
         caretHidden
       />
     </Pressable>
+  );
+}
+
+type BoxProps = { char: string; isActive: boolean };
+
+function Box({ char, isActive }: BoxProps) {
+  const filled = char.length > 0;
+  const scale = useRef(new Animated.Value(filled ? 1 : 1)).current;
+  const prevFilledRef = useRef(filled);
+
+  useEffect(() => {
+    if (filled && !prevFilledRef.current) {
+      scale.setValue(1.15);
+      Animated.spring(scale, {
+        toValue: 1,
+        useNativeDriver: true,
+        speed: 18,
+        bounciness: 10,
+      }).start();
+    }
+    prevFilledRef.current = filled;
+  }, [filled, scale]);
+
+  return (
+    <Animated.View
+      style={[
+        styles.box,
+        isActive && styles.boxActive,
+        filled && styles.boxFilled,
+        { transform: [{ scale }] },
+      ]}>
+      <Text style={styles.char}>{char}</Text>
+    </Animated.View>
   );
 }
 

@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
+import { useAnimatedPress } from '@/hooks/use-animated-press';
 
 type Props = {
   icon: React.ComponentProps<typeof Ionicons>['name'];
@@ -11,33 +12,38 @@ type Props = {
 };
 
 export function SavedPlaceCard({ icon, title, subtitle, onPress }: Props) {
+  const press = useAnimatedPress();
+
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
-      <View style={styles.iconCircle}>
-        <Ionicons name={icon} size={18} color={Colors.primary} />
-      </View>
-      <View style={styles.text}>
-        <Text style={styles.title}>{title}</Text>
-        <Text style={styles.subtitle}>{subtitle}</Text>
-      </View>
-    </Pressable>
+    <Animated.View style={[press.style, styles.wrap]}>
+      <Pressable
+        onPress={onPress}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        style={styles.card}>
+        <View style={styles.iconCircle}>
+          <Ionicons name={icon} size={18} color={Colors.primary} />
+        </View>
+        <View style={styles.text}>
+          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.subtitle}>{subtitle}</Text>
+        </View>
+      </Pressable>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
+  wrap: {
     flex: 1,
+  },
+  card: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
     padding: Spacing.md,
     backgroundColor: Colors.lightGray,
     borderRadius: Radius.md,
-  },
-  pressed: {
-    opacity: 0.85,
   },
   iconCircle: {
     width: 36,

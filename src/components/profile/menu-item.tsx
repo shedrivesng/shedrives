@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
+import { useAnimatedPress } from '@/hooks/use-animated-press';
 
 type Props = {
   icon: React.ComponentProps<typeof Ionicons>['name'];
@@ -11,19 +12,25 @@ type Props = {
 };
 
 export function MenuItem({ icon, title, subtitle, onPress }: Props) {
+  const press = useAnimatedPress(0.98);
+
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-      <View style={styles.iconCircle}>
-        <Ionicons name={icon} size={20} color={Colors.primary} />
-      </View>
-      <View style={styles.text}>
-        <Text style={styles.title}>{title}</Text>
-        <Text style={styles.subtitle}>{subtitle}</Text>
-      </View>
-      <Ionicons name="chevron-forward" size={18} color={Colors.mutedText} />
-    </Pressable>
+    <Animated.View style={press.style}>
+      <Pressable
+        onPress={onPress}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        style={styles.row}>
+        <View style={styles.iconCircle}>
+          <Ionicons name={icon} size={20} color={Colors.primary} />
+        </View>
+        <View style={styles.text}>
+          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.subtitle}>{subtitle}</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={Colors.mutedText} />
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -37,9 +44,6 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     borderWidth: 1,
     borderColor: '#f0e6eb',
-  },
-  pressed: {
-    opacity: 0.9,
   },
   iconCircle: {
     width: 40,

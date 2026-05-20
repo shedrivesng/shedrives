@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Animated, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 
@@ -26,6 +26,18 @@ function isValidNigerianNumber(digits: string): boolean {
   if (digits.length !== NG_DIGIT_COUNT) return false;
   const first = digits[0];
   return first === '7' || first === '8' || first === '9';
+}
+
+function FadeIn({ children }: { children: React.ReactNode }) {
+  const opacity = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(opacity, {
+      toValue: 1,
+      duration: 220,
+      useNativeDriver: true,
+    }).start();
+  }, [opacity]);
+  return <Animated.View style={{ opacity }}>{children}</Animated.View>;
 }
 
 export function PhoneInput({ onValid, autoFocus }: Props) {
@@ -76,10 +88,14 @@ export function PhoneInput({ onValid, autoFocus }: Props) {
             maxLength={12}
           />
           {status === 'validating' ? (
-            <ActivityIndicator size="small" color={Colors.primary} />
+            <FadeIn>
+              <ActivityIndicator size="small" color={Colors.primary} />
+            </FadeIn>
           ) : null}
           {status === 'valid' ? (
-            <Ionicons name="checkmark-circle" size={22} color={Colors.success} />
+            <FadeIn>
+              <Ionicons name="checkmark-circle" size={22} color={Colors.success} />
+            </FadeIn>
           ) : null}
         </View>
       </View>
