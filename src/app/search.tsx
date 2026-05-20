@@ -1,38 +1,148 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Colors, Fonts, Spacing } from '@/constants/theme';
+import { RecentPlaceItem } from '@/components/search/recent-place-item';
+import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
+
+type RecentPlace = {
+  id: string;
+  name: string;
+  address: string;
+};
+
+const INITIAL_RECENTS: RecentPlace[] = [
+  { id: '1', name: 'Eko Hotel & Suites', address: 'Plot 1415 Adetokunbo Ademola St, Victoria Island' },
+  { id: '2', name: 'Lekki Phase 1 Roundabout', address: 'Admiralty Way, Lekki Phase 1' },
+  { id: '3', name: 'Murtala Muhammed Airport', address: 'Airport Road, Ikeja' },
+  { id: '4', name: 'The Palms Shopping Mall', address: 'BIS Way, Lekki' },
+  { id: '5', name: 'Computer Village', address: 'Otigba Street, Ikeja' },
+];
 
 export default function SearchScreen() {
+  const [query, setQuery] = useState('');
+  const [recents, setRecents] = useState<RecentPlace[]>(INITIAL_RECENTS);
+
+  const removeRecent = (id: string) => {
+    setRecents((prev) => prev.filter((r) => r.id !== id));
+  };
+
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
-      <View style={styles.content}>
-        <Text style={styles.title}>Where to?</Text>
-        <Text style={styles.subtitle}>
-          Destination picker placeholder — we&apos;ll build this next.
-        </Text>
-        <Pressable onPress={() => router.back()} style={styles.backLink}>
-          <Text style={styles.backLinkText}>← Back</Text>
+
+      <View style={styles.header}>
+        <Pressable onPress={() => router.back()} hitSlop={10} style={styles.backButton}>
+          <Ionicons name="chevron-back" size={24} color={Colors.black} />
         </Pressable>
+        <View style={styles.searchField}>
+          <Ionicons name="search" size={18} color={Colors.primary} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Where to?"
+            placeholderTextColor={Colors.mutedText}
+            style={styles.input}
+            autoFocus
+            returnKeyType="search"
+          />
+          {query.length > 0 ? (
+            <Pressable onPress={() => setQuery('')} hitSlop={8}>
+              <Ionicons name="close-circle" size={18} color={Colors.mutedText} />
+            </Pressable>
+          ) : null}
+        </View>
       </View>
+
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}>
+        {recents.length > 0 ? (
+          <>
+            <Text style={styles.sectionLabel}>Recent</Text>
+            {recents.map((place) => (
+              <RecentPlaceItem
+                key={place.id}
+                name={place.name}
+                address={place.address}
+                onPress={() => {
+                  /* TODO: pick place */
+                }}
+                onRemove={() => removeRecent(place.id)}
+              />
+            ))}
+          </>
+        ) : (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyText}>No recent places yet.</Text>
+          </View>
+        )}
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: Colors.authBackground },
-  content: {
+  root: {
     flex: 1,
-    paddingHorizontal: Spacing.xl,
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-    gap: Spacing.lg,
+    backgroundColor: Colors.white,
   },
-  title: { fontFamily: Fonts.extraBold, fontSize: 26, color: Colors.black },
-  subtitle: { fontFamily: Fonts.regular, fontSize: 14, color: Colors.mutedText },
-  backLink: { paddingVertical: Spacing.sm },
-  backLinkText: { fontFamily: Fonts.bold, fontSize: 14, color: Colors.primary },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.md,
+  },
+  backButton: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchField: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 12,
+    backgroundColor: Colors.lightGray,
+    borderRadius: Radius.md,
+  },
+  input: {
+    flex: 1,
+    fontFamily: Fonts.regular,
+    fontSize: 15,
+    color: Colors.black,
+    padding: 0,
+  },
+  scroll: {
+    paddingHorizontal: Spacing.lg,
+    paddingBottom: Spacing.xl,
+  },
+  sectionLabel: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 13,
+    color: Colors.mutedText,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginTop: Spacing.md,
+    marginBottom: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
+  },
+  emptyState: {
+    paddingVertical: Spacing.xxxl,
+    alignItems: 'center',
+  },
+  emptyText: {
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    color: Colors.mutedText,
+  },
 });

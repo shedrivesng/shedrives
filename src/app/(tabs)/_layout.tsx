@@ -56,8 +56,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderTopColor: '#eee',
     borderTopWidth: 1,
-    height: 72,
-    paddingTop: 6,
-    paddingBottom: 10,
+    height: 92,
+    paddingTop: 12,
+    paddingBottom: 16,
   },
 });

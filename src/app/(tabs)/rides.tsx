@@ -1,22 +1,119 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Colors, Fonts } from '@/constants/theme';
+import { FilterChips, type RideFilter } from '@/components/rides/filter-chips';
+import { RideCard } from '@/components/rides/ride-card';
+import { TabsHeader } from '@/components/shared/tabs-header';
+import { Colors, Fonts, Spacing } from '@/constants/theme';
+import {
+  RIDE_HISTORY,
+  SECTION_LABELS,
+  SECTION_ORDER,
+  type RideSection,
+  type RideWithSection,
+} from '@/data/ride-history';
 
 export default function RidesScreen() {
+  const [filter, setFilter] = useState<RideFilter>('all');
+
+  const filtered = useMemo(() => {
+    if (filter === 'all') return RIDE_HISTORY;
+    if (filter === 'recent') {
+      return RIDE_HISTORY.filter((r) => r.section === 'this-week' && r.status === 'completed');
+    }
+    return RIDE_HISTORY.filter((r) => r.status === 'cancelled');
+  }, [filter]);
+
+  const grouped = useMemo(() => {
+    const map = new Map<RideSection, RideWithSection[]>();
+    for (const ride of filtered) {
+      const list = map.get(ride.section) ?? [];
+      list.push(ride);
+      map.set(ride.section, list);
+    }
+    return SECTION_ORDER.map((section) => ({
+      section,
+      rides: map.get(section) ?? [],
+    })).filter((g) => g.rides.length > 0);
+  }, [filtered]);
+
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
-      <View style={styles.content}>
-        <Text style={styles.title}>Rides</Text>
-        <Text style={styles.subtitle}>Your trip history will live here.</Text>
+      <StatusBar style="dark" />
+      <TabsHeader title="Rides" />
+
+      <View style={styles.filtersWrap}>
+        <FilterChips value={filter} onChange={setFilter} />
       </View>
+
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}>
+        {grouped.length === 0 ? (
+          <View style={styles.empty}>
+            <Text style={styles.emptyText}>No rides to show.</Text>
+          </View>
+        ) : (
+          grouped.map(({ section, rides }) => (
+            <View key={section} style={styles.section}>
+              <Text style={styles.sectionLabel}>{SECTION_LABELS[section].toUpperCase()}</Text>
+              <View style={styles.cards}>
+                {rides.map((ride) => (
+                  <RideCard
+                    key={ride.id}
+                    ride={ride}
+                    onDetails={() => {
+                      /* TODO: ride details */
+                    }}
+                    onReport={() => {
+                      /* TODO: report issue */
+                    }}
+                  />
+                ))}
+              </View>
+            </View>
+          ))
+        )}
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: Colors.white },
-  content: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  title: { fontFamily: Fonts.extraBold, fontSize: 24, color: Colors.black },
-  subtitle: { fontFamily: Fonts.regular, fontSize: 14, color: Colors.mutedText },
+  root: {
+    flex: 1,
+    backgroundColor: Colors.authBackground,
+  },
+  filtersWrap: {
+    paddingHorizontal: Spacing.xl,
+    paddingBottom: Spacing.md,
+  },
+  scroll: {
+    paddingHorizontal: Spacing.xl,
+    paddingBottom: Spacing.xxl,
+  },
+  section: {
+    gap: Spacing.md,
+    marginBottom: Spacing.xl,
+  },
+  sectionLabel: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 12,
+    color: Colors.primary,
+    letterSpacing: 0.8,
+  },
+  cards: {
+    gap: Spacing.md,
+  },
+  empty: {
+    paddingTop: Spacing.xxxl,
+    alignItems: 'center',
+  },
+  emptyText: {
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    color: Colors.mutedText,
+  },
 });
