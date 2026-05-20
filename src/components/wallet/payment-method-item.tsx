@@ -38,7 +38,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.md,
     padding: Spacing.lg,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.authBackground,
     borderRadius: Radius.md,
     borderWidth: 1,
     borderColor: '#f0e6eb',

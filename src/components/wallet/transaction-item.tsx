@@ -29,9 +29,9 @@ export function TransactionItem({ type, dateLabel, amountNgn, meta }: Props) {
     <View style={styles.row}>
       <View style={styles.iconCircle}>
         <Ionicons
-          name={type === 'topup' ? 'add' : 'car-sport'}
+          name={type === 'topup' ? 'add' : 'car-outline'}
           size={18}
-          color={type === 'topup' ? Colors.primary : Colors.mutedText}
+          color={Colors.primary}
         />
       </View>
       <View style={styles.text}>

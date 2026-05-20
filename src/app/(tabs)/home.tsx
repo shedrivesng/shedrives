@@ -81,6 +81,7 @@ const styles = StyleSheet.create({
   },
   sosRow: {
     flexDirection: 'row',
+    justifyContent: 'flex-end',
   },
   sheetWrap: {
     position: 'absolute',

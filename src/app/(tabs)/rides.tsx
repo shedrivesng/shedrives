@@ -84,7 +84,7 @@ export default function RidesScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: Colors.authBackground,
+    backgroundColor: Colors.white,
   },
   filtersWrap: {
     paddingHorizontal: Spacing.xl,
@@ -105,7 +105,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   cards: {
-    gap: Spacing.md,
+    gap: Spacing.xxl,
   },
   empty: {
     paddingTop: Spacing.xxxl,

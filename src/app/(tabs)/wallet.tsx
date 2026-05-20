@@ -70,7 +70,7 @@ export default function WalletScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: Colors.authBackground,
+    backgroundColor: Colors.white,
   },
   scroll: {
     paddingHorizontal: Spacing.xl,
@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   txList: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.authBackground,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#f0e6eb',

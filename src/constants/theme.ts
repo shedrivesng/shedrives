@@ -12,6 +12,7 @@ export const Colors = {
   inputBorder: '#f3d7e2',
   inputBackground: '#ffffff',
   success: '#16a34a',
+  danger: '#dc2626',
 } as const;
 
 export const Fonts = {

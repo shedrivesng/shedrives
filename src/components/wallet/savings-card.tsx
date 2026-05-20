@@ -26,7 +26,7 @@ export function SavingsCard({ amount, tier = 'Gold Tier' }: Props) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#eeeeee',
+    backgroundColor: Colors.lightGray,
     borderWidth: 1,
     borderColor: '#cfd3da',
     borderRadius: Radius.md,
