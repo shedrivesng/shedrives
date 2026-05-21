@@ -9,9 +9,17 @@ type Props = {
   onSos?: () => void;
   showBack?: boolean;
   showSos?: boolean;
+  rightSlot?: React.ReactNode;
 };
 
-export function TabsHeader({ title, onBack, onSos, showBack = false, showSos = true }: Props) {
+export function TabsHeader({
+  title,
+  onBack,
+  onSos,
+  showBack = false,
+  showSos = true,
+  rightSlot,
+}: Props) {
   return (
     <View style={styles.row}>
       <View style={styles.leftGroup}>
@@ -22,7 +30,9 @@ export function TabsHeader({ title, onBack, onSos, showBack = false, showSos = t
         ) : null}
         <Text style={styles.title}>{title}</Text>
       </View>
-      {showSos ? (
+      {rightSlot ? (
+        rightSlot
+      ) : showSos ? (
         <Pressable onPress={onSos} hitSlop={10} style={styles.iconButton}>
           <Text style={styles.asterisk}>✱</Text>
         </Pressable>

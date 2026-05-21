@@ -7,14 +7,16 @@ type Props = TextInputProps & {
   label: string;
 };
 
-export function TextField({ label, style, onFocus, onBlur, ...rest }: Props) {
+export function TextField({ label, style, onFocus, onBlur, editable, ...rest }: Props) {
   const [focused, setFocused] = useState(false);
+  const disabled = editable === false;
 
   return (
     <View style={styles.wrap}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
         placeholderTextColor="#bdbdbd"
+        editable={editable}
         onFocus={(e) => {
           setFocused(true);
           onFocus?.(e);
@@ -23,7 +25,12 @@ export function TextField({ label, style, onFocus, onBlur, ...rest }: Props) {
           setFocused(false);
           onBlur?.(e);
         }}
-        style={[styles.input, focused && styles.inputFocused, style]}
+        style={[
+          styles.input,
+          focused && !disabled && styles.inputFocused,
+          disabled && styles.inputDisabled,
+          style,
+        ]}
         {...rest}
       />
     </View>
@@ -53,5 +60,10 @@ const styles = StyleSheet.create({
   inputFocused: {
     borderWidth: 2,
     borderColor: Colors.primary,
+  },
+  inputDisabled: {
+    backgroundColor: Colors.lightGray,
+    borderColor: 'transparent',
+    color: Colors.mutedText,
   },
 });

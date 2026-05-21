@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -66,9 +67,7 @@ export default function ProfileScreen() {
               icon={entry.icon}
               title={entry.title}
               subtitle={entry.subtitle}
-              onPress={() => {
-                /* TODO: navigate to sub-page */
-              }}
+              onPress={() => router.push(entry.route as Href)}
             />
           ))}
         </View>
