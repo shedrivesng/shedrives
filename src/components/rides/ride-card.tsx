@@ -5,6 +5,22 @@ import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 
 export type RideStatus = 'completed' | 'cancelled';
 
+export type PaymentLineItem = {
+  label: string;
+  amount: number;
+};
+
+export type PaymentBreakdown = {
+  baseFare: number;
+  discount?: PaymentLineItem;
+  fees?: PaymentLineItem[];
+  total: number;
+  method: {
+    label: string;
+    icon: React.ComponentProps<typeof Ionicons>['name'];
+  };
+};
+
 export type Ride = {
   id: string;
   status: RideStatus;
@@ -17,6 +33,7 @@ export type Ride = {
   dateLabel: string;
   pickup: string;
   destination: string;
+  payment?: PaymentBreakdown;
 };
 
 type Props = {

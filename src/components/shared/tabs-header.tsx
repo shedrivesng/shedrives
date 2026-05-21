@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { SosButton } from '@/components/home/sos-button';
 import { Colors, Fonts, Spacing } from '@/constants/theme';
 
 type Props = {
@@ -30,13 +31,7 @@ export function TabsHeader({
         ) : null}
         <Text style={styles.title}>{title}</Text>
       </View>
-      {rightSlot ? (
-        rightSlot
-      ) : showSos ? (
-        <Pressable onPress={onSos} hitSlop={10} style={styles.iconButton}>
-          <Text style={styles.asterisk}>✱</Text>
-        </Pressable>
-      ) : null}
+      {rightSlot ? rightSlot : showSos ? <SosButton onPress={onSos} /> : null}
     </View>
   );
 }
@@ -65,11 +60,5 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.extraBold,
     fontSize: 24,
     color: Colors.black,
-  },
-  asterisk: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 22,
-    color: Colors.primary,
-    lineHeight: 22,
   },
 });

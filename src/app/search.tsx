@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -15,11 +15,11 @@ type RecentPlace = {
 };
 
 const INITIAL_RECENTS: RecentPlace[] = [
-  { id: '1', name: 'Eko Hotel & Suites', address: 'Plot 1415 Adetokunbo Ademola St, Victoria Island' },
-  { id: '2', name: 'Lekki Phase 1 Roundabout', address: 'Admiralty Way, Lekki Phase 1' },
-  { id: '3', name: 'Murtala Muhammed Airport', address: 'Airport Road, Ikeja' },
-  { id: '4', name: 'The Palms Shopping Mall', address: 'BIS Way, Lekki' },
-  { id: '5', name: 'Computer Village', address: 'Otigba Street, Ikeja' },
+  { id: '1', name: 'Garden City Mall', address: 'Aba Road, Port Harcourt' },
+  { id: '2', name: 'Port Harcourt Airport', address: 'Omagwa, Port Harcourt' },
+  { id: '3', name: 'Pleasure Park', address: 'GRA Phase 2, Port Harcourt' },
+  { id: '4', name: 'Genesis Restaurant', address: 'Aba Road, GRA, Port Harcourt' },
+  { id: '5', name: 'Hotel Presidential', address: 'Aba Road, Port Harcourt' },
 ];
 
 export default function SearchScreen() {
@@ -69,9 +69,12 @@ export default function SearchScreen() {
                 key={place.id}
                 name={place.name}
                 address={place.address}
-                onPress={() => {
-                  /* TODO: pick place */
-                }}
+                onPress={() =>
+                  router.replace({
+                    pathname: '/booking',
+                    params: { destLabel: place.name, destAddress: place.address },
+                  } as Href)
+                }
                 onRemove={() => removeRecent(place.id)}
               />
             ))}

@@ -1,3 +1,4 @@
+import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -64,9 +65,7 @@ export default function RidesScreen() {
                   <RideCard
                     key={ride.id}
                     ride={ride}
-                    onDetails={() => {
-                      /* TODO: ride details */
-                    }}
+                    onDetails={() => router.push(`/rides/${ride.id}` as Href)}
                     onReport={() => {
                       /* TODO: report issue */
                     }}

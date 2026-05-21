@@ -26,6 +26,12 @@ export const RIDE_HISTORY: RideWithSection[] = [
     pickup: 'The Autograph, GRA, Rd',
     destination: 'Bonn Boutique, Ada George Rd.',
     section: 'this-week',
+    payment: {
+      baseFare: 4000,
+      fees: [{ label: 'Waiting fee', amount: 250 }],
+      total: 4250,
+      method: { label: 'Mastercard •• 4242', icon: 'card-outline' },
+    },
   },
   {
     id: 'r-002',
@@ -40,6 +46,12 @@ export const RIDE_HISTORY: RideWithSection[] = [
     pickup: 'Ust Main Gate, Ikwerre Road',
     destination: 'House on the Rock, GRA',
     section: 'this-week',
+    payment: {
+      baseFare: 6500,
+      fees: [{ label: 'Peak hour surcharge', amount: 320 }],
+      total: 6820,
+      method: { label: 'Visa •• 8821', icon: 'card-outline' },
+    },
   },
   {
     id: 'r-003',
@@ -63,6 +75,12 @@ export const RIDE_HISTORY: RideWithSection[] = [
     pickup: '28 Kaduna St, D-Line',
     destination: '31 Unique St, off Aker Rd',
     section: 'earlier-this-month',
+    payment: {
+      baseFare: 3000,
+      fees: [{ label: 'Waiting fee', amount: 110 }],
+      total: 3110,
+      method: { label: 'Mastercard •• 4242', icon: 'card-outline' },
+    },
   },
   {
     id: 'r-005',
@@ -77,6 +95,12 @@ export const RIDE_HISTORY: RideWithSection[] = [
     pickup: 'Garden City Mall, Aba Rd',
     destination: 'Hotel Presidential, Aba Rd',
     section: 'older',
+    payment: {
+      baseFare: 2800,
+      discount: { label: 'Loyalty discount', amount: 320 },
+      total: 2480,
+      method: { label: 'Bank transfer — Access Bank', icon: 'business-outline' },
+    },
   },
   {
     id: 'r-006',

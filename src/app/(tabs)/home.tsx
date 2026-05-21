@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import MapView from 'react-native-maps';
@@ -11,13 +11,23 @@ import { SavedPlaceCard } from '@/components/home/saved-place-card';
 import { SearchBar } from '@/components/home/search-bar';
 import { SosButton } from '@/components/home/sos-button';
 import { Spacing } from '@/constants/theme';
+import { SAVED_PLACES_SEED, type SavedPlace } from '@/data/profile';
 
-const LAGOS_REGION = {
-  latitude: 6.5244,
-  longitude: 3.3792,
+const PH_REGION = {
+  latitude: 4.8156,
+  longitude: 7.0498,
   latitudeDelta: 0.05,
   longitudeDelta: 0.05,
 };
+
+const HOME_PINS = SAVED_PLACES_SEED.slice(0, 2);
+
+function bookPlace(place: SavedPlace) {
+  router.push({
+    pathname: '/booking',
+    params: { destLabel: place.label, destAddress: place.address },
+  } as Href);
+}
 
 const SHEET_COLLAPSED = 300;
 const SHEET_EXPANDED = 540;
@@ -29,7 +39,7 @@ export default function HomeScreen() {
     <View style={styles.root}>
       <StatusBar style="dark" />
 
-      <MapView style={StyleSheet.absoluteFillObject} initialRegion={LAGOS_REGION} />
+      <MapView style={StyleSheet.absoluteFillObject} initialRegion={PH_REGION} />
 
       <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.topOverlay}>
         <View style={styles.sosRow} pointerEvents="box-none">
@@ -41,8 +51,15 @@ export default function HomeScreen() {
       <View style={styles.sheetWrap} pointerEvents="box-none">
         <DraggableSheet collapsedHeight={SHEET_COLLAPSED} expandedHeight={SHEET_EXPANDED}>
           <View style={styles.placesRow}>
-            <SavedPlaceCard icon="home" title="Home" subtitle="Saved place" />
-            <SavedPlaceCard icon="briefcase" title="Work" subtitle="Saved place" />
+            {HOME_PINS.map((place) => (
+              <SavedPlaceCard
+                key={place.id}
+                icon={place.icon}
+                title={place.label}
+                subtitle="Saved place"
+                onPress={() => bookPlace(place)}
+              />
+            ))}
           </View>
 
           <SafetyBanner />
