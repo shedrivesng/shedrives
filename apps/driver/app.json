@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "SheDrives Driver",
+    "slug": "shedrives-driver",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "shedrivesdriver",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "ng.shedrives.driver"
+    },
+    "android": {
+      "predictiveBackGestureEnabled": false,
+      "package": "ng.shedrives.driver"
+    },
+    "web": {
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
