@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { TextField } from '@/components/auth/text-field';
+import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { TabsHeader } from '@/components/shared/tabs-header';
 import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { SosButton } from '@/components/home/sos-button';
+import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 
 type Props = {

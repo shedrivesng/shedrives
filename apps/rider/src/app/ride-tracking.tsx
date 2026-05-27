@@ -5,7 +5,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-na
 import MapView from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { SosButton } from '@/components/home/sos-button';
+import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { NEARBY_DRIVERS, RIDE_TYPES } from '@/data/booking';
 

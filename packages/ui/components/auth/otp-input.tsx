@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Colors, Fonts, Radius } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Radius } from '../../constants/theme';
 
 type Props = {
   length?: number;

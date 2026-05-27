@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Radius, Spacing } from '../../constants/theme';
 
 type Props = {
   onValid: (digitsOnly: string) => void;

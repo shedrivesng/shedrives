@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Spacing } from '../../constants/theme';
 
 type Props = {
   promptText: string;

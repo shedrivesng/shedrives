@@ -4,13 +4,13 @@ import { useCallback, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppHeader } from '@/components/auth/app-header';
-import { DividerWithText } from '@/components/auth/divider-with-text';
-import { FormFooter } from '@/components/auth/form-footer';
-import { InfoAlert } from '@/components/auth/info-alert';
-import { PhoneInput } from '@/components/auth/phone-input';
-import { SocialButton } from '@/components/auth/social-button';
-import { TextField } from '@/components/auth/text-field';
+import { AppHeader } from '@shedrives/ui/components/auth/app-header';
+import { DividerWithText } from '@shedrives/ui/components/auth/divider-with-text';
+import { FormFooter } from '@shedrives/ui/components/auth/form-footer';
+import { InfoAlert } from '@shedrives/ui/components/auth/info-alert';
+import { PhoneInput } from '@shedrives/ui/components/auth/phone-input';
+import { SocialButton } from '@shedrives/ui/components/auth/social-button';
+import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 
 const ROUTE_DELAY_MS = 600;

@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Colors, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Spacing } from '../../constants/theme';
 
 type Props = {
   rightSlot?: React.ReactNode;
@@ -23,7 +23,7 @@ export function AppHeader({ rightSlot, showBack, onBack }: Props) {
       <View style={styles.rightSide}>
         {rightSlot ?? (
           <Image
-            source={require('@/assets/images/logo.png')}
+            source={require('../../assets/logo.png')}
             style={styles.logo}
             contentFit="contain"
           />

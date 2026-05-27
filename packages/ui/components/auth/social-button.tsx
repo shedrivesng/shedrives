@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { GoogleIcon } from '@/components/auth/google-icon';
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
-import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
+import { GoogleIcon } from './google-icon';
+import { Colors, Fonts, Radius, Spacing } from '../../constants/theme';
+import { useAnimatedPress } from '../../hooks/use-animated-press';
 
 type Provider = 'google' | 'apple';
 

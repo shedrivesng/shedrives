@@ -9,7 +9,7 @@ import { PromoCard } from '@/components/home/promo-card';
 import { SafetyBanner } from '@/components/home/safety-banner';
 import { SavedPlaceCard } from '@/components/home/saved-place-card';
 import { SearchBar } from '@/components/home/search-bar';
-import { SosButton } from '@/components/home/sos-button';
+import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { Spacing } from '@shedrives/ui/constants/theme';
 import { SAVED_PLACES_SEED, type SavedPlace } from '@/data/profile';
 

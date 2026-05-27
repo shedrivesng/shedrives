@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppHeader } from '@/components/auth/app-header';
-import { OtpInput } from '@/components/auth/otp-input';
+import { AppHeader } from '@shedrives/ui/components/auth/app-header';
+import { OtpInput } from '@shedrives/ui/components/auth/otp-input';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 
