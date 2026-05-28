@@ -1,22 +1,37 @@
+import * as Haptics from 'expo-haptics';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import { DriverHeader } from '@/components/shared/driver-header';
+import { Entrance } from '@/components/shared/entrance';
 import { EarningsCard } from '@/components/home/earnings-card';
+import { HomeSkeleton } from '@/components/home/home-skeleton';
 import { LocationCard } from '@/components/home/location-card';
 import { RideRequestCard } from '@/components/home/ride-request-card';
 import { driverLocation, rideRequests, todayStats } from '@/data/home';
 
 export default function DriverHomeTab() {
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setLoading(false), 900);
+    return () => clearTimeout(t);
+  }, []);
+
   const handleAccept = useCallback((_id: string) => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     // TODO: accept ride request
   }, []);
   const handleDecline = useCallback((_id: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     // TODO: decline ride request
+  }, []);
+  const handleSos = useCallback(() => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    // TODO: trigger SOS
   }, []);
 
   return (
@@ -24,40 +39,49 @@ export default function DriverHomeTab() {
       <StatusBar style="dark" />
 
       <SafeAreaView edges={['top']}>
-        <DriverHeader onSos={() => { /* TODO: trigger SOS */ }} />
+        <DriverHeader title="Home" onSos={handleSos} />
       </SafeAreaView>
 
+      {loading ? (
+        <HomeSkeleton />
+      ) : (
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
-        <LocationCard location={driverLocation} />
+        <Entrance delay={0}>
+          <LocationCard location={driverLocation} />
+        </Entrance>
 
-        <EarningsCard
-          earnings={todayStats.earnings}
-          totalRides={todayStats.totalRides}
-          activeTime={todayStats.activeTime}
-        />
+        <Entrance delay={80}>
+          <EarningsCard
+            earnings={todayStats.earnings}
+            totalRides={todayStats.totalRides}
+            activeTime={todayStats.activeTime}
+          />
+        </Entrance>
 
-        <View style={styles.sectionRow}>
+        <Entrance delay={160} style={styles.sectionRow}>
           <Text style={styles.sectionTitle}>Nearby Ride Requests</Text>
           <View style={styles.pill}>
             <Text style={styles.pillText}>{rideRequests.length} Active</Text>
           </View>
-        </View>
+        </Entrance>
 
-        {rideRequests.map((request) => (
-          <RideRequestCard
-            key={request.id}
-            name={request.name}
-            rating={request.rating}
-            price={request.price}
-            distanceMiles={request.distanceMiles}
-            etaMin={request.etaMin}
-            onAccept={() => handleAccept(request.id)}
-            onDecline={() => handleDecline(request.id)}
-          />
+        {rideRequests.map((request, index) => (
+          <Entrance key={request.id} delay={240 + index * 80}>
+            <RideRequestCard
+              name={request.name}
+              rating={request.rating}
+              price={request.price}
+              distanceMiles={request.distanceMiles}
+              etaMin={request.etaMin}
+              onAccept={() => handleAccept(request.id)}
+              onDecline={() => handleDecline(request.id)}
+            />
+          </Entrance>
         ))}
       </ScrollView>
+      )}
     </View>
   );
 }

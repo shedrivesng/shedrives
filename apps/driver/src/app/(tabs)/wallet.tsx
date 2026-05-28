@@ -1,33 +1,61 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 
 import { DriverHeader } from '@/components/shared/driver-header';
+import { Entrance } from '@/components/shared/entrance';
 import { BalanceCard } from '@/components/wallet/balance-card';
 import { BonusCard } from '@/components/wallet/bonus-card';
 import { PayoutItem } from '@/components/wallet/payout-item';
 import { RatingCard } from '@/components/wallet/rating-card';
 import { StatCard } from '@/components/wallet/stat-card';
+import { WalletSkeleton } from '@/components/wallet/wallet-skeleton';
 import { bonus, formatNaira, payouts, walletSummary } from '@/data/wallet';
 
 export default function WalletTab() {
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setLoading(false), 900);
+    return () => clearTimeout(t);
+  }, []);
+
+  const handleSos = useCallback(() => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    // TODO: trigger SOS
+  }, []);
+  const handleWithdraw = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    // TODO: withdraw
+  }, []);
+  const handleViewAll = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    // TODO: open payout history
+  }, []);
+
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
 
       <SafeAreaView edges={['top']}>
-        <DriverHeader onSos={() => { /* TODO: trigger SOS */ }} />
+        <DriverHeader title="Wallet" onSos={handleSos} />
       </SafeAreaView>
 
+      {loading ? (
+        <WalletSkeleton />
+      ) : (
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
-        <BalanceCard balance={walletSummary.balance} onWithdraw={() => { /* TODO: withdraw */ }} />
+        <Entrance delay={0}>
+          <BalanceCard balance={walletSummary.balance} onWithdraw={handleWithdraw} />
+        </Entrance>
 
-        <View style={styles.statsRow}>
+        <Entrance delay={80} style={styles.statsRow}>
           <StatCard
             icon={<Ionicons name="car-outline" size={22} color={Colors.primary} />}
             label="Rides Completed"
@@ -38,14 +66,16 @@ export default function WalletTab() {
             label="Tips Earned"
             value={formatNaira(walletSummary.tipsEarned)}
           />
-        </View>
+        </Entrance>
 
-        <RatingCard rating={walletSummary.rating} badge="TOP DRIVER" />
+        <Entrance delay={160}>
+          <RatingCard rating={walletSummary.rating} badge="TOP DRIVER" />
+        </Entrance>
 
-        <View style={styles.section}>
+        <Entrance delay={240} style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Recent Payouts</Text>
-            <Pressable hitSlop={8}>
+            <Pressable hitSlop={8} onPress={handleViewAll}>
               <Text style={styles.viewAll}>View All</Text>
             </Pressable>
           </View>
@@ -64,15 +94,18 @@ export default function WalletTab() {
               </View>
             ))}
           </View>
-        </View>
+        </Entrance>
 
-        <BonusCard
-          title={bonus.title}
-          description={bonus.description}
-          ridesDone={bonus.ridesDone}
-          ridesTotal={bonus.ridesTotal}
-        />
+        <Entrance delay={320}>
+          <BonusCard
+            title={bonus.title}
+            description={bonus.description}
+            ridesDone={bonus.ridesDone}
+            ridesTotal={bonus.ridesTotal}
+          />
+        </Entrance>
       </ScrollView>
+      )}
     </View>
   );
 }

@@ -12,7 +12,7 @@ export function StatCard({ label, value, accent }: Props) {
   return (
     <View style={styles.card}>
       <Text style={styles.label}>{label}</Text>
-      <Text style={[styles.value, accent && styles.valueAccent]}>{value}</Text>
+      <Text style={[styles.value]}>{value}</Text>
     </View>
   );
 }

@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
+import { useCallback } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -10,23 +12,37 @@ import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 import { MenuItem } from '@/components/profile/menu-item';
 import { StatCard } from '@/components/profile/stat-card';
 import { DriverHeader } from '@/components/shared/driver-header';
+import { Entrance } from '@/components/shared/entrance';
 import { driverProfile, profileMenu } from '@/data/profile';
 
 const AVATAR_SOURCE = require('@/assets/images/placeholder.webp');
 
 export default function ProfileTab() {
+  const handleSos = useCallback(() => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    // TODO: trigger SOS
+  }, []);
+  const handleMenuTap = useCallback((_id: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    // TODO: open ${_id}
+  }, []);
+  const handleLogout = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    // TODO: logout flow
+  }, []);
+
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
 
       <SafeAreaView edges={['top']}>
-        <DriverHeader onSos={() => { /* TODO: trigger SOS */ }} />
+        <DriverHeader title="Profile" onSos={handleSos} />
       </SafeAreaView>
 
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
-        <View style={styles.avatarBlock}>
+        <Entrance delay={0} style={styles.avatarBlock}>
           <View style={styles.avatarRing}>
             <Image source={AVATAR_SOURCE} style={styles.avatar} contentFit="cover" />
             <View style={styles.verifiedBadge}>
@@ -47,33 +63,33 @@ export default function ProfileTab() {
               </>
             ) : null}
           </View>
-        </View>
+        </Entrance>
 
-        <View style={styles.statsRow}>
+        <Entrance delay={80} style={styles.statsRow}>
           <StatCard label="TOTAL RIDES" value={driverProfile.stats.totalRides} />
           <StatCard label="IMPACT" value={driverProfile.stats.impact} accent />
-        </View>
+        </Entrance>
 
-        <View style={styles.menuList}>
+        <Entrance delay={160} style={styles.menuList}>
           {profileMenu.map((entry) => (
             <MenuItem
               key={entry.id}
               icon={entry.icon}
               title={entry.title}
               subtitle={entry.subtitle}
-              onPress={() => { /* TODO: open ${entry.id} */ }}
+              onPress={() => handleMenuTap(entry.id)}
             />
           ))}
-        </View>
+        </Entrance>
 
-        <View style={styles.logoutWrap}>
+        <Entrance delay={240} style={styles.logoutWrap}>
           <OutlineButton
             label="Logout"
             leadingIcon="log-out-outline"
             fullWidth
-            onPress={() => { /* TODO: logout flow */ }}
+            onPress={handleLogout}
           />
-        </View>
+        </Entrance>
       </ScrollView>
     </View>
   );
