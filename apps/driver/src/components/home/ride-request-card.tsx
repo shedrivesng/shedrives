@@ -72,7 +72,7 @@ export function RideRequestCard({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: Colors.lightGray,
+    backgroundColor: Colors.pillBackground,
     borderRadius: Radius.lg,
     padding: Spacing.lg,
     gap: Spacing.md,
@@ -91,7 +91,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: Radius.pill,
-    backgroundColor: Colors.pillBackground,
+    backgroundColor: Colors.white,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
   },
   accept: {
     backgroundColor: Colors.primary,
-    borderRadius: Radius.md,
+    borderRadius: Radius.xl,
     paddingVertical: 14,
     alignItems: 'center',
   },
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderWidth: 1,
     borderColor: '#e2e2e2',
-    borderRadius: Radius.md,
+    borderRadius: Radius.xl,
     paddingVertical: 14,
     alignItems: 'center',
   },

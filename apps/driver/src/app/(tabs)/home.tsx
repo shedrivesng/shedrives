@@ -12,22 +12,45 @@ import { EarningsCard } from '@/components/home/earnings-card';
 import { HomeSkeleton } from '@/components/home/home-skeleton';
 import { LocationCard } from '@/components/home/location-card';
 import { RideRequestCard } from '@/components/home/ride-request-card';
-import { driverLocation, rideRequests, todayStats } from '@/data/home';
+import { driverLocation, rideRequests, todayStats, RideRequest } from '@/data/home';
+import { AcceptRideModal } from '@/components/home/accept-ride-modal';
+import { DeclineRideModal } from '@/components/home/decline-ride-modal';
 
 export default function DriverHomeTab() {
   const [loading, setLoading] = useState(true);
+  const [selectedRequest, setSelectedRequest] = useState<RideRequest | null>(null);
+  const [showAcceptModal, setShowAcceptModal] = useState(false);
+  const [showDeclineModal, setShowDeclineModal] = useState(false);
+
   useEffect(() => {
     const t = setTimeout(() => setLoading(false), 900);
     return () => clearTimeout(t);
   }, []);
 
-  const handleAccept = useCallback((_id: string) => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    // TODO: accept ride request
-  }, []);
-  const handleDecline = useCallback((_id: string) => {
+  const handleAccept = useCallback((request: RideRequest) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    // TODO: decline ride request
+    setSelectedRequest(request);
+    setShowAcceptModal(true);
+  }, []);
+
+  const handleDecline = useCallback((request: RideRequest) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setSelectedRequest(request);
+    setShowDeclineModal(true);
+  }, []);
+
+  const confirmAccept = useCallback(() => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setShowAcceptModal(false);
+    setSelectedRequest(null);
+    // TODO: Actually accept
+  }, []);
+
+  const confirmDecline = useCallback(() => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setShowDeclineModal(false);
+    setSelectedRequest(null);
+    // TODO: Actually decline
   }, []);
   const handleSos = useCallback(() => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -75,13 +98,26 @@ export default function DriverHomeTab() {
               price={request.price}
               distanceMiles={request.distanceMiles}
               etaMin={request.etaMin}
-              onAccept={() => handleAccept(request.id)}
-              onDecline={() => handleDecline(request.id)}
+              onAccept={() => handleAccept(request)}
+              onDecline={() => handleDecline(request)}
             />
           </Entrance>
         ))}
       </ScrollView>
       )}
+
+      <AcceptRideModal
+        visible={showAcceptModal}
+        request={selectedRequest}
+        onClose={() => setShowAcceptModal(false)}
+        onConfirm={confirmAccept}
+      />
+
+      <DeclineRideModal
+        visible={showDeclineModal}
+        onClose={() => setShowDeclineModal(false)}
+        onConfirmDecline={confirmDecline}
+      />
     </View>
   );
 }
