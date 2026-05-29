@@ -37,11 +37,11 @@ export function FilterTabs({ value, onChange }: Props) {
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    gap: 4,
+    gap: Spacing.md,
   },
   chip: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.sm + 2,
     borderRadius: Radius.pill,
   },
   chipActive: {
@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: Fonts.semiBold,
-    fontSize: 11,
+    fontSize: 14,
   },
   labelActive: {
     color: Colors.white,

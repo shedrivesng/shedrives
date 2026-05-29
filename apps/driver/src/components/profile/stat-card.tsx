@@ -36,12 +36,12 @@ const styles = StyleSheet.create({
   },
   value: {
     fontFamily: Fonts.extraBold,
-    fontSize: 24,
+    fontSize: 20,
     color: Colors.black,
   },
   valueAccent: {
     color: Colors.primary,
     fontFamily: Fonts.extraBold,
-    fontSize: 24,
+    fontSize: 20,
   },
 });

@@ -44,7 +44,7 @@ export function DeclineRideModal({ visible, onClose, onConfirmDecline }: Props) 
                 onPress={onClose}
                 onPressIn={cancelPress.onPressIn}
                 onPressOut={cancelPress.onPressOut}>
-                <Text style={styles.cancelText}>No, Keep It</Text>
+                <Text style={styles.cancelText}>No</Text>
               </Pressable>
             </Animated.View>
             <Animated.View style={[styles.buttonWrap, confirmPress.style]}>

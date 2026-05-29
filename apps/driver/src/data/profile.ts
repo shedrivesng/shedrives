@@ -45,7 +45,7 @@ export const profileMenu: ProfileMenuEntry[] = [
     id: 'subscription',
     icon: 'card',
     title: 'Subscriptions',
-    subtitle: 'Monthly or Yearly payment',
+    subtitle: 'Manage monthly or yearly plan',
     route: '/subscriptions',
   },
   {

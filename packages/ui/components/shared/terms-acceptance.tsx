@@ -48,7 +48,7 @@ export function TermsAcceptance({ doc, accepted, onToggle }: Props) {
             <LegalDocumentView doc={doc} />
           </ScrollView>
           <View style={styles.modalFooter}>
-            <PrimaryButton label="Close" onPress={() => setOpen(false)} />
+            <PrimaryButton label="Okay" onPress={() => setOpen(false)} />
           </View>
         </SafeAreaView>
       </Modal>
@@ -96,6 +96,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.sm,
+    marginTop: 20,
   },
   closeBtn: {
     padding: Spacing.xs,

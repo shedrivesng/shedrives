@@ -50,6 +50,7 @@ export default function RootLayout() {
           <Stack.Screen name="personal-info" />
           <Stack.Screen name="verify-email" />
           <Stack.Screen name="terms" />
+          <Stack.Screen name="subscriptions" />
           <Stack.Screen name="contact-support" />
         </Stack>
         </EmailVerificationProvider>
