@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -17,6 +18,12 @@ import { recentTrips, tripStats, type RideFilter } from '@/data/rides';
 export default function RidesTab() {
   const [filter, setFilter] = useState<RideFilter>('today');
 
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setLoading(false), 900);
+    return () => clearTimeout(t);
+  }, []);
+
   const handleSos = useCallback(() => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     // TODO: trigger SOS
@@ -25,9 +32,9 @@ export default function RidesTab() {
     Haptics.selectionAsync();
     setFilter(next);
   }, []);
-  const handleDetails = useCallback((_id: string) => {
+  const handleDetails = useCallback((id: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    // TODO: open trip details
+    router.push({ pathname: '/rides/[id]', params: { id } });
   }, []);
 
   return (
@@ -38,6 +45,9 @@ export default function RidesTab() {
         <DriverHeader title="Ride History" onSos={handleSos} />
       </SafeAreaView>
 
+      {loading ? (
+        <RidesSkeleton />
+      ) : (
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
@@ -62,6 +72,7 @@ export default function RidesTab() {
           ))}
         </View>
       </ScrollView>
+      )}
     </View>
   );
 }

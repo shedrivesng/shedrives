@@ -12,7 +12,7 @@ export function StatCard({ label, value, accent }: Props) {
   return (
     <View style={styles.card}>
       <Text style={styles.label}>{label}</Text>
-      <Text style={[styles.value]}>{value}</Text>
+      <Text style={[accent ? styles.valueAccent : styles.value]}>{value}</Text>
     </View>
   );
 }
@@ -41,5 +41,7 @@ const styles = StyleSheet.create({
   },
   valueAccent: {
     color: Colors.primary,
+    fontFamily: Fonts.extraBold,
+    fontSize: 24,
   },
 });

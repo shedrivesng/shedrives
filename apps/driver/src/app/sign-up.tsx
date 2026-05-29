@@ -7,10 +7,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppHeader } from '@shedrives/ui/components/auth/app-header';
 import { PhoneInput } from '@shedrives/ui/components/auth/phone-input';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
+import { TermsAcceptance } from '@shedrives/ui/components/shared/terms-acceptance';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 
 import { ImageUpload } from '@/components/auth/image-upload';
+import { driverTerms } from '@/data/terms';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -20,6 +22,7 @@ export default function SignUpStepOne() {
   const [email, setEmail] = useState('');
   const [address, setAddress] = useState('');
   const [phoneDigits, setPhoneDigits] = useState('');
+  const [accepted, setAccepted] = useState(false);
 
   // PhoneInput reports digits only once they form a valid number.
   const handleValidPhone = useCallback((digits: string) => setPhoneDigits(digits), []);
@@ -28,7 +31,8 @@ export default function SignUpStepOne() {
     fullName.trim().length >= 2 &&
     EMAIL_RE.test(email.trim()) &&
     address.trim().length >= 4 &&
-    phoneDigits.length === 10;
+    phoneDigits.length === 10 &&
+    accepted;
 
   const routedRef = useRef(false);
   const handleContinue = () => {
@@ -93,6 +97,8 @@ export default function SignUpStepOne() {
             multiline
             style={styles.addressInput}
           />
+
+          <TermsAcceptance doc={driverTerms} accepted={accepted} onToggle={setAccepted} />
         </ScrollView>
 
         <View style={styles.footer}>
@@ -106,7 +112,7 @@ export default function SignUpStepOne() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: Colors.authBackground,
+    backgroundColor: Colors.white,
   },
   flex: {
     flex: 1,

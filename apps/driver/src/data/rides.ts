@@ -1,4 +1,6 @@
 // Mock ride-history data (no backend yet).
+export type PaymentMethod = 'cash' | 'bank-transfer';
+
 export type DriverTrip = {
   id: string;
   riderName: string;
@@ -10,6 +12,16 @@ export type DriverTrip = {
   dropoff: string;
   durationMin: number;
   rating: number;
+  // Detail-screen fields:
+  pickedUpAt: string; // when the driver ticked off pickup
+  droppedOffAt: string; // when the driver ticked off drop-off
+  payment: {
+    baseFare: number;
+    distanceCharge: number;
+    serviceFee: number;
+    total: number;
+    method: PaymentMethod;
+  };
 };
 
 export type RideFilter = 'today' | 'weekly';
@@ -31,6 +43,15 @@ export const recentTrips: DriverTrip[] = [
     dropoff: 'The Joke Hotel, GRA',
     durationMin: 12,
     rating: 5.0,
+    pickedUpAt: '9:35 AM',
+    droppedOffAt: '9:47 AM',
+    payment: {
+      baseFare: 800,
+      distanceCharge: 2240,
+      serviceFee: 200,
+      total: 3240,
+      method: 'cash',
+    },
   },
   {
     id: '2',
@@ -43,6 +64,15 @@ export const recentTrips: DriverTrip[] = [
     dropoff: 'Rumuogholu Market',
     durationMin: 10,
     rating: 4.9,
+    pickedUpAt: '8:20 AM',
+    droppedOffAt: '8:30 AM',
+    payment: {
+      baseFare: 800,
+      distanceCharge: 990,
+      serviceFee: 100,
+      total: 1890,
+      method: 'bank-transfer',
+    },
   },
   {
     id: '3',
@@ -55,5 +85,14 @@ export const recentTrips: DriverTrip[] = [
     dropoff: 'Port Harcourt Intl Airport, NTA',
     durationMin: 28,
     rating: 4.8,
+    pickedUpAt: '7:50 PM',
+    droppedOffAt: '8:18 PM',
+    payment: {
+      baseFare: 800,
+      distanceCharge: 4420,
+      serviceFee: 200,
+      total: 5420,
+      method: 'bank-transfer',
+    },
   },
 ];

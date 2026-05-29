@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
+import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -10,6 +11,7 @@ import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 
 import { MenuItem } from '@/components/profile/menu-item';
+import { ProfileSkeleton } from '@/components/profile/profile-skeleton';
 import { StatCard } from '@/components/profile/stat-card';
 import { DriverHeader } from '@/components/shared/driver-header';
 import { Entrance } from '@/components/shared/entrance';
@@ -18,13 +20,19 @@ import { driverProfile, profileMenu } from '@/data/profile';
 const AVATAR_SOURCE = require('@/assets/images/placeholder.webp');
 
 export default function ProfileTab() {
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setLoading(false), 900);
+    return () => clearTimeout(t);
+  }, []);
+
   const handleSos = useCallback(() => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     // TODO: trigger SOS
   }, []);
-  const handleMenuTap = useCallback((_id: string) => {
+  const handleMenuTap = useCallback((route?: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    // TODO: open ${_id}
+    if (route) router.push(route as Href);
   }, []);
   const handleLogout = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -39,6 +47,9 @@ export default function ProfileTab() {
         <DriverHeader title="Profile" onSos={handleSos} />
       </SafeAreaView>
 
+      {loading ? (
+        <ProfileSkeleton />
+      ) : (
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
@@ -67,7 +78,7 @@ export default function ProfileTab() {
 
         <Entrance delay={80} style={styles.statsRow}>
           <StatCard label="TOTAL RIDES" value={driverProfile.stats.totalRides} />
-          <StatCard label="IMPACT" value={driverProfile.stats.impact} accent />
+          <StatCard label="TOTAL RATINGS" value={driverProfile.stats.impact} accent />
         </Entrance>
 
         <Entrance delay={160} style={styles.menuList}>
@@ -77,7 +88,7 @@ export default function ProfileTab() {
               icon={entry.icon}
               title={entry.title}
               subtitle={entry.subtitle}
-              onPress={() => handleMenuTap(entry.id)}
+              onPress={() => handleMenuTap(entry.route)}
             />
           ))}
         </Entrance>
@@ -91,6 +102,7 @@ export default function ProfileTab() {
           />
         </Entrance>
       </ScrollView>
+      )}
     </View>
   );
 }

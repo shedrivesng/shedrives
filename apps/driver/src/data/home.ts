@@ -11,9 +11,9 @@ export type RideRequest = {
 export const driverLocation = 'Garrison Junction, Aba Rd';
 
 export const todayStats = {
-  earnings: '₦24,850',
-  totalRides: 12,
-  activeTime: '5h 42m',
+  earnings: '₦1,000',
+  totalRides: 1,
+  activeTime: '42m',
 };
 
 export const rideRequests: RideRequest[] = [

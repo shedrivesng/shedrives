@@ -91,6 +91,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
+    gap: 5,
   },
   signInPrompt: {
     fontFamily: Fonts.regular,

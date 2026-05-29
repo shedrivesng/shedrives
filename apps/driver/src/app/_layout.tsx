@@ -12,6 +12,8 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { EmailVerificationProvider } from '@/lib/email-verification';
+
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
@@ -34,6 +36,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
+        <EmailVerificationProvider>
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="login" />
@@ -41,7 +44,15 @@ export default function RootLayout() {
           <Stack.Screen name="verify-otp" />
           <Stack.Screen name="kyc" />
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="payment" />
+          <Stack.Screen name="settings" />
+          <Stack.Screen name="rides/[id]" />
+          <Stack.Screen name="personal-info" />
+          <Stack.Screen name="verify-email" />
+          <Stack.Screen name="terms" />
+          <Stack.Screen name="contact-support" />
         </Stack>
+        </EmailVerificationProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

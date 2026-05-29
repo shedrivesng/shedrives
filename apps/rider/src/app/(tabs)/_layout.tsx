@@ -28,13 +28,13 @@ export default function TabsLayout() {
           tabBarIcon: ({ focused }) => <TabBarIcon name="car-outline" focused={focused} />,
         }}
       />
-      <Tabs.Screen
+      {/* <Tabs.Screen
         name="wallet"
         options={{
           title: 'Wallet',
           tabBarIcon: ({ focused }) => <TabBarIcon name="wallet-outline" focused={focused} />,
         }}
-      />
+      /> */}
       <Tabs.Screen
         name="profile"
         options={{

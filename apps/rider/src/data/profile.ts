@@ -63,6 +63,13 @@ export const PROFILE_MENU: MenuEntry[] = [
     subtitle: 'FAQs, contact us, and live chat',
     route: '/profile/support',
   },
+  {
+    id: 'terms',
+    icon: 'document-text-outline',
+    title: 'Terms & Conditions',
+    subtitle: 'Read our terms of service',
+    route: '/profile/terms',
+  },
 ];
 
 export type TrustedContact = {
