@@ -52,7 +52,8 @@ type BoxProps = { char: string; isActive: boolean };
 
 function Box({ char, isActive }: BoxProps) {
   const filled = char.length > 0;
-  const scale = useRef(new Animated.Value(filled ? 1 : 1)).current;
+  const scale = useRef(new Animated.Value(1)).current;
+  const cursorOpacity = useRef(new Animated.Value(1)).current;
   const prevFilledRef = useRef(filled);
 
   useEffect(() => {
@@ -68,6 +69,29 @@ function Box({ char, isActive }: BoxProps) {
     prevFilledRef.current = filled;
   }, [filled, scale]);
 
+  useEffect(() => {
+    if (isActive && !filled) {
+      cursorOpacity.setValue(1);
+      const loop = Animated.loop(
+        Animated.sequence([
+          Animated.timing(cursorOpacity, {
+            toValue: 0,
+            duration: 530,
+            useNativeDriver: true,
+          }),
+          Animated.timing(cursorOpacity, {
+            toValue: 1,
+            duration: 530,
+            useNativeDriver: true,
+          }),
+        ])
+      );
+      loop.start();
+      return () => loop.stop();
+    }
+    return undefined;
+  }, [isActive, filled, cursorOpacity]);
+
   return (
     <Animated.View
       style={[
@@ -76,7 +100,11 @@ function Box({ char, isActive }: BoxProps) {
         filled && styles.boxFilled,
         { transform: [{ scale }] },
       ]}>
-      <Text style={styles.char}>{char}</Text>
+      {filled ? (
+        <Text style={styles.char}>{char}</Text>
+      ) : isActive ? (
+        <Animated.View style={[styles.cursor, { opacity: cursorOpacity }]} />
+      ) : null}
     </Animated.View>
   );
 }
@@ -112,6 +140,12 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bold,
     fontSize: 22,
     color: Colors.black,
+  },
+  cursor: {
+    width: 2,
+    height: 26,
+    borderRadius: 1,
+    backgroundColor: Colors.primary,
   },
   hiddenInput: {
     position: 'absolute',

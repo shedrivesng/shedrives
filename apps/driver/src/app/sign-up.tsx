@@ -1,26 +1,62 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-import { AppHeader } from '@shedrives/ui/components/auth/app-header';
 import { PhoneInput } from '@shedrives/ui/components/auth/phone-input';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { TermsAcceptance } from '@shedrives/ui/components/shared/terms-acceptance';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
-import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
+import { Dropdown } from '@/components/shared/dropdown';
+import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
-import { ImageUpload } from '@/components/auth/image-upload';
 import { driverTerms } from '@/data/terms';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CITIES = [
+  'Abia',
+  'Abuja (FCT)',
+  'Adamawa',
+  'Akwa Ibom',
+  'Anambra',
+  'Bauchi',
+  'Bayelsa',
+  'Benue',
+  'Borno',
+  'Cross River',
+  'Delta',
+  'Ebonyi',
+  'Edo',
+  'Ekiti',
+  'Enugu',
+  'Gombe',
+  'Imo',
+  'Jigawa',
+  'Kaduna',
+  'Kano',
+  'Katsina',
+  'Kebbi',
+  'Kogi',
+  'Kwara',
+  'Lagos',
+  'Nasarawa',
+  'Niger',
+  'Ogun',
+  'Ondo',
+  'Osun',
+  'Oyo',
+  'Plateau',
+  'Rivers',
+  'Sokoto',
+  'Taraba',
+  'Yobe',
+  'Zamfara',
+];
 
 export default function SignUpStepOne() {
-  const [photo, setPhoto] = useState<string | null>(null);
-  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [address, setAddress] = useState('');
+  const [city, setCity] = useState('');
   const [phoneDigits, setPhoneDigits] = useState('');
   const [accepted, setAccepted] = useState(false);
 
@@ -28,9 +64,8 @@ export default function SignUpStepOne() {
   const handleValidPhone = useCallback((digits: string) => setPhoneDigits(digits), []);
 
   const canContinue =
-    fullName.trim().length >= 2 &&
     EMAIL_RE.test(email.trim()) &&
-    address.trim().length >= 4 &&
+    city.length > 0 &&
     phoneDigits.length === 10 &&
     accepted;
 
@@ -39,111 +74,161 @@ export default function SignUpStepOne() {
     if (!canContinue || routedRef.current) return;
     routedRef.current = true;
     router.push({
-      pathname: '/verify-otp',
-      params: { phone: `+234${phoneDigits}`, flow: 'sign-up', name: fullName.trim() },
+      pathname: '/choose-verification', // We'll create this intermediate screen
+      params: { phone: `+234${phoneDigits}`, flow: 'sign-up', email: email.trim(), city: city.trim() },
     });
   };
 
   return (
-    <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-      <StatusBar style="dark" />
-      <AppHeader showBack onBack={() => router.back()} />
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}>
-          <View style={styles.headingBlock}>
-            <Text style={styles.title}>Create your driver account</Text>
-            <Text style={styles.subtitle}>Tell us a bit about you to get started.</Text>
-          </View>
-
-          <ImageUpload
-            variant="avatar"
-            label="Add profile photo"
-            value={photo}
-            onChange={setPhoto}
-          />
-
-          <TextField
-            label="Full Name"
-            value={fullName}
-            onChangeText={setFullName}
-            placeholder="Jane Doe"
-            autoCapitalize="words"
-            autoComplete="name"
-          />
-
-          <TextField
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            placeholder="jane@example.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-          />
-
-          <PhoneInput onValid={handleValidPhone} />
-
-          <TextField
-            label="Home Address"
-            value={address}
-            onChangeText={setAddress}
-            placeholder="House number, street, city, state"
-            autoCapitalize="words"
-            multiline
-            style={styles.addressInput}
-          />
-
-          <TermsAcceptance doc={driverTerms} accepted={accepted} onToggle={setAccepted} />
-        </ScrollView>
-
-        <View style={styles.footer}>
-          <PrimaryButton label="Continue" onPress={handleContinue} disabled={!canContinue} />
+    <View style={styles.root}>
+      <StatusBar style="light" />
+      <SafeAreaView edges={['top']} style={styles.headerArea}>
+        <View style={styles.customHeader}>
+          <Text style={styles.headerTitle}>Register</Text>
+          <Pressable onPress={() => router.back()} hitSlop={12} style={styles.closeBtn}>
+            <Ionicons name="close" size={24} color={Colors.black} />
+          </Pressable>
         </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      </SafeAreaView>
+
+      <View style={styles.sheet}>
+        <View style={styles.progressBar}>
+          <View style={[styles.progressSegment, styles.progressActive]} />
+          <View style={styles.progressSegment} />
+          <View style={styles.progressSegment} />
+          <View style={styles.progressSegment} />
+        </View>
+
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView
+            contentContainerStyle={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}>
+            <View style={styles.headingBlock}>
+              <Text style={styles.title}>Become a Driver</Text>
+            </View>
+
+            <TextField
+              label="Email"
+              value={email}
+              onChangeText={setEmail}
+              placeholder="Enter email"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoComplete="email"
+            />
+
+            <PhoneInput onValid={handleValidPhone} />
+
+            <View style={styles.fieldWrapper}>
+              <Text style={styles.fieldLabel}>City</Text>
+              <Dropdown
+                value={city}
+                options={CITIES}
+                onChange={setCity}
+                placeholder="Select city"
+              />
+            </View>
+
+            <TermsAcceptance doc={driverTerms} accepted={accepted} onToggle={setAccepted} />
+
+            <Text style={styles.disclaimerText}>
+              Once you've become a driver, we will occasionally send you offers and promotions related to our services. You can always unsubscribe by changing your communication preferences.
+            </Text>
+          </ScrollView>
+
+          <View style={styles.footer}>
+            <PrimaryButton label="Register as a Driver" onPress={handleContinue} disabled={!canContinue} />
+          </View>
+        </KeyboardAvoidingView>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    backgroundColor: Colors.lightGray, // Match header color
+  },
+  headerArea: {
+    backgroundColor: Colors.lightGray,
+  },
+  customHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 56,
+  },
+  headerTitle: {
+    fontFamily: Fonts.bold,
+    fontSize: 16,
+    color: Colors.black,
+  },
+  closeBtn: {
+    position: 'absolute',
+    right: Spacing.xl,
+  },
+  sheet: {
+    flex: 1,
     backgroundColor: Colors.white,
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
+    overflow: 'hidden',
+  },
+  progressBar: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 8,
+    paddingTop: Spacing.lg,
+  },
+  progressSegment: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#e0e0e0',
+  },
+  progressActive: {
+    backgroundColor: Colors.primary,
   },
   flex: {
     flex: 1,
   },
   scroll: {
     paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.lg,
-    paddingBottom: Spacing.xl,
-    gap: Spacing.xl,
+    paddingTop: Spacing.xl,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.xxl,
   },
   headingBlock: {
-    gap: Spacing.sm,
+    gap: Spacing.md,
+    marginBottom: Spacing.md,
   },
   title: {
     fontFamily: Fonts.extraBold,
     fontSize: 24,
-    lineHeight: 30,
     color: Colors.black,
   },
-  subtitle: {
-    fontFamily: Fonts.regular,
-    fontSize: 15,
-    color: Colors.mutedText,
+  fieldWrapper: {
+    gap: Spacing.xs,
   },
-  addressInput: {
-    minHeight: 72,
-    textAlignVertical: 'top',
+  fieldLabel: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 14,
+    color: Colors.black,
+  },
+  disclaimerText: {
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    color: Colors.mutedText,
+    lineHeight: 18,
+    marginTop: -Spacing.sm, // pull it up closer to terms
   },
   footer: {
     paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.md,
+    paddingBottom: Spacing.xl,
     paddingTop: Spacing.md,
   },
 });

@@ -12,11 +12,19 @@ type Props = {
   hint?: string;
   value: string | null;
   onChange: (uri: string | null) => void;
+  showRemove?: boolean;
 };
 
 // Profile photo (circular) and document (boxed) uploader backed by the device
 // photo library. Mock-only for now — we just keep the local file URI in state.
-export function ImageUpload({ variant = 'document', label, hint, value, onChange }: Props) {
+export function ImageUpload({
+  variant = 'document',
+  label,
+  hint,
+  value,
+  onChange,
+  showRemove = true,
+}: Props) {
   const pick = useCallback(async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
@@ -65,7 +73,7 @@ export function ImageUpload({ variant = 'document', label, hint, value, onChange
           </View>
         )}
       </Pressable>
-      {value ? (
+      {value && showRemove ? (
         <Pressable onPress={() => onChange(null)} hitSlop={8} style={styles.removeBtn}>
           <Text style={styles.docRemove}>Remove</Text>
         </Pressable>

@@ -4,16 +4,22 @@ import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-na
 import { Colors, Fonts, Radius, Spacing } from '../../constants/theme';
 
 type Props = TextInputProps & {
-  label: string;
+  label?: string;
+  required?: boolean;
 };
 
-export function TextField({ label, style, onFocus, onBlur, editable, ...rest }: Props) {
+export function TextField({ label, required, style, onFocus, onBlur, editable, ...rest }: Props) {
   const [focused, setFocused] = useState(false);
   const disabled = editable === false;
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.label}>{label}</Text>
+      {label ? (
+        <Text style={styles.label}>
+          {label}
+          {required ? <Text style={styles.requiredMark}> *</Text> : null}
+        </Text>
+      ) : null}
       <TextInput
         placeholderTextColor="#bdbdbd"
         editable={editable}
@@ -39,16 +45,20 @@ export function TextField({ label, style, onFocus, onBlur, editable, ...rest }: 
 
 const styles = StyleSheet.create({
   wrap: {
-    gap: Spacing.sm,
+    gap: Spacing.xs,
   },
   label: {
     fontFamily: Fonts.semiBold,
     fontSize: 14,
     color: Colors.black,
   },
+  requiredMark: {
+    color: '#ef4444',
+    fontFamily: Fonts.bold,
+  },
   input: {
     paddingHorizontal: Spacing.md,
-    paddingVertical: 14,
+    paddingVertical: 12,
     backgroundColor: Colors.inputBackground,
     borderWidth: 1,
     borderColor: Colors.inputBorder,

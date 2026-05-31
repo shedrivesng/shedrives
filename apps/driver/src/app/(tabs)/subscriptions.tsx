@@ -20,8 +20,8 @@ function formatNaira(amount: number): string {
   return `₦${amount.toLocaleString('en-NG')}`;
 }
 
-function intervalLabel(interval: 'monthly' | 'yearly'): string {
-  return interval === 'monthly' ? 'month' : 'year';
+function intervalLabel(interval: 'weekly' | 'monthly'): string {
+  return interval === 'weekly' ? 'week' : 'month';
 }
 
 export default function SubscriptionsScreen() {

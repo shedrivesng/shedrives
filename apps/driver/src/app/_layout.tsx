@@ -39,8 +39,10 @@ export default function RootLayout() {
         <EmailVerificationProvider>
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="index" />
+          <Stack.Screen name="welcome" />
           <Stack.Screen name="login" />
           <Stack.Screen name="sign-up" />
+          <Stack.Screen name="choose-verification" />
           <Stack.Screen name="verify-otp" />
           <Stack.Screen name="kyc" />
           <Stack.Screen name="(tabs)" />
@@ -50,7 +52,6 @@ export default function RootLayout() {
           <Stack.Screen name="personal-info" />
           <Stack.Screen name="verify-email" />
           <Stack.Screen name="terms" />
-          <Stack.Screen name="subscriptions" />
           <Stack.Screen name="contact-support" />
         </Stack>
         </EmailVerificationProvider>

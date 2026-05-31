@@ -1,7 +1,9 @@
 import * as Haptics from 'expo-haptics';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
@@ -72,6 +74,16 @@ export default function DriverHomeTab() {
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
         <Entrance delay={0}>
+          <Pressable onPress={() => router.push('/subscriptions')} style={styles.subBadge}>
+            <View style={styles.subBadgeInner}>
+              <Ionicons name="star" size={16} color="#d4af37" />
+              <Text style={styles.subBadgeText}>Active: Free Trial (47:32:15 remaining)</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={Colors.mutedText} />
+          </Pressable>
+        </Entrance>
+
+        <Entrance delay={40}>
           <LocationCard location={driverLocation} />
         </Entrance>
 
@@ -131,6 +143,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xl,
     gap: Spacing.lg,
+  },
+  subBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#fffbeb',
+    borderColor: '#fef3c7',
+    borderWidth: 1,
+    padding: Spacing.md,
+    borderRadius: Radius.lg,
+    marginBottom: Spacing.sm,
+  },
+  subBadgeInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  subBadgeText: {
+    fontFamily: Fonts.bold,
+    fontSize: 13,
+    color: '#92400e',
   },
   sectionRow: {
     flexDirection: 'row',

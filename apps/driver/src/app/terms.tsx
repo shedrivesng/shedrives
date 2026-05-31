@@ -1,26 +1,34 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppHeader } from '@shedrives/ui/components/auth/app-header';
 import { LegalDocumentView } from '@shedrives/ui/components/shared/legal-document';
-import { Colors, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import { driverTerms } from '@/data/terms';
 
 export default function TermsScreen() {
   return (
     <View style={styles.root}>
-      <StatusBar style="dark" />
-      <SafeAreaView edges={['top']}>
-        <AppHeader showBack onBack={() => router.back()} />
+      <StatusBar style="light" />
+      <SafeAreaView edges={['top']} style={styles.headerArea}>
+        <View style={styles.customHeader}>
+          <Text style={styles.headerTitle}>Terms and Conditions</Text>
+          <Pressable onPress={() => router.back()} hitSlop={12} style={styles.closeBtn}>
+            <Ionicons name="close" size={24} color={Colors.white} />
+          </Pressable>
+        </View>
       </SafeAreaView>
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}>
-        <LegalDocumentView doc={driverTerms} />
-      </ScrollView>
+
+      <View style={styles.sheet}>
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}>
+          <LegalDocumentView doc={driverTerms} />
+        </ScrollView>
+      </View>
     </View>
   );
 }
@@ -28,10 +36,36 @@ export default function TermsScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    backgroundColor: '#272b35',
+  },
+  headerArea: {
+    backgroundColor: '#272b35',
+  },
+  customHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 56,
+  },
+  headerTitle: {
+    fontFamily: Fonts.bold,
+    fontSize: 16,
+    color: Colors.white,
+  },
+  closeBtn: {
+    position: 'absolute',
+    right: Spacing.xl,
+  },
+  sheet: {
+    flex: 1,
     backgroundColor: Colors.white,
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
+    overflow: 'hidden',
   },
   scroll: {
     paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.xl,
     paddingBottom: Spacing.xxl,
   },
 });

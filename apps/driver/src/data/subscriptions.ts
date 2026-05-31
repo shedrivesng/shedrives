@@ -1,7 +1,7 @@
-export type SubscriptionInterval = 'monthly' | 'yearly';
+export type SubscriptionInterval = 'weekly' | 'monthly';
 
 export type SubscriptionPlan = {
-  id: 'monthly' | 'yearly';
+  id: 'weekly' | 'monthly';
   name: string;
   price: number;
   interval: SubscriptionInterval;
@@ -13,29 +13,28 @@ export type SubscriptionPlan = {
 
 export const plans: SubscriptionPlan[] = [
   {
-    id: 'monthly',
-    name: 'Monthly',
+    id: 'weekly',
+    name: 'Weekly',
     price: 20000,
-    interval: 'monthly',
+    interval: 'weekly',
     features: [
+      'Min 40 rides / week',
+      'Max 100 rides / week',
       'Access to all ride requests',
       'Real-time navigation support',
       '24/7 driver support',
-      'Cancel anytime',
     ],
   },
   {
-    id: 'yearly',
-    name: 'Yearly',
-    price: 200000,
-    interval: 'yearly',
-    monthlyEquivalent: 16667,
-    savingsLabel: 'Save ₦40,000 a year',
+    id: 'monthly',
+    name: 'Monthly',
+    price: 75000,
+    interval: 'monthly',
     popular: true,
     features: [
-      'Everything in Monthly',
-      'Save 17% annually',
-      'Priority driver support',
+      'Min 160 rides / month',
+      'Max 450 rides / month',
+      'Everything in Weekly',
       'Cancel anytime',
     ],
   },

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
@@ -10,11 +10,11 @@ type Props = {
   options: readonly string[];
   onChange: (next: string) => void;
   placeholder?: string;
+  style?: any;
 };
 
-// Reusable dropdown: a tappable trigger that opens a centered modal sheet
-// listing the options. Works in Expo Go (no native picker dep).
-export function Dropdown({ value, options, onChange, placeholder = 'Select' }: Props) {
+// Reusable dropdown that drops below the input instead of a centered modal
+export function Dropdown({ value, options, onChange, placeholder = 'Select', style }: Props) {
   const [open, setOpen] = useState(false);
 
   const handleSelect = (opt: string) => {
@@ -24,21 +24,21 @@ export function Dropdown({ value, options, onChange, placeholder = 'Select' }: P
   };
 
   return (
-    <View>
-      <Pressable style={styles.trigger} onPress={() => setOpen(true)}>
+    <View style={[styles.container, style]}>
+      <Pressable style={[styles.trigger, open && styles.triggerOpen]} onPress={() => setOpen(!open)}>
         <Text style={[styles.triggerText, !value && styles.triggerPlaceholder]}>
           {value || placeholder}
         </Text>
-        <Ionicons name="chevron-down" size={18} color={Colors.mutedText} />
+        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={18} color={Colors.mutedText} />
       </Pressable>
 
-      <Modal
-        visible={open}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
-          <Pressable style={styles.sheet} onPress={() => {}}>
+      {open && (
+        <View style={styles.sheet}>
+          <ScrollView
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator
+            style={styles.sheetScroll}>
             {options.map((opt) => {
               const selected = opt === value;
               return (
@@ -55,14 +55,18 @@ export function Dropdown({ value, options, onChange, placeholder = 'Select' }: P
                 </Pressable>
               );
             })}
-          </Pressable>
-        </Pressable>
-      </Modal>
+          </ScrollView>
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  container: {
+    position: 'relative',
+    zIndex: 1000,
+  },
   trigger: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -74,6 +78,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: 14,
   },
+  triggerOpen: {
+    borderColor: Colors.primary,
+  },
   triggerText: {
     fontFamily: Fonts.regular,
     fontSize: 15,
@@ -82,30 +89,35 @@ const styles = StyleSheet.create({
   triggerPlaceholder: {
     color: Colors.mutedText,
   },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.xl,
-  },
   sheet: {
-    width: '100%',
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    marginTop: 4,
+    maxHeight: 280,
     backgroundColor: Colors.white,
-    borderRadius: Radius.lg,
+    borderRadius: Radius.md,
     paddingVertical: Spacing.sm,
     shadowColor: '#000',
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.1,
     shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 12,
-    elevation: 8,
+    shadowRadius: 8,
+    elevation: 4,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+    zIndex: 1000,
+    overflow: 'hidden',
+  },
+  sheetScroll: {
+    maxHeight: 280,
   },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.lg,
-    paddingVertical: 14,
+    paddingVertical: 12,
   },
   optionSelected: {
     backgroundColor: Colors.pillBackground,
