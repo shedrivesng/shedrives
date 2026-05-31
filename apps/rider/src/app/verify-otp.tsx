@@ -12,14 +12,18 @@ import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 const OTP_LENGTH = 6;
 
 export default function VerifyOtpScreen() {
-  const { phone } = useLocalSearchParams<{ phone?: string; flow?: string; name?: string }>();
+  const { phone, flow } = useLocalSearchParams<{ phone?: string; flow?: string; name?: string }>();
   const [code, setCode] = useState('');
 
   const isComplete = code.length === OTP_LENGTH;
 
   const handleVerify = () => {
     if (!isComplete) return;
-    router.replace('/home');
+    if (flow === 'sign-up') {
+      router.replace('/kyc');
+    } else {
+      router.replace('/home');
+    }
   };
 
   const handleResend = () => {

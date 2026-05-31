@@ -1,80 +1,132 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useRef } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppHeader } from '@shedrives/ui/components/auth/app-header';
 import { DividerWithText } from '@shedrives/ui/components/auth/divider-with-text';
 import { FormFooter } from '@shedrives/ui/components/auth/form-footer';
 import { InfoAlert } from '@shedrives/ui/components/auth/info-alert';
 import { PhoneInput } from '@shedrives/ui/components/auth/phone-input';
 import { SocialButton } from '@shedrives/ui/components/auth/social-button';
-import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
-
-const ROUTE_DELAY_MS = 600;
+import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
+import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 export default function LoginScreen() {
+  const [phoneDigits, setPhoneDigits] = useState('');
   const routedRef = useRef(false);
 
-  const handleValidPhone = useCallback((digits: string) => {
-    if (routedRef.current) return;
+  const handleValidPhone = useCallback((digits: string) => setPhoneDigits(digits), []);
+
+  const canLogin = phoneDigits.length === 10;
+
+  const handleLogin = useCallback(() => {
+    if (!canLogin || routedRef.current) return;
     routedRef.current = true;
-    setTimeout(() => {
-      router.push({ pathname: '/verify-otp', params: { phone: `+234${digits}`, flow: 'login' } });
-    }, ROUTE_DELAY_MS);
-  }, []);
+    router.push({
+      pathname: '/verify-otp',
+      params: { phone: `+234${phoneDigits}`, flow: 'login' },
+    });
+  }, [canLogin, phoneDigits]);
 
   return (
-    <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-      <StatusBar style="dark" />
-      <AppHeader />
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}>
-          <View style={styles.headingBlock}>
-            <Text style={styles.title}>Welcome to SheDrives</Text>
-            <Text style={styles.subtitle}>Your journey, secured with care.</Text>
-          </View>
-
-          <InfoAlert text="For your safety, we verify every number to ensure a secure community of verified riders and drivers." />
-
-          <PhoneInput onValid={handleValidPhone} autoFocus />
-
-          <DividerWithText text="OR CONTINUE WITH" />
-
-          <View style={styles.socialRow}>
-            <SocialButton provider="google" onPress={() => { /* TODO: Google auth */ }} />
-            <SocialButton provider="apple" onPress={() => { /* TODO: Apple auth */ }} />
-          </View>
-        </ScrollView>
-
-        <View style={styles.footer}>
-          <FormFooter
-            promptText="New here?"
-            linkText="Create an account"
-            onLinkPress={() => router.push('/sign-up')}
-          />
+    <View style={styles.root}>
+      <StatusBar style="light" />
+      <SafeAreaView edges={['top']} style={styles.headerArea}>
+        <View style={styles.customHeader}>
+          <Text style={styles.headerTitle}>Sign in</Text>
+          <Pressable onPress={() => router.replace('/onboarding')} hitSlop={12} style={styles.closeBtn}>
+            <Ionicons name="close" size={24} color={Colors.black} />
+          </Pressable>
         </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      </SafeAreaView>
+
+      <View style={styles.sheet}>
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView
+            contentContainerStyle={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}>
+            <View style={styles.headingBlock}>
+              <Text style={styles.title}>Welcome back</Text>
+              <Text style={styles.subtitle}>Your journey, secured with care.</Text>
+            </View>
+
+            <InfoAlert text="For your safety, we verify every number to ensure a secure community of verified riders and drivers." />
+
+            <PhoneInput onValid={handleValidPhone} autoFocus />
+
+            <DividerWithText text="OR CONTINUE WITH" />
+
+            <View style={styles.socialRow}>
+              <SocialButton provider="google" onPress={() => { /* TODO: Google auth */ }} />
+              <SocialButton provider="apple" onPress={() => { /* TODO: Apple auth */ }} />
+            </View>
+          </ScrollView>
+
+          <View style={styles.footer}>
+            <PrimaryButton label="Login" onPress={handleLogin} disabled={!canLogin} />
+            <View style={styles.footerLink}>
+              <FormFooter
+                promptText="New here?"
+                linkText="Create an account"
+                onLinkPress={() => router.replace('/sign-up')}
+              />
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: Colors.authBackground,
+    backgroundColor: Colors.lightGray,
+  },
+  headerArea: {
+    backgroundColor: Colors.lightGray,
+  },
+  customHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 56,
+  },
+  headerTitle: {
+    fontFamily: Fonts.bold,
+    fontSize: 16,
+    color: Colors.black,
+  },
+  closeBtn: {
+    position: 'absolute',
+    right: Spacing.xl,
+  },
+  sheet: {
+    flex: 1,
+    backgroundColor: Colors.white,
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
+    overflow: 'hidden',
   },
   flex: {
     flex: 1,
   },
   scroll: {
     paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.xxl,
     paddingBottom: Spacing.xl,
     gap: Spacing.xl,
   },
@@ -97,7 +149,11 @@ const styles = StyleSheet.create({
   },
   footer: {
     paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.md,
+    paddingBottom: Spacing.xl,
     paddingTop: Spacing.md,
+    gap: Spacing.sm,
+  },
+  footerLink: {
+    alignItems: 'center',
   },
 });

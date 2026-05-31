@@ -77,7 +77,7 @@ export default function PersonalInfoScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
       <TabsHeader
         title="Personal Information"
         showBack
