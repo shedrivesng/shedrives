@@ -135,6 +135,8 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.md,
+    marginVertical: Spacing.xl,
+    // justifyContent: 'flex-end',
   },
   list: {
     paddingHorizontal: Spacing.xl,

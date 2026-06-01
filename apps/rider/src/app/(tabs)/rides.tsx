@@ -1,6 +1,6 @@
 import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -59,17 +59,16 @@ export default function RidesScreen() {
         ) : (
           grouped.map(({ section, rides }) => (
             <View key={section} style={styles.section}>
-              <Text style={styles.sectionLabel}>{SECTION_LABELS[section].toUpperCase()}</Text>
+              <Text style={styles.sectionLabel}>{SECTION_LABELS[section]}</Text>
               <View style={styles.cards}>
-                {rides.map((ride) => (
-                  <RideCard
-                    key={ride.id}
-                    ride={ride}
-                    onDetails={() => router.push(`/rides/${ride.id}` as Href)}
-                    onReport={() => {
-                      /* TODO: report issue */
-                    }}
-                  />
+                {rides.map((ride, i) => (
+                  <Fragment key={ride.id}>
+                    <RideCard
+                      ride={ride}
+                      onPress={() => router.push(`/rides/${ride.id}` as Href)}
+                    />
+                    {i < rides.length - 1 ? <View style={styles.divider} /> : null}
+                  </Fragment>
                 ))}
               </View>
             </View>
@@ -94,17 +93,20 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.xxl,
   },
   section: {
-    gap: Spacing.md,
+    gap: Spacing.xs,
     marginBottom: Spacing.xl,
   },
   sectionLabel: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 12,
-    color: Colors.primary,
-    letterSpacing: 0.8,
+    fontFamily: Fonts.extraBold,
+    fontSize: 18,
+    color: Colors.black,
   },
   cards: {
-    gap: Spacing.xxl,
+    gap: 0,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: '#f0f0f0',
   },
   empty: {
     paddingTop: Spacing.xxxl,
