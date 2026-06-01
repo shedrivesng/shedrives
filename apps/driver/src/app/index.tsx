@@ -21,7 +21,7 @@ export default function SplashScreen() {
     <View style={styles.root}>
       <StatusBar style="dark" />
       <Image
-        source={require('@/assets/images/logo.png')}
+        source={require('@/assets/images/logo-bw.png')}
         style={styles.logo}
         contentFit="contain"
       />
@@ -32,12 +32,12 @@ export default function SplashScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
   },
   logo: {
-    width: 200,
-    height: 60,
+    width: 250,
+    height: 250,
   },
 });

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -12,19 +12,49 @@ import { AcceptRideModal } from '@/components/home/accept-ride-modal';
 import { DeclineRideModal } from '@/components/home/decline-ride-modal';
 import { RideRequestCard } from '@/components/home/ride-request-card';
 import { RidesSkeleton } from '@/components/rides/rides-skeleton';
+import { SortFilterChip } from '@/components/rides/sort-filter-chip';
 import { Entrance } from '@/components/shared/entrance';
 import { rideRequests, type RideRequest } from '@/data/home';
+
+type SortKey = 'price' | 'distance';
+type SortDir = 'asc' | 'desc';
+
+// price arrives as "₦1,820"; distanceMiles as "2.4" — strip to a comparable number.
+const numericPrice = (r: RideRequest) => Number(r.price.replace(/[^\d.]/g, ''));
+const numericDistance = (r: RideRequest) => Number(r.distanceMiles);
 
 export default function RequestsTab() {
   const [loading, setLoading] = useState(true);
   const [selectedRequest, setSelectedRequest] = useState<RideRequest | null>(null);
   const [showAcceptModal, setShowAcceptModal] = useState(false);
   const [showDeclineModal, setShowDeclineModal] = useState(false);
+  const [sortKey, setSortKey] = useState<SortKey | null>(null);
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
 
   useEffect(() => {
     const t = setTimeout(() => setLoading(false), 900);
     return () => clearTimeout(t);
   }, []);
+
+  // Tap an inactive chip to sort ascending; tap the active one to flip direction.
+  const toggleSort = useCallback((key: SortKey) => {
+    setSortKey((prevKey) => {
+      if (prevKey === key) {
+        setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+        return prevKey;
+      }
+      setSortDir('asc');
+      return key;
+    });
+  }, []);
+
+  const sortedRequests = useMemo(() => {
+    if (!sortKey) return rideRequests;
+    const value = sortKey === 'price' ? numericPrice : numericDistance;
+    return [...rideRequests].sort((a, b) =>
+      sortDir === 'asc' ? value(a) - value(b) : value(b) - value(a)
+    );
+  }, [sortKey, sortDir]);
 
   const handleAccept = useCallback((request: RideRequest) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -67,13 +97,26 @@ export default function RequestsTab() {
           contentContainerStyle={styles.scroll}
           showsVerticalScrollIndicator={false}>
           <Entrance delay={0} style={styles.sectionRow}>
-            <Text style={styles.sectionTitle}></Text>
+            <View style={styles.filterChips}>
+              <SortFilterChip
+                label="Price"
+                active={sortKey === 'price'}
+                direction={sortDir}
+                onPress={() => toggleSort('price')}
+              />
+              <SortFilterChip
+                label="Distance"
+                active={sortKey === 'distance'}
+                direction={sortDir}
+                onPress={() => toggleSort('distance')}
+              />
+            </View>
             <View style={styles.pill}>
               <Text style={styles.pillText}>{rideRequests.length} Active</Text>
             </View>
           </Entrance>
 
-          {rideRequests.map((request, index) => (
+          {sortedRequests.map((request, index) => (
             <Entrance key={request.id} delay={80 + index * 60}>
               <RideRequestCard
                 name={request.name}
@@ -130,6 +173,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: Spacing.sm,
+  },
+  filterChips: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
   },
   sectionTitle: {
     fontFamily: Fonts.extraBold,

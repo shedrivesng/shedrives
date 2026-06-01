@@ -1,34 +1,48 @@
-import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
+import { router } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-import { DraggableSheet } from '@shedrives/ui/components/shared/draggable-sheet';
-import { MapBackground } from '@shedrives/ui/components/map/map-background';
-import { MapSosButton } from '@shedrives/ui/components/shared/map-sos-button';
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { MapBackground } from "@shedrives/ui/components/map/map-background";
+import { DraggableSheet } from "@shedrives/ui/components/shared/draggable-sheet";
+import { MapSosButton } from "@shedrives/ui/components/shared/map-sos-button";
+import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
-import { AlertCard } from '@/components/home/alert-card';
-import { DriverMetricCard } from '@/components/home/driver-metric-card';
-import { RangePinButton } from '@/components/home/range-pin-button';
-import { Sidebar } from '@/components/home/sidebar';
-import { TakeBreakModal } from '@/components/home/take-break-modal';
-import { driverSidebarStats } from '@/data/sidebar';
+import { AlertCard } from "@/components/home/alert-card";
+import { DriverMetricCard } from "@/components/home/driver-metric-card";
+import { LocationPermissionSheet } from "@/components/home/location-permission-sheet";
+import { RangePinButton } from "@/components/home/range-pin-button";
+import { Sidebar } from "@/components/home/sidebar";
+import { TakeBreakModal } from "@/components/home/take-break-modal";
+import { driverSidebarStats } from "@/data/sidebar";
 
 const SHEET_COLLAPSED = 100;
 const SHEET_EXPANDED = 450;
 
-const TODAY_EARNINGS = '₦0.00';
+const TODAY_EARNINGS = "₦0.00";
 
 export default function DriverHomeTab() {
   const [online, setOnline] = useState(false);
   const [onBreak, setOnBreak] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [breakModalOpen, setBreakModalOpen] = useState(false);
+  const [locationSheetVisible, setLocationSheetVisible] = useState(false);
   const [rangeKm] = useState(2);
+  const hasShownLocationSheet = useRef(false);
+
+  useEffect(() => {
+    // Show location permission sheet on first load after onboarding
+    if (!hasShownLocationSheet.current) {
+      hasShownLocationSheet.current = true;
+      const timer = setTimeout(() => {
+        setLocationSheetVisible(true);
+      }, 300); // Small delay to allow screen to render first
+      return () => clearTimeout(timer);
+    }
+  }, []);
 
   const toggleOnline = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -56,12 +70,22 @@ export default function DriverHomeTab() {
     setOnBreak(false);
   }, []);
 
+  const handleLocationAllow = useCallback(() => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setLocationSheetVisible(false);
+    // TODO: Request actual location permission here using expo-location
+  }, []);
+
+  const handleLocationClose = useCallback(() => {
+    setLocationSheetVisible(false);
+  }, []);
+
   const goOnlineCta = (
     <Pressable
       onPress={toggleOnline}
       style={[styles.cta, online ? styles.ctaOnline : styles.ctaOffline]}>
       <Text style={[styles.ctaText, !online && styles.ctaTextOffline]}>
-        {online ? 'Go offline' : 'Go online'}
+        {online ? "Go offline" : "Go online"}
       </Text>
     </Pressable>
   );
@@ -72,10 +96,16 @@ export default function DriverHomeTab() {
 
       <MapBackground />
 
-      <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.topOverlay}>
+      <SafeAreaView
+        edges={["top"]}
+        pointerEvents="box-none"
+        style={styles.topOverlay}>
         <View style={styles.topRow} pointerEvents="box-none">
           <View style={styles.leftStack}>
-            <Pressable onPress={openSidebar} style={styles.iconCircle} hitSlop={8}>
+            <Pressable
+              onPress={openSidebar}
+              style={styles.iconCircle}
+              hitSlop={8}>
               <Ionicons name="menu" size={22} color={Colors.black} />
             </Pressable>
             <Pressable
@@ -90,10 +120,12 @@ export default function DriverHomeTab() {
             </Pressable>
           </View>
 
-          <View style={styles.earningsBadge}>
+          <Pressable
+            style={styles.earningsBadge}
+            onPress={() => router.push("/payment")}>
             <Text style={styles.earningsValue}>{TODAY_EARNINGS}</Text>
             <Text style={styles.earningsLabel}>Today</Text>
-          </View>
+          </Pressable>
 
           <View style={styles.rightStack}>
             <MapSosButton />
@@ -112,7 +144,7 @@ export default function DriverHomeTab() {
             title="Cash rides at risk"
             subtitle="Make a payment to avoid losing access"
             tone="warning"
-            onPress={() => router.push('/payment')}
+            onPress={() => router.push("/payment")}
           />
           <AlertCard
             icon="calendar"
@@ -144,8 +176,14 @@ export default function DriverHomeTab() {
           </View>
 
           <View style={styles.metricRow}>
-            <DriverMetricCard label="Star rating" value={`★ ${driverSidebarStats.starRating}`} />
-            <DriverMetricCard label="Acceptance rate" value={driverSidebarStats.acceptanceRate} />
+            <DriverMetricCard
+              label="Star rating"
+              value={`★ ${driverSidebarStats.starRating}`}
+            />
+            <DriverMetricCard
+              label="Acceptance rate"
+              value={driverSidebarStats.acceptanceRate}
+            />
           </View>
         </DraggableSheet>
       </View>
@@ -157,6 +195,12 @@ export default function DriverHomeTab() {
         onClose={() => setBreakModalOpen(false)}
         onStartBreak={startBreak}
       />
+
+      <LocationPermissionSheet
+        visible={locationSheetVisible}
+        onClose={handleLocationClose}
+        onAllow={handleLocationAllow}
+      />
     </View>
   );
 }
@@ -167,7 +211,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
   },
   topOverlay: {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
     left: 0,
     right: 0,
@@ -175,16 +219,16 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.sm,
   },
   topRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
     gap: Spacing.md,
   },
   leftStack: {
     gap: Spacing.sm,
   },
   rightStack: {
-    alignItems: 'center',
+    alignItems: "center",
     gap: Spacing.sm,
   },
   iconCircle: {
@@ -192,9 +236,9 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 22,
     backgroundColor: Colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
     shadowOpacity: 0.1,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
@@ -204,14 +248,14 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
   },
   earningsBadge: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
+    flexDirection: "row",
+    alignItems: "baseline",
     gap: Spacing.xs,
     backgroundColor: Colors.white,
     paddingHorizontal: Spacing.lg,
     paddingVertical: 10,
     borderRadius: Radius.pill,
-    shadowColor: '#000',
+    shadowColor: "#000",
     shadowOpacity: 0.1,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
@@ -228,7 +272,7 @@ const styles = StyleSheet.create({
     color: Colors.mutedText,
   },
   sheetWrap: {
-    position: 'absolute',
+    position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
@@ -236,9 +280,9 @@ const styles = StyleSheet.create({
   cta: {
     height: 56,
     borderRadius: Radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
     shadowOpacity: 0.15,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
@@ -248,7 +292,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
   },
   ctaOffline: {
-    backgroundColor: '#F0F0F0',
+    backgroundColor: "#F0F0F0",
   },
   ctaText: {
     fontFamily: Fonts.bold,
@@ -260,7 +304,7 @@ const styles = StyleSheet.create({
     color: Colors.black,
   },
   metricRow: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: Spacing.sm,
   },
 });

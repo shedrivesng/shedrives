@@ -49,6 +49,7 @@ export default function RootLayout() {
           <Stack.Screen name="payment" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="rides/[id]" />
+          <Stack.Screen name="scheduled-rides" />
           <Stack.Screen name="personal-info" />
           <Stack.Screen name="verify-email" />
           <Stack.Screen name="terms" />
