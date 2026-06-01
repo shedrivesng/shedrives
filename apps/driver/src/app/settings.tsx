@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppHeader } from '@shedrives/ui/components/auth/app-header';
+import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 
 import { SettingToggleRow } from '@/components/profile/setting-toggle-row';
@@ -47,12 +47,11 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
-      <AppHeader showBack onBack={() => router.back()} />
+      <ScreenHeader title="Settings" onBack={() => router.back()} />
 
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
-        <Text style={styles.title}>Settings</Text>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Account & Security</Text>
@@ -123,11 +122,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xl,
     gap: Spacing.xl,
-  },
-  title: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 28,
-    color: Colors.black,
   },
   section: {
     gap: Spacing.md,

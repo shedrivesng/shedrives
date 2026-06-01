@@ -21,7 +21,7 @@ export default function WelcomeScreen() {
 
       <Image
         source={require("@/assets/images/driver-onboarding.png")}
-        style={[styles.hero, { height: height * 0.66 }]}
+        style={[styles.hero, { height: height * 0.70 }]}
         contentFit="cover"
       />
 

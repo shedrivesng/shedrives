@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppHeader } from '@shedrives/ui/components/auth/app-header';
+import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
@@ -82,7 +82,7 @@ export default function ContactSupportScreen() {
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
-      <AppHeader showBack onBack={() => router.back()} />
+      <ScreenHeader title="Contact Support" onBack={() => router.back()} />
 
       <KeyboardAvoidingView
         style={styles.flex}
@@ -92,7 +92,6 @@ export default function ContactSupportScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           <View style={styles.headingBlock}>
-            <Text style={styles.title}>Contact Support</Text>
             <Text style={styles.subtitle}>
               We&apos;re here to help. Reach out through your preferred channel
               and we&apos;ll get back to you.
@@ -162,11 +161,6 @@ const styles = StyleSheet.create({
   },
   headingBlock: {
     gap: Spacing.sm,
-  },
-  title: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 28,
-    color: Colors.black,
   },
   subtitle: {
     fontFamily: Fonts.regular,

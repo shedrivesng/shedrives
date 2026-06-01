@@ -17,7 +17,7 @@ export default function TermsScreen() {
         <View style={styles.customHeader}>
           <Text style={styles.headerTitle}>Terms and Conditions</Text>
           <Pressable onPress={() => router.back()} hitSlop={12} style={styles.closeBtn}>
-            <Ionicons name="close" size={24} color={Colors.white} />
+            <Ionicons name="close" size={24} color={Colors.black} />
           </Pressable>
         </View>
       </SafeAreaView>
@@ -36,10 +36,10 @@ export default function TermsScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#272b35',
+    backgroundColor: Colors.lightGray,
   },
   headerArea: {
-    backgroundColor: '#272b35',
+    backgroundColor: Colors.lightGray,
   },
   customHeader: {
     flexDirection: 'row',
@@ -50,7 +50,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontFamily: Fonts.bold,
     fontSize: 16,
-    color: Colors.white,
+    color: Colors.black,
   },
   closeBtn: {
     position: 'absolute',

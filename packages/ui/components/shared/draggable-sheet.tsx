@@ -8,15 +8,25 @@ import {
   View,
 } from 'react-native';
 
-import { Colors, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Radius, Spacing } from '../../constants/theme';
 
 type Props = {
   collapsedHeight: number;
   expandedHeight: number;
   children: React.ReactNode;
+  // Optional slot rendered just above the sheet; it tracks the sheet's
+  // animated top edge so it slides up/down as the sheet opens/closes.
+  aboveContent?: React.ReactNode;
+  aboveOffset?: number;
 };
 
-export function DraggableSheet({ collapsedHeight, expandedHeight, children }: Props) {
+export function DraggableSheet({
+  collapsedHeight,
+  expandedHeight,
+  children,
+  aboveContent,
+  aboveOffset = 12,
+}: Props) {
   const [expanded, setExpanded] = useState(false);
   const heightAnim = useRef(new Animated.Value(collapsedHeight)).current;
   const dragStartHeight = useRef(collapsedHeight);
@@ -64,20 +74,36 @@ export function DraggableSheet({ collapsedHeight, expandedHeight, children }: Pr
   );
 
   return (
-    <Animated.View style={[styles.sheet, { height: heightAnim }]}>
-      <Pressable onPress={togglePress} {...panResponder.panHandlers} style={styles.dragArea}>
-        <View style={styles.handle} />
-      </Pressable>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}>
-        {children}
-      </ScrollView>
-    </Animated.View>
+    <>
+      {aboveContent ? (
+        <Animated.View
+          pointerEvents="box-none"
+          style={[styles.aboveContent, { bottom: Animated.add(heightAnim, new Animated.Value(aboveOffset)) }]}>
+          {aboveContent}
+        </Animated.View>
+      ) : null}
+
+      <Animated.View style={[styles.sheet, { height: heightAnim }]}>
+        <Pressable onPress={togglePress} {...panResponder.panHandlers} style={styles.dragArea}>
+          <View style={styles.handle} />
+        </Pressable>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}>
+          {children}
+        </ScrollView>
+      </Animated.View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  aboveContent: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    paddingHorizontal: Spacing.xl,
+  },
   sheet: {
     backgroundColor: Colors.white,
     borderTopLeftRadius: Radius.xl,

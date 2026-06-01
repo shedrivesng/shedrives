@@ -6,24 +6,65 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DraggableSheet } from '@shedrives/ui/components/shared/draggable-sheet';
 import { MapBackground } from '@shedrives/ui/components/map/map-background';
-import { SosButton } from '@shedrives/ui/components/shared/sos-button';
+import { MapSosButton } from '@shedrives/ui/components/shared/map-sos-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
-import { todayStats } from '@/data/home';
+import { AlertCard } from '@/components/home/alert-card';
+import { DriverMetricCard } from '@/components/home/driver-metric-card';
+import { RangePinButton } from '@/components/home/range-pin-button';
+import { Sidebar } from '@/components/home/sidebar';
+import { TakeBreakModal } from '@/components/home/take-break-modal';
+import { driverSidebarStats } from '@/data/sidebar';
+
+const SHEET_COLLAPSED = 100;
+const SHEET_EXPANDED = 450;
+
+const TODAY_EARNINGS = '₦0.00';
 
 export default function DriverHomeTab() {
   const [online, setOnline] = useState(false);
+  const [onBreak, setOnBreak] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [breakModalOpen, setBreakModalOpen] = useState(false);
+  const [rangeKm] = useState(2);
 
   const toggleOnline = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setOnline((v) => !v);
   }, []);
 
-  const openMenu = useCallback(() => {
+  const openSidebar = useCallback(() => {
     Haptics.selectionAsync();
-    router.push('/(tabs)/profile');
+    setSidebarOpen(true);
   }, []);
+
+  const openBreakModal = useCallback(() => {
+    Haptics.selectionAsync();
+    setBreakModalOpen(true);
+  }, []);
+
+  const startBreak = useCallback(() => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setOnBreak(true);
+    setBreakModalOpen(false);
+  }, []);
+
+  const endBreak = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setOnBreak(false);
+  }, []);
+
+  const goOnlineCta = (
+    <Pressable
+      onPress={toggleOnline}
+      style={[styles.cta, online ? styles.ctaOnline : styles.ctaOffline]}>
+      <Text style={[styles.ctaText, !online && styles.ctaTextOffline]}>
+        {online ? 'Go offline' : 'Go online'}
+      </Text>
+    </Pressable>
+  );
 
   return (
     <View style={styles.root}>
@@ -33,28 +74,89 @@ export default function DriverHomeTab() {
 
       <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.topOverlay}>
         <View style={styles.topRow} pointerEvents="box-none">
-          <Pressable onPress={openMenu} style={styles.iconCircle} hitSlop={8}>
-            <Ionicons name="menu" size={22} color={Colors.black} />
-          </Pressable>
+          <View style={styles.leftStack}>
+            <Pressable onPress={openSidebar} style={styles.iconCircle} hitSlop={8}>
+              <Ionicons name="menu" size={22} color={Colors.black} />
+            </Pressable>
+            <Pressable
+              onPress={onBreak ? endBreak : openBreakModal}
+              style={[styles.iconCircle, onBreak && styles.iconCircleActive]}
+              hitSlop={8}>
+              <Ionicons
+                name="hand-left-outline"
+                size={20}
+                color={onBreak ? Colors.white : Colors.black}
+              />
+            </Pressable>
+          </View>
 
           <View style={styles.earningsBadge}>
-            <Text style={styles.earningsValue}>{todayStats.earnings}</Text>
+            <Text style={styles.earningsValue}>{TODAY_EARNINGS}</Text>
             <Text style={styles.earningsLabel}>Today</Text>
           </View>
 
-          <SosButton />
+          <View style={styles.rightStack}>
+            <MapSosButton />
+            <RangePinButton rangeKm={rangeKm} />
+          </View>
         </View>
       </SafeAreaView>
 
-      <SafeAreaView edges={['bottom']} pointerEvents="box-none" style={styles.bottomOverlay}>
-        <Pressable
-          onPress={toggleOnline}
-          style={[styles.cta, online ? styles.ctaOffline : styles.ctaOnline]}>
-          <Text style={[styles.ctaText, online && styles.ctaTextOffline]}>
-            {online ? 'Go offline' : 'Go online'}
-          </Text>
-        </Pressable>
-      </SafeAreaView>
+      <View style={styles.sheetWrap} pointerEvents="box-none">
+        <DraggableSheet
+          collapsedHeight={SHEET_COLLAPSED}
+          expandedHeight={SHEET_EXPANDED}
+          aboveContent={goOnlineCta}>
+          <AlertCard
+            icon="alert"
+            title="Cash rides at risk"
+            subtitle="Make a payment to avoid losing access"
+            tone="warning"
+            onPress={() => router.push('/payment')}
+          />
+          <AlertCard
+            icon="calendar"
+            title="Scheduled Rides available"
+            subtitle="View open requests in your area"
+            tone="info"
+          />
+          <AlertCard
+            icon="gift"
+            title="Earn extra earnings up to ₦20,000"
+            subtitle="Invite friends to drive"
+            tone="reward"
+          />
+
+          <View style={styles.metricRow}>
+            <DriverMetricCard
+              label="Rewards"
+              value="Inactive"
+              locked
+              badge="Increase scores"
+              badgeTone="warning"
+            />
+            <DriverMetricCard
+              label="Driver score"
+              value={driverSidebarStats.driverScore.value}
+              badge="Warning"
+              badgeTone="danger"
+            />
+          </View>
+
+          <View style={styles.metricRow}>
+            <DriverMetricCard label="Star rating" value={`★ ${driverSidebarStats.starRating}`} />
+            <DriverMetricCard label="Acceptance rate" value={driverSidebarStats.acceptanceRate} />
+          </View>
+        </DraggableSheet>
+      </View>
+
+      <Sidebar visible={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+
+      <TakeBreakModal
+        visible={breakModalOpen}
+        onClose={() => setBreakModalOpen(false)}
+        onStartBreak={startBreak}
+      />
     </View>
   );
 }
@@ -74,9 +176,16 @@ const styles = StyleSheet.create({
   },
   topRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: Spacing.md,
+  },
+  leftStack: {
+    gap: Spacing.sm,
+  },
+  rightStack: {
+    alignItems: 'center',
+    gap: Spacing.sm,
   },
   iconCircle: {
     width: 44,
@@ -86,10 +195,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOpacity: 0.08,
+    shadowOpacity: 0.1,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
+  },
+  iconCircleActive: {
+    backgroundColor: Colors.primary,
   },
   earningsBadge: {
     flexDirection: 'row',
@@ -97,10 +209,10 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
     backgroundColor: Colors.white,
     paddingHorizontal: Spacing.lg,
-    paddingVertical: 8,
+    paddingVertical: 10,
     borderRadius: Radius.pill,
     shadowColor: '#000',
-    shadowOpacity: 0.08,
+    shadowOpacity: 0.1,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
@@ -115,13 +227,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.mutedText,
   },
-  bottomOverlay: {
+  sheetWrap: {
     position: 'absolute',
-    bottom: 0,
     left: 0,
     right: 0,
-    paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.md,
+    bottom: 0,
   },
   cta: {
     height: 56,
@@ -129,16 +239,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.15,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
+    elevation: 5,
   },
   ctaOnline: {
     backgroundColor: Colors.primary,
   },
   ctaOffline: {
-    backgroundColor: Colors.darkGray,
+    backgroundColor: '#F0F0F0',
   },
   ctaText: {
     fontFamily: Fonts.bold,
@@ -147,6 +257,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   ctaTextOffline: {
-    color: Colors.white,
+    color: Colors.black,
+  },
+  metricRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
   },
 });

@@ -3,7 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { DraggableSheet } from '@/components/home/draggable-sheet';
+import { DraggableSheet } from '@shedrives/ui/components/shared/draggable-sheet';
 import { PromoCard } from '@/components/home/promo-card';
 import { SafetyBanner } from '@/components/home/safety-banner';
 import { SavedPlaceCard } from '@/components/home/saved-place-card';

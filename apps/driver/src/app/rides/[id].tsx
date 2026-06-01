@@ -5,7 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppHeader } from '@shedrives/ui/components/auth/app-header';
+import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import { recentTrips, type PaymentMethod } from '@/data/rides';
@@ -32,7 +32,7 @@ export default function RideDetailsScreen() {
     return (
       <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
-        <AppHeader showBack onBack={() => router.back()} />
+        <ScreenHeader title="Ride Details" onBack={() => router.back()} />
         <View style={styles.notFound}>
           <Ionicons name="alert-circle-outline" size={48} color={Colors.mutedText} />
           <Text style={styles.notFoundTitle}>Ride not found</Text>
@@ -49,12 +49,11 @@ export default function RideDetailsScreen() {
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
-      <AppHeader showBack onBack={() => router.back()} />
+      <ScreenHeader title="Ride Details" onBack={() => router.back()} />
 
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
-        <Text style={styles.title}>Ride Details</Text>
 
         {/* Customer */}
         <View style={styles.customerCard}>
@@ -198,11 +197,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xxl,
     gap: Spacing.xl,
-  },
-  title: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 28,
-    color: Colors.black,
   },
   notFound: {
     flex: 1,

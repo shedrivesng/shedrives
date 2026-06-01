@@ -9,5 +9,8 @@
   "scripts": {
     "rider": "npm start --workspace shedrives",
     "driver": "npm start --workspace shedrives-driver"
+  },
+  "dependencies": {
+    "expo-updates": "~29.0.18"
   }
 }

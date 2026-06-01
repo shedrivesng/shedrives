@@ -1,6 +1,18 @@
 // Mock ride-history data (no backend yet).
 export type PaymentMethod = 'cash' | 'bank-transfer';
 
+export type TripStatus = 'finished' | 'declined' | 'cancelled';
+
+export type TripHistoryEntry = {
+  id: string;
+  status: TripStatus;
+  dateLabel: string;
+  location: string;
+  amount?: number;
+  // When status === 'finished', tripId points to a recentTrips entry the detail screen knows about.
+  tripId?: string;
+};
+
 export type DriverTrip = {
   id: string;
   riderName: string;
@@ -94,5 +106,50 @@ export const recentTrips: DriverTrip[] = [
       total: 5420,
       method: 'bank-transfer',
     },
+  },
+];
+
+export const tripHistory: TripHistoryEntry[] = [
+  {
+    id: 'h1',
+    status: 'finished',
+    dateLabel: '30 May, 16:40',
+    location: 'Near A Close, Lagos',
+    amount: 3420.03,
+    tripId: '1',
+  },
+  {
+    id: 'h2',
+    status: 'declined',
+    dateLabel: '30 May, 16:40',
+    location: 'Near Chris Alli Cres, Ikoyi 106104, Lagos',
+  },
+  {
+    id: 'h3',
+    status: 'finished',
+    dateLabel: '30 May, 15:31',
+    location: 'Near Meadow Hall Way, Lagos',
+    amount: 3240.03,
+    tripId: '2',
+  },
+  {
+    id: 'h4',
+    status: 'declined',
+    dateLabel: '30 May, 15:29',
+    location: 'Near Olori Muyibat Oyefusi Street, Lagos',
+  },
+  {
+    id: 'h5',
+    status: 'finished',
+    dateLabel: '29 May, 09:12',
+    location: 'Near Choba Campus, Port Harcourt',
+    amount: 1890.0,
+    tripId: '3',
+  },
+  {
+    id: 'h6',
+    status: 'cancelled',
+    dateLabel: '28 May, 22:04',
+    location: 'Near Trans Amadi, Port Harcourt',
   },
 ];

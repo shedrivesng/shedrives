@@ -11,8 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppHeader } from '@shedrives/ui/components/auth/app-header';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
+import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
@@ -42,7 +42,7 @@ export default function PaymentScreen() {
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
-      <AppHeader showBack onBack={() => router.back()} />
+      <ScreenHeader title="Payment" onBack={() => router.back()} />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -50,7 +50,6 @@ export default function PaymentScreen() {
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
-          <Text style={styles.title}>Payment</Text>
 
           <View style={styles.profitCard}>
             <Text style={styles.profitLabel}>ESTIMATED PROFIT</Text>
@@ -115,11 +114,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xl,
     gap: Spacing.lg,
-  },
-  title: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 28,
-    color: Colors.black,
   },
   profitCard: {
     backgroundColor: Colors.pillBackground,

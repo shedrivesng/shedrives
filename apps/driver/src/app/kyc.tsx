@@ -259,11 +259,16 @@ export default function KycScreen() {
                     view, with eyes open (do not wear a cap, earphones, or
                     glasses).
                   </Text>
-                  <ImageUpload
+                  {/* <ImageUpload
                     variant="document"
                     value={profilePhoto}
                     onChange={setProfilePhoto}
                     showRemove={false}
+                  /> */}
+                   <FileUpload
+                    variant="compact"
+                    value={profilePhoto}
+                    onChange={setProfilePhoto}
                   />
                   {profilePhoto ? (
                     <View style={styles.docActions}>
@@ -302,11 +307,10 @@ export default function KycScreen() {
                     provide a JTB form in place of your driver&apos;s licence if
                     it is expired.
                   </Text>
-                  <ImageUpload
-                    variant="document"
+                  <FileUpload
+                    variant="compact"
                     value={licensePhoto}
                     onChange={setLicensePhoto}
-                    showRemove={false}
                   />
                   {licensePhoto ? (
                     <View style={styles.docActions}>

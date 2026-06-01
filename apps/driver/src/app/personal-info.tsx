@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppHeader } from '@shedrives/ui/components/auth/app-header';
+import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
@@ -120,7 +120,11 @@ export default function PersonalInfoScreen() {
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
-      <AppHeader showBack onBack={() => router.back()} rightSlot={headerRight} />
+      <ScreenHeader
+        title="Personal Information"
+        onBack={() => router.back()}
+        rightSlot={headerRight}
+      />
 
       <KeyboardAvoidingView
         style={styles.flex}
@@ -129,7 +133,6 @@ export default function PersonalInfoScreen() {
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
-          <Text style={styles.title}>Personal Information</Text>
 
           {/* Avatar */}
           <View style={styles.avatarSection}>
@@ -293,11 +296,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xl,
     gap: Spacing.lg,
-  },
-  title: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 28,
-    color: Colors.black,
   },
   headerActions: {
     flexDirection: 'row',

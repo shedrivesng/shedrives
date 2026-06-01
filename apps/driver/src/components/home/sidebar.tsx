@@ -1,0 +1,311 @@
+import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import { router, type Href } from "expo-router";
+import { useEffect, useRef } from "react";
+import {
+  Animated,
+  Dimensions,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
+
+import {
+  driverProfile,
+  profileMenu,
+  type ProfileMenuEntry,
+} from "@/data/profile";
+import { driverSidebarStats } from "@/data/sidebar";
+
+const AVATAR_SOURCE = require("@/assets/images/placeholder.webp");
+const SIDEBAR_WIDTH = Math.min(Dimensions.get("window").width * 0.84, 360);
+
+type Props = {
+  visible: boolean;
+  onClose: () => void;
+};
+
+export function Sidebar({ visible, onClose }: Props) {
+  const insets = useSafeAreaInsets();
+  const translateX = useRef(new Animated.Value(-SIDEBAR_WIDTH)).current;
+
+  // Use a stable fixed padding to ensure consistent spacing from the top.
+  // This prevents jumping when the modal's safe-area context changes during animation.
+  const paddingTop = Spacing.xl + Spacing.lg; // Fixed padding, no longer dependent on insets
+  const paddingBottom = Math.max(insets.bottom, Spacing.lg);
+
+  useEffect(() => {
+    Animated.spring(translateX, {
+      toValue: visible ? 0 : -SIDEBAR_WIDTH,
+      useNativeDriver: true,
+      bounciness: 2,
+      speed: 16,
+    }).start();
+  }, [visible, translateX]);
+
+  const navigate = (entry: ProfileMenuEntry) => {
+    onClose();
+    if (entry.route) {
+      setTimeout(() => router.push(entry.route as Href), 80);
+    }
+  };
+
+  const openProfile = () => {
+    onClose();
+    setTimeout(() => router.push("/personal-info" as Href), 80);
+  };
+
+  const handleLogout = () => {
+    onClose();
+    // TODO: logout flow
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose}>
+        <Animated.View
+          style={[styles.panel, { transform: [{ translateX }] }]}
+          onStartShouldSetResponder={() => true}>
+          <ScrollView
+            style={styles.safe}
+            contentContainerStyle={[
+              styles.content,
+              { paddingTop, paddingBottom },
+            ]}
+            showsVerticalScrollIndicator={false}>
+            <Pressable style={styles.header} onPress={openProfile}>
+              <Image
+                source={AVATAR_SOURCE}
+                style={styles.avatar}
+                contentFit="cover"
+              />
+              <View style={styles.headerText}>
+                <Text style={styles.name}>{driverProfile.name}</Text>
+                <View style={styles.rewardsRow}>
+                  <Ionicons
+                    name="lock-closed"
+                    size={12}
+                    color={Colors.danger}
+                  />
+                  <Text style={styles.rewardsText}>Rewards inactive</Text>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={14}
+                    color={Colors.mutedText}
+                  />
+                </View>
+              </View>
+            </Pressable>
+
+            <View style={styles.statsRow}>
+              <Pressable style={styles.statCard}>
+                <Text style={styles.statValueDanger}>
+                  {driverSidebarStats.driverScore.value}
+                </Text>
+                <View style={styles.statLabelRow}>
+                  <Text style={styles.statLabel}>Driver score</Text>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={14}
+                    color={Colors.mutedText}
+                  />
+                </View>
+              </Pressable>
+              <Pressable style={styles.statCard}>
+                <Text style={styles.statValue}>
+                  {driverSidebarStats.starRating}
+                </Text>
+                <View style={styles.statLabelRow}>
+                  <Text style={styles.statLabel}>Star rating</Text>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={14}
+                    color={Colors.mutedText}
+                  />
+                </View>
+              </Pressable>
+            </View>
+
+            <Pressable style={styles.statCardWide}>
+              <Text style={styles.statValue}>
+                {driverSidebarStats.acceptanceRate}
+              </Text>
+              <View style={styles.statLabelRow}>
+                <Text style={styles.statLabel}>Acceptance rate</Text>
+                <Ionicons
+                  name="chevron-forward"
+                  size={14}
+                  color={Colors.mutedText}
+                />
+              </View>
+            </Pressable>
+
+            <View style={styles.menuBlock}>
+              {profileMenu.map((entry) => (
+                <Pressable
+                  key={entry.id}
+                  style={styles.menuRow}
+                  onPress={() => navigate(entry)}>
+                  <Ionicons name={entry.icon} size={22} color={Colors.black} />
+                  <Text style={styles.menuTitle}>{entry.title}</Text>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={16}
+                    color={Colors.mutedText}
+                    style={styles.menuChevron}
+                  />
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={styles.divider} />
+
+            <Pressable style={styles.logoutRow} onPress={handleLogout}>
+              <Ionicons
+                name="log-out-outline"
+                size={22}
+                color={Colors.danger}
+              />
+              <Text style={styles.logoutText}>Log out</Text>
+            </Pressable>
+          </ScrollView>
+        </Animated.View>
+      </Pressable>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.35)",
+  },
+  panel: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: SIDEBAR_WIDTH,
+    backgroundColor: Colors.white,
+    borderTopRightRadius: Radius.xl,
+    borderBottomRightRadius: Radius.xl,
+  },
+  safe: { flex: 1 },
+  content: {
+    paddingHorizontal: Spacing.xl,
+    paddingBottom: Spacing.xl,
+    gap: Spacing.md,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    paddingVertical: Spacing.md,
+  },
+  avatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: Colors.lightGray,
+  },
+  headerText: {
+    flex: 1,
+    gap: 2,
+  },
+  name: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 17,
+    color: Colors.black,
+  },
+  rewardsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  rewardsText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 13,
+    color: Colors.black,
+  },
+  statsRow: {
+    flexDirection: "row",
+    gap: Spacing.sm,
+  },
+  statCard: {
+    flex: 1,
+    backgroundColor: Colors.lightGray,
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    gap: 4,
+  },
+  statCardWide: {
+    backgroundColor: Colors.lightGray,
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    gap: 4,
+  },
+  statValue: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 22,
+    color: Colors.black,
+  },
+  statValueDanger: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 22,
+    color: Colors.danger,
+  },
+  statLabelRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  statLabel: {
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    color: Colors.mutedText,
+  },
+  menuBlock: {
+    marginTop: Spacing.md,
+  },
+  menuRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    paddingVertical: Spacing.md,
+  },
+  menuTitle: {
+    flex: 1,
+    fontFamily: Fonts.bold,
+    fontSize: 16,
+    color: Colors.black,
+  },
+  menuChevron: {
+    marginLeft: "auto",
+  },
+  divider: {
+    height: 1,
+    backgroundColor: "#eee",
+    marginVertical: Spacing.sm,
+  },
+  logoutRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    paddingVertical: Spacing.md,
+  },
+  logoutText: {
+    fontFamily: Fonts.bold,
+    fontSize: 16,
+    color: Colors.danger,
+  },
+});

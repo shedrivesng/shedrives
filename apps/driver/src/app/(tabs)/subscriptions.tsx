@@ -1,64 +1,64 @@
-import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
+import { router } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-import { AppHeader } from '@shedrives/ui/components/auth/app-header';
-import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { ScreenHeader } from "@shedrives/ui/components/shared/screen-header";
+import { PrimaryButton } from "@shedrives/ui/components/ui/primary-button";
+import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
+import { CancelSubscriptionModal } from "@/components/subscriptions/cancel-modal";
 import {
   currentSubscription,
   plans,
   type SubscriptionPlan,
-} from '@/data/subscriptions';
+} from "@/data/subscriptions";
 
 function formatNaira(amount: number): string {
-  return `₦${amount.toLocaleString('en-NG')}`;
+  return `₦${amount.toLocaleString("en-NG")}`;
 }
 
-function intervalLabel(interval: 'weekly' | 'monthly'): string {
-  return interval === 'weekly' ? 'week' : 'month';
+function intervalLabel(interval: "weekly" | "monthly"): string {
+  return interval === "weekly" ? "week" : "month";
 }
 
 export default function SubscriptionsScreen() {
-  const [selectedId, setSelectedId] = useState<SubscriptionPlan['id']>(
-    currentSubscription.planId
+  const [expandedId, setExpandedId] = useState<SubscriptionPlan["id"] | null>(
+    null,
   );
+  const [showCancelModal, setShowCancelModal] = useState(false);
 
-  const currentPlan = plans.find((p) => p.id === currentSubscription.planId) ?? null;
-  const selectedPlan = plans.find((p) => p.id === selectedId);
-  const isActive = currentSubscription.status === 'active';
-  const isSwitching = isActive && selectedId !== currentSubscription.planId;
+  const currentPlan =
+    plans.find((p) => p.id === currentSubscription.planId) ?? null;
+  const isActive = currentSubscription.status === "active";
 
-  const handleSelect = (id: SubscriptionPlan['id']) => {
+  const toggleExpand = (id: SubscriptionPlan["id"]) => {
     Haptics.selectionAsync();
-    setSelectedId(id);
+    setExpandedId((prev) => (prev === id ? null : id));
   };
 
-  const handlePrimaryAction = () => {
+  const handlePlanAction = (_plan: SubscriptionPlan) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     // TODO: open payment flow (subscribe or switch)
   };
 
   return (
-    <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+    <View style={styles.root}>
       <StatusBar style="dark" />
-      <AppHeader showBack onBack={() => router.back()} />
+      <SafeAreaView edges={["top"]}>
+        <ScreenHeader title="Subscription" />
+      </SafeAreaView>
 
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
-        <View style={styles.headingBlock}>
-          <Text style={styles.title}>Subscription</Text>
-          <Text style={styles.subtitle}>
-            Your subscription gives you full access to SheDrives. You keep 100% of your
-            ride earnings.
-          </Text>
-        </View>
+        <Text style={styles.intro}>
+          Your subscription gives you full access to SheDrives. You keep 100% of
+          your ride earnings.
+        </Text>
 
         {isActive && currentPlan ? (
           <View style={styles.currentCard}>
@@ -71,124 +71,148 @@ export default function SubscriptionsScreen() {
               Next renewal on {currentSubscription.nextRenewalDate}
             </Text>
             <Text style={styles.currentPrice}>
-              {formatNaira(currentPlan.price)} / {intervalLabel(currentPlan.interval)}
+              {formatNaira(currentPlan.price)} /{" "}
+              {intervalLabel(currentPlan.interval)}
             </Text>
           </View>
         ) : null}
 
-        <Text style={styles.sectionTitle}>
-          {isActive ? 'Switch plan' : 'Choose a plan'}
-        </Text>
+        <Text style={styles.sectionTitle}>Available plans</Text>
 
         <View style={styles.planList}>
-          {plans.map((plan) => (
-            <PlanCard
-              key={plan.id}
-              plan={plan}
-              selected={selectedId === plan.id}
-              isCurrent={isActive && plan.id === currentSubscription.planId}
-              onSelect={() => handleSelect(plan.id)}
-            />
-          ))}
+          {plans.map((plan) => {
+            const isCurrent =
+              isActive && plan.id === currentSubscription.planId;
+            const isExpanded = expandedId === plan.id;
+            return (
+              <PlanAccordion
+                key={plan.id}
+                plan={plan}
+                isCurrent={isCurrent}
+                isActiveSub={isActive}
+                isExpanded={isExpanded}
+                onToggle={() => toggleExpand(plan.id)}
+                onAction={() => handlePlanAction(plan)}
+              />
+            );
+          })}
         </View>
-
-        {!isActive ? (
-          <PrimaryButton
-            label={`Subscribe — ${formatNaira(selectedPlan?.price ?? 0)} / ${intervalLabel(selectedPlan?.interval ?? 'monthly')}`}
-            onPress={handlePrimaryAction}
-          />
-        ) : isSwitching && selectedPlan ? (
-          <PrimaryButton
-            label={`Switch to ${selectedPlan.name}`}
-            onPress={handlePrimaryAction}
-          />
-        ) : null}
 
         {isActive ? (
           <View style={styles.manageList}>
             <ManageRow
               icon="card-outline"
               label="Manage payment method"
-              onPress={() => { /* TODO */ }}
+              onPress={() => router.push("/manage-payment")}
             />
             <ManageRow
               icon="receipt-outline"
               label="Billing history"
-              onPress={() => { /* TODO */ }}
+              onPress={() => router.push("/billing-history")}
             />
             <ManageRow
               icon="close-circle-outline"
               label="Cancel subscription"
               danger
-              onPress={() => { /* TODO */ }}
+              onPress={() => setShowCancelModal(true)}
             />
           </View>
         ) : null}
       </ScrollView>
-    </SafeAreaView>
+
+      <CancelSubscriptionModal
+        visible={showCancelModal}
+        onClose={() => setShowCancelModal(false)}
+        onAgree={() => {
+          setShowCancelModal(false);
+          router.push("/cancel-subscription");
+        }}
+      />
+    </View>
   );
 }
 
-type PlanCardProps = {
+type PlanAccordionProps = {
   plan: SubscriptionPlan;
-  selected: boolean;
   isCurrent: boolean;
-  onSelect: () => void;
+  isActiveSub: boolean;
+  isExpanded: boolean;
+  onToggle: () => void;
+  onAction: () => void;
 };
 
-function PlanCard({ plan, selected, isCurrent, onSelect }: PlanCardProps) {
+function PlanAccordion({
+  plan,
+  isCurrent,
+  isActiveSub,
+  isExpanded,
+  onToggle,
+  onAction,
+}: PlanAccordionProps) {
+  const actionLabel = isCurrent
+    ? "Renew plan"
+    : isActiveSub
+      ? `Switch to ${plan.name}`
+      : "Subscribe";
+
   return (
-    <Pressable
-      onPress={onSelect}
-      style={[styles.planCard, selected && styles.planCardSelected]}>
-      <View style={styles.planHeader}>
+    <View style={[styles.planCard, isExpanded && styles.planCardExpanded]}>
+      <Pressable style={styles.planHeader} onPress={onToggle}>
         <View style={styles.planHeaderLeft}>
-          <View style={[styles.radio, selected && styles.radioSelected]}>
-            {selected ? <View style={styles.radioInner} /> : null}
-          </View>
           <Text style={styles.planName}>{plan.name}</Text>
           {isCurrent ? (
             <View style={styles.currentBadge}>
               <Text style={styles.currentBadgeText}>CURRENT</Text>
             </View>
           ) : null}
+          {plan.popular && !isCurrent ? (
+            <View style={styles.popularBadge}>
+              <Text style={styles.popularBadgeText}>BEST VALUE</Text>
+            </View>
+          ) : null}
         </View>
-        {plan.popular ? (
-          <View style={styles.popularBadge}>
-            <Text style={styles.popularBadgeText}>BEST VALUE</Text>
+        <View style={styles.planHeaderRight}>
+          <Text style={styles.planPrice}>
+            {formatNaira(plan.price)}
+            <Text style={styles.planInterval}>
+              /{intervalLabel(plan.interval)}
+            </Text>
+          </Text>
+          <Ionicons
+            name={isExpanded ? "chevron-up" : "chevron-down"}
+            size={18}
+            color={Colors.mutedText}
+          />
+        </View>
+      </Pressable>
+
+      {isExpanded ? (
+        <View style={styles.planBody}>
+          <View style={styles.featureList}>
+            {plan.features.map((feature, i) => (
+              <View key={i} style={styles.featureRow}>
+                <Ionicons
+                  name="checkmark-circle"
+                  size={16}
+                  color={Colors.primary}
+                />
+                <Text style={styles.featureText}>{feature}</Text>
+              </View>
+            ))}
           </View>
-        ) : null}
-      </View>
-
-      <View style={styles.planPricing}>
-        <Text style={styles.planPrice}>{formatNaira(plan.price)}</Text>
-        <Text style={styles.planInterval}> / {intervalLabel(plan.interval)}</Text>
-      </View>
-
-      {plan.monthlyEquivalent ? (
-        <Text style={styles.planSubprice}>
-          That&apos;s {formatNaira(plan.monthlyEquivalent)} / month
-        </Text>
+          <PrimaryButton
+            label={actionLabel}
+            onPress={onAction}
+            variant={isCurrent ? "secondary" : "primary"}
+          />
+        </View>
       ) : null}
-
-      {plan.savingsLabel ? (
-        <Text style={styles.planSavings}>{plan.savingsLabel}</Text>
-      ) : null}
-
-      <View style={styles.planFeatures}>
-        {plan.features.map((feature, i) => (
-          <View key={i} style={styles.featureRow}>
-            <Ionicons name="checkmark-circle" size={15} color={Colors.primary} />
-            <Text style={styles.featureText}>{feature}</Text>
-          </View>
-        ))}
-      </View>
-    </Pressable>
+    </View>
   );
 }
 
 type ManageRowProps = {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
+  icon: React.ComponentProps<typeof Ionicons>["name"];
   label: string;
   danger?: boolean;
   onPress: () => void;
@@ -198,7 +222,11 @@ function ManageRow({ icon, label, danger, onPress }: ManageRowProps) {
   return (
     <Pressable style={styles.manageRow} onPress={onPress}>
       <View style={styles.manageIcon}>
-        <Ionicons name={icon} size={18} color={danger ? Colors.danger : Colors.primary} />
+        <Ionicons
+          name={icon}
+          size={18}
+          color={danger ? Colors.danger : Colors.black}
+        />
       </View>
       <Text style={[styles.manageLabel, danger && { color: Colors.danger }]}>
         {label}
@@ -218,32 +246,24 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.xxl,
     gap: Spacing.lg,
   },
-  headingBlock: {
-    gap: Spacing.sm,
-  },
-  title: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 28,
-    color: Colors.black,
-  },
-  subtitle: {
+  intro: {
     fontFamily: Fonts.regular,
     fontSize: 14,
     lineHeight: 21,
     color: Colors.mutedText,
   },
 
-  // Current subscription card
+  // Current active card
   currentCard: {
-    backgroundColor: Colors.primaryDark,
+    backgroundColor: Colors.primary,
     borderRadius: Radius.lg,
     padding: Spacing.xl,
     gap: 4,
-    overflow: 'hidden',
+    overflow: "hidden",
   },
   currentStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 6,
     marginBottom: Spacing.sm,
   },
@@ -251,7 +271,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#3dd87a',
+    backgroundColor: "#3dd87a",
   },
   statusActive: {
     fontFamily: Fonts.semiBold,
@@ -267,7 +287,7 @@ const styles = StyleSheet.create({
   currentRenewal: {
     fontFamily: Fonts.regular,
     fontSize: 13,
-    color: 'rgba(255,255,255,0.7)',
+    color: "rgba(255, 255, 255, 0.7)",
     marginBottom: Spacing.sm,
   },
   currentPrice: {
@@ -279,54 +299,41 @@ const styles = StyleSheet.create({
   // Section
   sectionTitle: {
     fontFamily: Fonts.bold,
-    fontSize: 18,
+    fontSize: 16,
     color: Colors.black,
     marginTop: Spacing.sm,
   },
   planList: {
-    gap: Spacing.md,
+    gap: Spacing.sm,
   },
 
-  // Plan card
+  // Plan accordion
   planCard: {
     backgroundColor: Colors.white,
     borderRadius: Radius.lg,
-    borderWidth: 1.5,
-    borderColor: '#f0e6eb',
-    padding: Spacing.lg,
-    gap: Spacing.sm,
+    borderWidth: 1,
+    borderColor: "#eee",
+    overflow: "hidden",
   },
-  planCardSelected: {
+  planCardExpanded: {
     borderColor: Colors.primary,
-    backgroundColor: Colors.pillBackground,
   },
   planHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
   },
   planHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: Spacing.sm,
   },
-  radio: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: Colors.inputBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioSelected: {
-    borderColor: Colors.primary,
-  },
-  radioInner: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: Colors.primary,
+  planHeaderRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
   },
   planName: {
     fontFamily: Fonts.bold,
@@ -334,7 +341,7 @@ const styles = StyleSheet.create({
     color: Colors.black,
   },
   currentBadge: {
-    backgroundColor: '#1f1b1d',
+    backgroundColor: "#1f1b1d",
     paddingHorizontal: Spacing.sm,
     paddingVertical: 2,
     borderRadius: Radius.pill,
@@ -357,44 +364,35 @@ const styles = StyleSheet.create({
     color: Colors.white,
     letterSpacing: 0.6,
   },
-  planPricing: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    marginTop: 2,
-  },
   planPrice: {
     fontFamily: Fonts.extraBold,
-    fontSize: 28,
+    fontSize: 16,
     color: Colors.black,
   },
   planInterval: {
     fontFamily: Fonts.regular,
-    fontSize: 14,
+    fontSize: 13,
     color: Colors.mutedText,
   },
-  planSubprice: {
-    fontFamily: Fonts.regular,
-    fontSize: 12,
-    color: Colors.mutedText,
+  planBody: {
+    paddingHorizontal: Spacing.lg,
+    paddingBottom: Spacing.lg,
+    gap: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: "#f4ecf0",
   },
-  planSavings: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 12,
-    color: Colors.primary,
-    marginTop: 2,
-  },
-  planFeatures: {
-    gap: 6,
-    marginTop: Spacing.sm,
+  featureList: {
+    gap: 8,
+    paddingTop: Spacing.md,
   },
   featureRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
   },
   featureText: {
     fontFamily: Fonts.regular,
-    fontSize: 13,
+    fontSize: 14,
     color: Colors.darkGray,
   },
 
@@ -404,25 +402,25 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: Radius.lg,
     borderWidth: 1,
-    borderColor: '#f0e6eb',
-    overflow: 'hidden',
+    borderColor: "#f0e6eb",
+    overflow: "hidden",
   },
   manageRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: Spacing.md,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: '#f4ecf0',
+    borderBottomColor: "#f4ecf0",
   },
   manageIcon: {
     width: 36,
     height: 36,
     borderRadius: 18,
     backgroundColor: Colors.pillBackground,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   manageLabel: {
     flex: 1,

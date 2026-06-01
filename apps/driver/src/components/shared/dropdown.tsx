@@ -14,7 +14,7 @@ type Props = {
 };
 
 // Reusable dropdown that drops below the input instead of a centered modal
-export function Dropdown({ value, options, onChange, placeholder = 'Select', style }: Props) {
+export function Dropdown({ value, options, onChange, placeholder, style }: Props) {
   const [open, setOpen] = useState(false);
 
   const handleSelect = (opt: string) => {

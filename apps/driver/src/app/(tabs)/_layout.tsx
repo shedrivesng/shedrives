@@ -24,22 +24,21 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="rides"
         options={{
-          title: 'Rides',
+          title: 'Requests',
           tabBarIcon: ({ focused }) => <TabBarIcon name="car-outline" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="subscriptions"
         options={{
-          title: 'Plan',
+          title: 'Subscription',
           tabBarIcon: ({ focused }) => <TabBarIcon name="card-outline" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Profile',
-          tabBarIcon: ({ focused }) => <TabBarIcon name="person-outline" focused={focused} />,
+          href: null,
         }}
       />
     </Tabs>

@@ -43,26 +43,28 @@ export function RideRequestCard({
       </View>
 
       <Text style={styles.meta}>
-        {distanceMiles} miles away ({etaMin} min)
+        {distanceMiles} km away ({etaMin} min)
       </Text>
 
       <View style={styles.buttons}>
-        <Animated.View style={[styles.buttonWrap, acceptPress.style]}>
+        <Animated.View style={[styles.acceptWrap, acceptPress.style]}>
           <Pressable
             style={styles.accept}
             onPress={onAccept}
             onPressIn={acceptPress.onPressIn}
             onPressOut={acceptPress.onPressOut}>
-            <Text style={styles.acceptText}>Accept</Text>
+            <Ionicons name="checkmark" size={16} color={Colors.white} />
+            {/* <Text style={styles.acceptText}>Accept</Text> */}
           </Pressable>
         </Animated.View>
-        <Animated.View style={[styles.buttonWrap, declinePress.style]}>
+        <Animated.View style={declinePress.style}>
           <Pressable
             style={styles.decline}
             onPress={onDecline}
             onPressIn={declinePress.onPressIn}
-            onPressOut={declinePress.onPressOut}>
-            <Text style={styles.declineText}>Decline</Text>
+            onPressOut={declinePress.onPressOut}
+            hitSlop={6}>
+            <Ionicons name="close" size={20} color={Colors.darkGray} />
           </Pressable>
         </Animated.View>
       </View>
@@ -72,8 +74,10 @@ export function RideRequestCard({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: Colors.pillBackground,
-    borderRadius: Radius.lg,
+    backgroundColor: Colors.lightGray,
+    borderRadius: Radius.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.pillBackground,
     padding: Spacing.lg,
     gap: Spacing.md,
   },
@@ -122,33 +126,36 @@ const styles = StyleSheet.create({
   },
   buttons: {
     flexDirection: 'row',
-    gap: Spacing.md,
+    alignItems: 'center',
+    gap: Spacing.sm,
   },
-  buttonWrap: {
+  acceptWrap: {
     flex: 1,
   },
   accept: {
+    width: 40,
+    height: 40,
+    // flexDirection: 'row',
     backgroundColor: Colors.primary,
-    borderRadius: Radius.xl,
-    paddingVertical: 14,
+    borderRadius: Radius.pill,
+    paddingVertical: 10,
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
   },
   acceptText: {
     fontFamily: Fonts.semiBold,
-    fontSize: 15,
+    fontSize: 14,
     color: Colors.white,
   },
   decline: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: Colors.white,
     borderWidth: 1,
     borderColor: '#e2e2e2',
-    borderRadius: Radius.xl,
-    paddingVertical: 14,
     alignItems: 'center',
-  },
-  declineText: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 15,
-    color: Colors.darkGray,
+    justifyContent: 'center',
   },
 });
