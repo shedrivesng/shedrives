@@ -1,135 +1,60 @@
-import * as Haptics from 'expo-haptics';
-import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MapBackground } from '@shedrives/ui/components/map/map-background';
+import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
-import { DriverHeader } from '@/components/shared/driver-header';
-import { Entrance } from '@/components/shared/entrance';
-import { EarningsCard } from '@/components/home/earnings-card';
-import { HomeSkeleton } from '@/components/home/home-skeleton';
-import { LocationCard } from '@/components/home/location-card';
-import { RideRequestCard } from '@/components/home/ride-request-card';
-import { driverLocation, rideRequests, todayStats, RideRequest } from '@/data/home';
-import { AcceptRideModal } from '@/components/home/accept-ride-modal';
-import { DeclineRideModal } from '@/components/home/decline-ride-modal';
+import { todayStats } from '@/data/home';
 
 export default function DriverHomeTab() {
-  const [loading, setLoading] = useState(true);
-  const [selectedRequest, setSelectedRequest] = useState<RideRequest | null>(null);
-  const [showAcceptModal, setShowAcceptModal] = useState(false);
-  const [showDeclineModal, setShowDeclineModal] = useState(false);
+  const [online, setOnline] = useState(false);
 
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 900);
-    return () => clearTimeout(t);
+  const toggleOnline = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setOnline((v) => !v);
   }, []);
 
-  const handleAccept = useCallback((request: RideRequest) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setSelectedRequest(request);
-    setShowAcceptModal(true);
-  }, []);
-
-  const handleDecline = useCallback((request: RideRequest) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setSelectedRequest(request);
-    setShowDeclineModal(true);
-  }, []);
-
-  const confirmAccept = useCallback(() => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setShowAcceptModal(false);
-    setSelectedRequest(null);
-    // TODO: Actually accept
-  }, []);
-
-  const confirmDecline = useCallback(() => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setShowDeclineModal(false);
-    setSelectedRequest(null);
-    // TODO: Actually decline
-  }, []);
-  const handleSos = useCallback(() => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    // TODO: trigger SOS
+  const openMenu = useCallback(() => {
+    Haptics.selectionAsync();
+    router.push('/(tabs)/profile');
   }, []);
 
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
 
-      <SafeAreaView edges={['top']}>
-        <DriverHeader title="Home" onSos={handleSos} />
+      <MapBackground />
+
+      <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.topOverlay}>
+        <View style={styles.topRow} pointerEvents="box-none">
+          <Pressable onPress={openMenu} style={styles.iconCircle} hitSlop={8}>
+            <Ionicons name="menu" size={22} color={Colors.black} />
+          </Pressable>
+
+          <View style={styles.earningsBadge}>
+            <Text style={styles.earningsValue}>{todayStats.earnings}</Text>
+            <Text style={styles.earningsLabel}>Today</Text>
+          </View>
+
+          <SosButton />
+        </View>
       </SafeAreaView>
 
-      {loading ? (
-        <HomeSkeleton />
-      ) : (
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}>
-        <Entrance delay={0}>
-          <Pressable onPress={() => router.push('/subscriptions')} style={styles.subBadge}>
-            <View style={styles.subBadgeInner}>
-              <Ionicons name="star" size={16} color="#d4af37" />
-              <Text style={styles.subBadgeText}>Active: Free Trial (47:32:15 remaining)</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={Colors.mutedText} />
-          </Pressable>
-        </Entrance>
-
-        <Entrance delay={40}>
-          <LocationCard location={driverLocation} />
-        </Entrance>
-
-        <Entrance delay={80}>
-          <EarningsCard
-            earnings={todayStats.earnings}
-            totalRides={todayStats.totalRides}
-            activeTime={todayStats.activeTime}
-          />
-        </Entrance>
-
-        <Entrance delay={160} style={styles.sectionRow}>
-          <Text style={styles.sectionTitle}>Nearby Ride Requests</Text>
-          <View style={styles.pill}>
-            <Text style={styles.pillText}>{rideRequests.length} Active</Text>
-          </View>
-        </Entrance>
-
-        {rideRequests.map((request, index) => (
-          <Entrance key={request.id} delay={240 + index * 80}>
-            <RideRequestCard
-              name={request.name}
-              rating={request.rating}
-              price={request.price}
-              distanceMiles={request.distanceMiles}
-              etaMin={request.etaMin}
-              onAccept={() => handleAccept(request)}
-              onDecline={() => handleDecline(request)}
-            />
-          </Entrance>
-        ))}
-      </ScrollView>
-      )}
-
-      <AcceptRideModal
-        visible={showAcceptModal}
-        request={selectedRequest}
-        onClose={() => setShowAcceptModal(false)}
-        onConfirm={confirmAccept}
-      />
-
-      <DeclineRideModal
-        visible={showDeclineModal}
-        onClose={() => setShowDeclineModal(false)}
-        onConfirmDecline={confirmDecline}
-      />
+      <SafeAreaView edges={['bottom']} pointerEvents="box-none" style={styles.bottomOverlay}>
+        <Pressable
+          onPress={toggleOnline}
+          style={[styles.cta, online ? styles.ctaOffline : styles.ctaOnline]}>
+          <Text style={[styles.ctaText, online && styles.ctaTextOffline]}>
+            {online ? 'Go offline' : 'Go online'}
+          </Text>
+        </Pressable>
+      </SafeAreaView>
     </View>
   );
 }
@@ -139,53 +64,89 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.white,
   },
-  scroll: {
+  topOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.xl,
-    gap: Spacing.lg,
+    paddingTop: Spacing.sm,
   },
-  subBadge: {
+  topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#fffbeb',
-    borderColor: '#fef3c7',
-    borderWidth: 1,
-    padding: Spacing.md,
-    borderRadius: Radius.lg,
-    marginBottom: Spacing.sm,
+    gap: Spacing.md,
   },
-  subBadgeInner: {
-    flexDirection: 'row',
+  iconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.white,
     alignItems: 'center',
-    gap: Spacing.sm,
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
-  subBadgeText: {
-    fontFamily: Fonts.bold,
-    fontSize: 13,
-    color: '#92400e',
-  },
-  sectionRow: {
+  earningsBadge: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: Spacing.lg,
-  },
-  sectionTitle: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 20,
-    color: Colors.black,
-    marginTop: Spacing.xl,
-  },
-  pill: {
-    backgroundColor: Colors.pillBackground,
+    alignItems: 'baseline',
+    gap: Spacing.xs,
+    backgroundColor: Colors.white,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: 8,
     borderRadius: Radius.pill,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
-  pillText: {
-    fontFamily: Fonts.semiBold,
+  earningsValue: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 16,
+    color: Colors.black,
+  },
+  earningsLabel: {
+    fontFamily: Fonts.medium,
     fontSize: 12,
-    color: Colors.primary,
+    color: Colors.mutedText,
+  },
+  bottomOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: Spacing.xl,
+    paddingBottom: Spacing.md,
+  },
+  cta: {
+    height: 56,
+    borderRadius: Radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  ctaOnline: {
+    backgroundColor: Colors.primary,
+  },
+  ctaOffline: {
+    backgroundColor: Colors.darkGray,
+  },
+  ctaText: {
+    fontFamily: Fonts.bold,
+    fontSize: 16,
+    color: Colors.white,
+    letterSpacing: 0.3,
+  },
+  ctaTextOffline: {
+    color: Colors.white,
   },
 });

@@ -7,9 +7,9 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { OtpInput } from '@shedrives/ui/components/auth/otp-input';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Radius, Spacing } from '../../../../packages/ui/constants/theme';
 
-const OTP_LENGTH = 4;
+const OTP_LENGTH = 6;
 
 export default function VerifyOtpScreen() {
   const { phone, flow, name, method } = useLocalSearchParams<{
@@ -83,7 +83,7 @@ export default function VerifyOtpScreen() {
             <View style={styles.headingBlock}>
               <Text style={styles.title}>Enter code</Text>
               <Text style={styles.subtitle}>
-                A 4-digit verification code was sent to{'\n'}
+                A 6-digit verification code was sent to{'\n'}
                 <Text style={styles.subtitleStrong}>{phone ?? 'your phone'}</Text>
               </Text>
             </View>
@@ -198,6 +198,7 @@ const styles = StyleSheet.create({
     color: Colors.primary,
   },
   inputWrap: {
+    width: '100%',
     marginVertical: Spacing.md,
   },
   resendRow: {

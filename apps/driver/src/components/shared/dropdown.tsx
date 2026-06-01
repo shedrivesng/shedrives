@@ -65,7 +65,7 @@ export function Dropdown({ value, options, onChange, placeholder = 'Select', sty
 const styles = StyleSheet.create({
   container: {
     position: 'relative',
-    zIndex: 1000,
+    // zIndex: 1000,
   },
   trigger: {
     flexDirection: 'row',
@@ -111,6 +111,7 @@ const styles = StyleSheet.create({
   },
   sheetScroll: {
     maxHeight: 280,
+    zIndex: 20,
   },
   option: {
     flexDirection: 'row',

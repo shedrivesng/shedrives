@@ -1,7 +1,6 @@
 import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import MapView from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DraggableSheet } from '@/components/home/draggable-sheet';
@@ -9,16 +8,10 @@ import { PromoCard } from '@/components/home/promo-card';
 import { SafetyBanner } from '@/components/home/safety-banner';
 import { SavedPlaceCard } from '@/components/home/saved-place-card';
 import { SearchBar } from '@/components/home/search-bar';
+import { MapBackground } from '@shedrives/ui/components/map/map-background';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { Spacing } from '@shedrives/ui/constants/theme';
 import { SAVED_PLACES_SEED, type SavedPlace } from '@/data/profile';
-
-const PH_REGION = {
-  latitude: 4.8156,
-  longitude: 7.0498,
-  latitudeDelta: 0.05,
-  longitudeDelta: 0.05,
-};
 
 const HOME_PINS = SAVED_PLACES_SEED.slice(0, 2);
 
@@ -39,7 +32,7 @@ export default function HomeScreen() {
     <View style={styles.root}>
       <StatusBar style="dark" />
 
-      <MapView style={StyleSheet.absoluteFillObject} initialRegion={PH_REGION} />
+      <MapBackground />
 
       <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.topOverlay}>
         <View style={styles.sosRow} pointerEvents="box-none">
