@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
-import { RideRequest } from '@/data/home';
+import { RideRequest } from '@/data/requests';
 
 type Props = {
   visible: boolean;

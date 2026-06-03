@@ -2,19 +2,19 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
-import { AcceptRideModal } from '@/components/home/accept-ride-modal';
-import { DeclineRideModal } from '@/components/home/decline-ride-modal';
-import { RideRequestCard } from '@/components/home/ride-request-card';
+import { LocationPermissionSheet } from '@/components/home/location-permission-sheet';
+import { AcceptRideModal } from '@/components/rides/accept-ride-modal';
+import { DeclineRideModal } from '@/components/rides/decline-ride-modal';
+import { RideRequestCard } from '@/components/rides/ride-request-card';
 import { RidesSkeleton } from '@/components/rides/rides-skeleton';
 import { SortFilterChip } from '@/components/rides/sort-filter-chip';
 import { Entrance } from '@/components/shared/entrance';
-import { rideRequests, type RideRequest } from '@/data/home';
+import { rideRequests, type RideRequest } from '@/data/requests';
 
 type SortKey = 'price' | 'distance';
 type SortDir = 'asc' | 'desc';
@@ -30,6 +30,7 @@ export default function RequestsTab() {
   const [showDeclineModal, setShowDeclineModal] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<SortDir>('asc');
+  const [locationSheetVisible, setLocationSheetVisible] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => setLoading(false), 900);
@@ -55,6 +56,21 @@ export default function RequestsTab() {
       sortDir === 'asc' ? value(a) - value(b) : value(b) - value(a)
     );
   }, [sortKey, sortDir]);
+
+  // const handleFilter = useCallback(() => {
+  //   Haptics.selectionAsync();
+  //   // TODO: open a filter sheet (vehicle type, payment, etc.)
+  // }, []);
+
+  const openLocationSheet = useCallback(() => {
+    Haptics.selectionAsync();
+    setLocationSheetVisible(true);
+  }, []);
+
+  const handleLocationAllow = useCallback(() => {
+    setLocationSheetVisible(false);
+    // TODO: request actual location permission via expo-location
+  }, []);
 
   const handleAccept = useCallback((request: RideRequest) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -87,7 +103,16 @@ export default function RequestsTab() {
       <StatusBar style="dark" />
 
       <SafeAreaView edges={['top']}>
-        <ScreenHeader title="Active Requests" />
+        <View style={styles.header}>
+          <View style={styles.headerText}>
+            <Text style={styles.title}>Active Requests</Text>
+            <Text style={styles.subtitle}>Respond to requests from riders</Text>
+          </View>
+          {/* <Pressable style={styles.filterButton} onPress={handleFilter} hitSlop={6}>
+            <Ionicons name="options-outline" size={16} color={Colors.primary} />
+            <Text style={styles.filterText}>Filter</Text>
+          </Pressable> */}
+        </View>
       </SafeAreaView>
 
       {loading ? (
@@ -97,6 +122,10 @@ export default function RequestsTab() {
           contentContainerStyle={styles.scroll}
           showsVerticalScrollIndicator={false}>
           <Entrance delay={0} style={styles.sectionRow}>
+            <View style={styles.activePill}>
+              <View style={styles.activeDot} />
+              <Text style={styles.activeText}>{rideRequests.length} Active</Text>
+            </View>
             <View style={styles.filterChips}>
               <SortFilterChip
                 label="Price"
@@ -111,9 +140,6 @@ export default function RequestsTab() {
                 onPress={() => toggleSort('distance')}
               />
             </View>
-            <View style={styles.pill}>
-              <Text style={styles.pillText}>{rideRequests.length} Active</Text>
-            </View>
           </Entrance>
 
           {sortedRequests.map((request, index) => (
@@ -124,6 +150,9 @@ export default function RequestsTab() {
                 price={request.price}
                 distanceMiles={request.distanceMiles}
                 etaMin={request.etaMin}
+                pickup={request.pickup}
+                dropoff={request.dropoff}
+                payment={request.payment}
                 onAccept={() => handleAccept(request)}
                 onDecline={() => handleDecline(request)}
               />
@@ -142,6 +171,23 @@ export default function RequestsTab() {
         </View>
       )}
 
+      {/* Location tip */}
+      {!loading && hasRequests ? (
+        <View style={styles.tip}>
+          <View style={styles.tipIcon}>
+            <Ionicons name="bulb-outline" size={16} color={Colors.primary} />
+          </View>
+          <Text style={styles.tipText}>
+            <Text style={styles.tipBold}>Tip: </Text>
+            Enable location to get the nearest ride requests first.
+          </Text>
+          <Pressable style={styles.tipAction} onPress={openLocationSheet} hitSlop={6}>
+            <Text style={styles.tipActionText}>Enable</Text>
+            <Ionicons name="chevron-forward" size={14} color={Colors.primary} />
+          </Pressable>
+        </View>
+      ) : null}
+
       <AcceptRideModal
         visible={showAcceptModal}
         request={selectedRequest}
@@ -154,6 +200,12 @@ export default function RequestsTab() {
         onClose={() => setShowDeclineModal(false)}
         onConfirmDecline={confirmDecline}
       />
+
+      <LocationPermissionSheet
+        visible={locationSheetVisible}
+        onClose={() => setLocationSheetVisible(false)}
+        onAllow={handleLocationAllow}
+      />
     </View>
   );
 }
@@ -163,6 +215,40 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.white,
   },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.md,
+  },
+  headerText: {
+    gap: 2,
+  },
+  title: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 24,
+    color: Colors.black,
+  },
+  subtitle: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.mutedText,
+  },
+  // filterButton: {
+  //   flexDirection: 'row',
+  //   alignItems: 'center',
+  //   gap: 6,
+  //   backgroundColor: Colors.pillBackground,
+  //   borderRadius: Radius.pill,
+  //   paddingHorizontal: Spacing.md,
+  //   paddingVertical: 8,
+  // },
+  // filterText: {
+  //   fontFamily: Fonts.semiBold,
+  //   fontSize: 13,
+  //   color: Colors.primary,
+  // },
   scroll: {
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xxl,
@@ -174,25 +260,29 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginTop: Spacing.sm,
   },
-  filterChips: {
+  activePill: {
     flexDirection: 'row',
-    gap: Spacing.sm,
-  },
-  sectionTitle: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 18,
-    color: Colors.black,
-  },
-  pill: {
+    alignItems: 'center',
+    gap: 6,
     backgroundColor: Colors.pillBackground,
     borderRadius: Radius.pill,
     paddingHorizontal: Spacing.md,
     paddingVertical: 6,
   },
-  pillText: {
+  activeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: Colors.primary,
+  },
+  activeText: {
     fontFamily: Fonts.semiBold,
     fontSize: 12,
     color: Colors.primary,
+  },
+  filterChips: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
   },
   emptyWrap: {
     flex: 1,
@@ -221,5 +311,45 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: Colors.mutedText,
     textAlign: 'center',
+  },
+  tip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginHorizontal: Spacing.xl,
+    marginBottom: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    backgroundColor: Colors.pillBackground,
+    borderRadius: Radius.md,
+  },
+  tipIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tipText: {
+    flex: 1,
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: Colors.mutedText,
+  },
+  tipBold: {
+    fontFamily: Fonts.bold,
+    color: Colors.primary,
+  },
+  tipAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  tipActionText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 12,
+    color: Colors.primary,
   },
 });

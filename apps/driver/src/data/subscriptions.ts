@@ -18,8 +18,6 @@ export const plans: SubscriptionPlan[] = [
     price: 20000,
     interval: 'weekly',
     features: [
-      'Min 40 rides / week',
-      'Max 100 rides / week',
       'Access to all ride requests',
       'Real-time navigation support',
       '24/7 driver support',
@@ -32,8 +30,6 @@ export const plans: SubscriptionPlan[] = [
     interval: 'monthly',
     popular: true,
     features: [
-      'Min 160 rides / month',
-      'Max 450 rides / month',
       'Everything in Weekly',
       'Cancel anytime',
     ],

@@ -11,7 +11,7 @@ type Props = {
 export function RangePinButton({ rangeKm, onPress }: Props) {
   return (
     <Pressable onPress={onPress} style={styles.pill} hitSlop={6}>
-      <Ionicons name="filter-outline" size={22} color={Colors.primary} />
+      <Ionicons name="options-outline" size={22} color={Colors.primary} />
     </Pressable>
   );
 }

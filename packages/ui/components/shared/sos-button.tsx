@@ -1,10 +1,12 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text } from 'react-native';
 
 import { Colors, Fonts, Radius, Spacing } from '../../constants/theme';
+import { SosHelpModal } from './sos-help-modal';
 
 type Props = {
+  // Optional extra callback (e.g. haptics/analytics) fired when the button is tapped.
   onPress?: () => void;
 };
 
@@ -15,6 +17,12 @@ const COLLAPSE_MS = 350;
 
 export function SosButton({ onPress }: Props) {
   const progress = useRef(new Animated.Value(1)).current;
+  const [modalVisible, setModalVisible] = useState(false);
+
+  const handlePress = () => {
+    onPress?.();
+    setModalVisible(true);
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -37,20 +45,23 @@ export function SosButton({ onPress }: Props) {
   });
 
   return (
-    <Pressable onPress={onPress} hitSlop={10}>
-      <Animated.View style={[styles.pill, { width }]}>
-        <Animated.View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFillObject, styles.pillBg, { opacity: progress }]}
-        />
-        <Text style={styles.asterisk}>✱</Text>
-        <Animated.Text
-          numberOfLines={1}
-          style={[styles.label, { opacity: progress }]}>
-          SOS
-        </Animated.Text>
-      </Animated.View>
-    </Pressable>
+    <>
+      <Pressable onPress={handlePress} hitSlop={10}>
+        <Animated.View style={[styles.pill, { width }]}>
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFillObject, styles.pillBg, { opacity: progress }]}
+          />
+          <Text style={styles.asterisk}>✱</Text>
+          <Animated.Text
+            numberOfLines={1}
+            style={[styles.label, { opacity: progress }]}>
+            SOS
+          </Animated.Text>
+        </Animated.View>
+      </Pressable>
+      <SosHelpModal visible={modalVisible} onClose={() => setModalVisible(false)} />
+    </>
   );
 }
 

@@ -162,7 +162,11 @@ function PlanAccordion({
           <Text style={styles.planName}>{plan.name}</Text>
           {isCurrent ? (
             <View style={styles.currentBadge}>
-              <Text style={styles.currentBadgeText}>CURRENT</Text>
+              <Ionicons
+                name={"checkmark-outline"}
+                size={12}
+                color={Colors.white}
+              />
             </View>
           ) : null}
           {plan.popular && !isCurrent ? (
@@ -342,8 +346,7 @@ const styles = StyleSheet.create({
   },
   currentBadge: {
     backgroundColor: "#1f1b1d",
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
+    padding: Spacing.xs,
     borderRadius: Radius.pill,
   },
   currentBadgeText: {

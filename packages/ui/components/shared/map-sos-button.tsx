@@ -1,16 +1,29 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { Colors, Fonts } from '../../constants/theme';
+import { SosHelpModal } from './sos-help-modal';
 
 type Props = {
+  // Optional extra callback (e.g. haptics/analytics) fired when the button is tapped.
   onPress?: () => void;
 };
 
 export function MapSosButton({ onPress }: Props) {
+  const [modalVisible, setModalVisible] = useState(false);
+
+  const handlePress = () => {
+    onPress?.();
+    setModalVisible(true);
+  };
+
   return (
-    <Pressable onPress={onPress} hitSlop={8} style={styles.circle}>
-      <Text style={styles.asterisk}>✱</Text>
-    </Pressable>
+    <>
+      <Pressable onPress={handlePress} hitSlop={8} style={styles.circle}>
+        <Text style={styles.asterisk}>✱</Text>
+      </Pressable>
+      <SosHelpModal visible={modalVisible} onClose={() => setModalVisible(false)} />
+    </>
   );
 }
 

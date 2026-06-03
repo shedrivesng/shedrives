@@ -14,6 +14,7 @@ import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 import { AlertCard } from "@/components/home/alert-card";
 import { DriverMetricCard } from "@/components/home/driver-metric-card";
 import { LocationPermissionSheet } from "@/components/home/location-permission-sheet";
+import { RangeFilterSheet } from "@/components/home/range-filter-sheet";
 import { RangePinButton } from "@/components/home/range-pin-button";
 import { Sidebar } from "@/components/home/sidebar";
 import { TakeBreakModal } from "@/components/home/take-break-modal";
@@ -30,7 +31,8 @@ export default function DriverHomeTab() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [breakModalOpen, setBreakModalOpen] = useState(false);
   const [locationSheetVisible, setLocationSheetVisible] = useState(false);
-  const [rangeKm] = useState(2);
+  const [rangeKm, setRangeKm] = useState(2);
+  const [rangeSheetVisible, setRangeSheetVisible] = useState(false);
   const hasShownLocationSheet = useRef(false);
 
   useEffect(() => {
@@ -52,6 +54,11 @@ export default function DriverHomeTab() {
   const openSidebar = useCallback(() => {
     Haptics.selectionAsync();
     setSidebarOpen(true);
+  }, []);
+
+  const openRangeSheet = useCallback(() => {
+    Haptics.selectionAsync();
+    setRangeSheetVisible(true);
   }, []);
 
   const openBreakModal = useCallback(() => {
@@ -129,7 +136,7 @@ export default function DriverHomeTab() {
 
           <View style={styles.rightStack}>
             <MapSosButton />
-            <RangePinButton rangeKm={rangeKm} />
+            <RangePinButton rangeKm={rangeKm} onPress={openRangeSheet} />
           </View>
         </View>
       </SafeAreaView>
@@ -159,7 +166,6 @@ export default function DriverHomeTab() {
             tone="reward"
           />
 
-          <View style={styles.metricRow}>
             <DriverMetricCard
               label="Rewards"
               value="Inactive"
@@ -167,24 +173,6 @@ export default function DriverHomeTab() {
               badge="Increase scores"
               badgeTone="warning"
             />
-            <DriverMetricCard
-              label="Driver score"
-              value={driverSidebarStats.driverScore.value}
-              badge="Warning"
-              badgeTone="danger"
-            />
-          </View>
-
-          <View style={styles.metricRow}>
-            <DriverMetricCard
-              label="Star rating"
-              value={`★ ${driverSidebarStats.starRating}`}
-            />
-            <DriverMetricCard
-              label="Acceptance rate"
-              value={driverSidebarStats.acceptanceRate}
-            />
-          </View>
         </DraggableSheet>
       </View>
 
@@ -200,6 +188,13 @@ export default function DriverHomeTab() {
         visible={locationSheetVisible}
         onClose={handleLocationClose}
         onAllow={handleLocationAllow}
+      />
+
+      <RangeFilterSheet
+        visible={rangeSheetVisible}
+        initialKm={rangeKm}
+        onClose={() => setRangeSheetVisible(false)}
+        onSave={setRangeKm}
       />
     </View>
   );
@@ -302,9 +297,5 @@ const styles = StyleSheet.create({
   },
   ctaTextOffline: {
     color: Colors.black,
-  },
-  metricRow: {
-    flexDirection: "row",
-    gap: Spacing.sm,
   },
 });
