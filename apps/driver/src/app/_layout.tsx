@@ -56,6 +56,7 @@ export default function RootLayout() {
           <Stack.Screen name="active-ride" />
           <Stack.Screen name="ride-summary" />
           <Stack.Screen name="scheduled-rides" />
+          <Stack.Screen name="legal" />
           <Stack.Screen name="personal-info" />
           <Stack.Screen name="verify-email" />
           <Stack.Screen name="terms" />

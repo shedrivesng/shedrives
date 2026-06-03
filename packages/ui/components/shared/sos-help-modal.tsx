@@ -120,7 +120,7 @@ export function SosHelpModal({ visible, onClose, onRequest }: Props) {
                 <Animated.View
                   {...pan.panHandlers}
                   style={[styles.knob, { transform: [{ translateX: dragX }] }]}>
-                  <Ionicons name="close" size={20} color={Colors.danger} />
+                  <Ionicons name="chevron-back-outline" size={20} color={Colors.danger} />
                 </Animated.View>
               </View>
             ) : status === 'requested' ? (

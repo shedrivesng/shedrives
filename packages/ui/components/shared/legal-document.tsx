@@ -26,7 +26,7 @@ type Props = { doc: LegalDocument };
 export function LegalDocumentView({ doc }: Props) {
   return (
     <View style={styles.root}>
-      <Text style={styles.title}>{doc.title}</Text>
+      {/* <Text style={styles.title}>{doc.title}</Text> */}
       <Text style={styles.app}>{doc.app}</Text>
       <Text style={styles.effectiveDate}>Effective Date: {doc.effectiveDate}</Text>
       {doc.sections.map((section) => (

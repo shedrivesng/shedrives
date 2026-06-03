@@ -70,11 +70,11 @@ export const profileMenu: ProfileMenuEntry[] = [
     route: '/contact-support',
   },
   {
-    id: 'terms',
+    id: 'legal',
     icon: 'document-text-outline',
     title: 'Legal',
-    subtitle: 'Read our terms of service',
-    route: '/terms',
+    subtitle: 'Terms, privacy & more',
+    route: '/legal',
   },
   // {
   //   id: 'privacy',

@@ -9,15 +9,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MapBackground } from '@shedrives/ui/components/map/map-background';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
+import { EndRideModal } from '@/components/rides/end-ride-modal';
 import { rideRequests } from '@/data/requests';
 import { FARE_PER_MIN, fareForSeconds, formatClock } from '@/lib/fare';
 
 export default function ActiveRideScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const request = rideRequests.find((r) => r.id === id);
-  const riderName = request?.name ?? 'Rider';
+  const pickup = request?.pickup ?? 'Pickup point';
+  const dropoff = request?.dropoff ?? 'Drop-off';
 
   const [seconds, setSeconds] = useState(0);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const startedAt = useRef(Date.now());
 
   useEffect(() => {
@@ -27,8 +30,9 @@ export default function ActiveRideScreen() {
     return () => clearInterval(interval);
   }, []);
 
-  const endRide = () => {
+  const confirmEndRide = () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setConfirmOpen(false);
     router.replace({ pathname: '/ride-summary', params: { id: id ?? '', seconds: String(seconds) } });
   };
 
@@ -53,7 +57,7 @@ export default function ActiveRideScreen() {
             <View style={styles.statusDot} />
             <Text style={styles.statusText}>Trip in progress</Text>
           </View>
-          <Pressable style={styles.endBtn} onPress={endRide} hitSlop={6}>
+          <Pressable style={styles.endBtn} onPress={() => setConfirmOpen(true)} hitSlop={6}>
             <Ionicons name="stop-circle" size={16} color={Colors.white} />
             <Text style={styles.endText}>End ride</Text>
           </Pressable>
@@ -63,11 +67,22 @@ export default function ActiveRideScreen() {
       {/* Live fare panel */}
       <SafeAreaView edges={['bottom']} style={styles.bottomWrap}>
         <View style={styles.fareCard}>
-          <View style={styles.riderRow}>
-            <View style={styles.avatar}>
-              <Ionicons name="person" size={18} color={Colors.primary} />
+          <View style={styles.routeRow}>
+            <View style={styles.routeBlock}>
+              <View style={styles.routeItem}>
+                <View style={styles.timeline}>
+                  <View style={styles.dotPickup} />
+                  <View style={styles.connector} />
+                </View>
+                <Text style={styles.routeText} numberOfLines={1}>{pickup}</Text>
+              </View>
+              <View style={styles.routeItem}>
+                <View style={styles.timeline}>
+                  <Ionicons name="location" size={16} color={Colors.primary} />
+                </View>
+                <Text style={styles.routeText} numberOfLines={1}>{dropoff}</Text>
+              </View>
             </View>
-            <Text style={styles.riderName}>{riderName}</Text>
             <View style={styles.ratePill}>
               <Text style={styles.rateText}>₦{FARE_PER_MIN}/min</Text>
             </View>
@@ -88,6 +103,12 @@ export default function ActiveRideScreen() {
           </View>
         </View>
       </SafeAreaView>
+
+      <EndRideModal
+        visible={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        onEnd={confirmEndRide}
+      />
     </View>
   );
 }
@@ -193,23 +214,41 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },
-  riderRow: {
+  routeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+  },
+  routeBlock: {
+    flex: 1,
+    gap: Spacing.sm,
+  },
+  routeItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
   },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Colors.pillBackground,
+  timeline: {
+    width: 16,
     alignItems: 'center',
-    justifyContent: 'center',
   },
-  riderName: {
+  dotPickup: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 2,
+    borderColor: Colors.primary,
+  },
+  connector: {
+    width: 2,
+    height: 14,
+    backgroundColor: Colors.inputBorder,
+    marginTop: 2,
+  },
+  routeText: {
     flex: 1,
-    fontFamily: Fonts.bold,
-    fontSize: 15,
+    fontFamily: Fonts.semiBold,
+    fontSize: 14,
     color: Colors.black,
   },
   ratePill: {
