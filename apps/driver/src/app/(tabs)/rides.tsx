@@ -1,26 +1,27 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import { LocationPermissionSheet } from '@/components/home/location-permission-sheet';
 import { AcceptRideModal } from '@/components/rides/accept-ride-modal';
 import { DeclineRideModal } from '@/components/rides/decline-ride-modal';
+import { GenderFilterChip, type GenderFilter } from '@/components/rides/gender-filter-chip';
 import { RideRequestCard } from '@/components/rides/ride-request-card';
 import { RidesSkeleton } from '@/components/rides/rides-skeleton';
 import { SortFilterChip } from '@/components/rides/sort-filter-chip';
 import { Entrance } from '@/components/shared/entrance';
 import { rideRequests, type RideRequest } from '@/data/requests';
 
-type SortKey = 'price' | 'distance';
-type SortDir = 'asc' | 'desc';
+type DistanceSort = 'asc' | 'desc' | null;
 
-// price arrives as "₦1,820"; distanceMiles as "2.4" — strip to a comparable number.
-const numericPrice = (r: RideRequest) => Number(r.price.replace(/[^\d.]/g, ''));
+// distanceMiles arrives as "2.4" — to a comparable number.
 const numericDistance = (r: RideRequest) => Number(r.distanceMiles);
 
 export default function RequestsTab() {
@@ -28,34 +29,32 @@ export default function RequestsTab() {
   const [selectedRequest, setSelectedRequest] = useState<RideRequest | null>(null);
   const [showAcceptModal, setShowAcceptModal] = useState(false);
   const [showDeclineModal, setShowDeclineModal] = useState(false);
-  const [sortKey, setSortKey] = useState<SortKey | null>(null);
-  const [sortDir, setSortDir] = useState<SortDir>('asc');
+  const [gender, setGender] = useState<GenderFilter>('both');
+  const [distanceSort, setDistanceSort] = useState<DistanceSort>(null);
   const [locationSheetVisible, setLocationSheetVisible] = useState(false);
+  const { show } = useToast();
 
   useEffect(() => {
     const t = setTimeout(() => setLoading(false), 900);
     return () => clearTimeout(t);
   }, []);
 
-  // Tap an inactive chip to sort ascending; tap the active one to flip direction.
-  const toggleSort = useCallback((key: SortKey) => {
-    setSortKey((prevKey) => {
-      if (prevKey === key) {
-        setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-        return prevKey;
-      }
-      setSortDir('asc');
-      return key;
-    });
+  // Off → nearest first (asc) → furthest first (desc) → back to nearest.
+  const toggleDistance = useCallback(() => {
+    setDistanceSort((d) => (d === null ? 'asc' : d === 'asc' ? 'desc' : 'asc'));
   }, []);
 
-  const sortedRequests = useMemo(() => {
-    if (!sortKey) return rideRequests;
-    const value = sortKey === 'price' ? numericPrice : numericDistance;
-    return [...rideRequests].sort((a, b) =>
-      sortDir === 'asc' ? value(a) - value(b) : value(b) - value(a)
+  // Filter by rider gender, then optionally sort by distance.
+  const visibleRequests = useMemo(() => {
+    const filtered =
+      gender === 'both' ? rideRequests : rideRequests.filter((r) => r.gender === gender);
+    if (!distanceSort) return filtered;
+    return [...filtered].sort((a, b) =>
+      distanceSort === 'asc'
+        ? numericDistance(a) - numericDistance(b)
+        : numericDistance(b) - numericDistance(a)
     );
-  }, [sortKey, sortDir]);
+  }, [gender, distanceSort]);
 
   // const handleFilter = useCallback(() => {
   //   Haptics.selectionAsync();
@@ -86,15 +85,18 @@ export default function RequestsTab() {
 
   const confirmAccept = useCallback(() => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const id = selectedRequest?.id;
     setShowAcceptModal(false);
     setSelectedRequest(null);
-  }, []);
+    if (id) router.push(`/chat/${id}`);
+  }, [selectedRequest]);
 
   const confirmDecline = useCallback(() => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     setShowDeclineModal(false);
     setSelectedRequest(null);
-  }, []);
+    show({ message: 'Ride declined', tone: 'error' });
+  }, [show]);
 
   const hasRequests = rideRequests.length > 0;
 
@@ -124,40 +126,42 @@ export default function RequestsTab() {
           <Entrance delay={0} style={styles.sectionRow}>
             <View style={styles.activePill}>
               <View style={styles.activeDot} />
-              <Text style={styles.activeText}>{rideRequests.length} Active</Text>
+              <Text style={styles.activeText}>{visibleRequests.length} Active</Text>
             </View>
             <View style={styles.filterChips}>
-              <SortFilterChip
-                label="Price"
-                active={sortKey === 'price'}
-                direction={sortDir}
-                onPress={() => toggleSort('price')}
-              />
+              <GenderFilterChip value={gender} onChange={setGender} />
               <SortFilterChip
                 label="Distance"
-                active={sortKey === 'distance'}
-                direction={sortDir}
-                onPress={() => toggleSort('distance')}
+                active={distanceSort !== null}
+                direction={distanceSort ?? 'asc'}
+                onPress={toggleDistance}
               />
             </View>
           </Entrance>
 
-          {sortedRequests.map((request, index) => (
-            <Entrance key={request.id} delay={80 + index * 60}>
-              <RideRequestCard
-                name={request.name}
-                rating={request.rating}
-                price={request.price}
-                distanceMiles={request.distanceMiles}
-                etaMin={request.etaMin}
-                pickup={request.pickup}
-                dropoff={request.dropoff}
-                payment={request.payment}
-                onAccept={() => handleAccept(request)}
-                onDecline={() => handleDecline(request)}
-              />
-            </Entrance>
-          ))}
+          {visibleRequests.length === 0 ? (
+            <View style={styles.filteredEmpty}>
+              <Ionicons name="funnel-outline" size={28} color={Colors.primary} />
+              <Text style={styles.filteredEmptyText}>No riders match this filter.</Text>
+            </View>
+          ) : (
+            visibleRequests.map((request, index) => (
+              <Entrance key={request.id} delay={80 + index * 60}>
+                <RideRequestCard
+                  name={request.name}
+                  rating={request.rating}
+                  price={request.price}
+                  distanceMiles={request.distanceMiles}
+                  etaMin={request.etaMin}
+                  pickup={request.pickup}
+                  dropoff={request.dropoff}
+                  payment={request.payment}
+                  onAccept={() => handleAccept(request)}
+                  onDecline={() => handleDecline(request)}
+                />
+              </Entrance>
+            ))
+          )}
         </ScrollView>
       ) : (
         <View style={styles.emptyWrap}>
@@ -259,6 +263,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: Spacing.sm,
+    // Keep the gender dropdown above the ride cards that follow it.
+    zIndex: 10,
   },
   activePill: {
     flexDirection: 'row',
@@ -283,6 +289,17 @@ const styles = StyleSheet.create({
   filterChips: {
     flexDirection: 'row',
     gap: Spacing.sm,
+  },
+  filteredEmpty: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.xxxl,
+  },
+  filteredEmptyText: {
+    fontFamily: Fonts.medium,
+    fontSize: 14,
+    color: Colors.mutedText,
   },
   emptyWrap: {
     flex: 1,

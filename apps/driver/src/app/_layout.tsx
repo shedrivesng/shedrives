@@ -12,6 +12,8 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { ToastProvider } from '@shedrives/ui/components/shared/toast';
+
 import { EmailVerificationProvider } from '@/lib/email-verification';
 
 SplashScreen.preventAutoHideAsync();
@@ -36,6 +38,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
+        <ToastProvider>
         <EmailVerificationProvider>
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="index" />
@@ -49,6 +52,9 @@ export default function RootLayout() {
           <Stack.Screen name="payment" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="rides/[id]" />
+          <Stack.Screen name="chat/[id]" />
+          <Stack.Screen name="active-ride" />
+          <Stack.Screen name="ride-summary" />
           <Stack.Screen name="scheduled-rides" />
           <Stack.Screen name="personal-info" />
           <Stack.Screen name="verify-email" />
@@ -56,6 +62,7 @@ export default function RootLayout() {
           <Stack.Screen name="contact-support" />
         </Stack>
         </EmailVerificationProvider>
+        </ToastProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

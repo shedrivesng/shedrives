@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -21,9 +21,13 @@ import { TakeBreakModal } from "@/components/home/take-break-modal";
 import { driverSidebarStats } from "@/data/sidebar";
 
 const SHEET_COLLAPSED = 100;
-const SHEET_EXPANDED = 450;
+const SHEET_EXPANDED = 360;
 
 const TODAY_EARNINGS = "₦0.00";
+
+// Module-scoped so the first-run location prompt shows only once per app
+// session — it can also be triggered from the Rides screen if access is denied.
+let locationPromptShown = false;
 
 export default function DriverHomeTab() {
   const [online, setOnline] = useState(false);
@@ -33,12 +37,11 @@ export default function DriverHomeTab() {
   const [locationSheetVisible, setLocationSheetVisible] = useState(false);
   const [rangeKm, setRangeKm] = useState(2);
   const [rangeSheetVisible, setRangeSheetVisible] = useState(false);
-  const hasShownLocationSheet = useRef(false);
 
   useEffect(() => {
-    // Show location permission sheet on first load after onboarding
-    if (!hasShownLocationSheet.current) {
-      hasShownLocationSheet.current = true;
+    // Show the location permission sheet once on first load after onboarding.
+    if (!locationPromptShown) {
+      locationPromptShown = true;
       const timer = setTimeout(() => {
         setLocationSheetVisible(true);
       }, 300); // Small delay to allow screen to render first

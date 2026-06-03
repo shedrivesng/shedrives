@@ -130,7 +130,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: Radius.lg,
     borderWidth: 1,
-    borderColor: Colors.inputBorder,
+    borderColor: Colors.lightGray,
     padding: Spacing.lg,
     gap: Spacing.md,
     shadowColor: '#000',

@@ -1,0 +1,135 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
+import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+
+import { rideRequests } from '@/data/requests';
+import { FARE_PER_MIN, fareForSeconds, formatDuration } from '@/lib/fare';
+
+export default function RideSummaryScreen() {
+  const { id, seconds } = useLocalSearchParams<{ id: string; seconds: string }>();
+  const request = rideRequests.find((r) => r.id === id);
+  const riderName = request?.name ?? 'Rider';
+
+  const totalSeconds = Number(seconds) || 0;
+  const minutes = totalSeconds / 60;
+  const total = fareForSeconds(totalSeconds);
+
+  return (
+    <View style={styles.root}>
+      <StatusBar style="dark" />
+
+      <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
+        <View style={styles.content}>
+          <View style={styles.badge}>
+            <Ionicons name="checkmark" size={40} color={Colors.white} />
+          </View>
+          <Text style={styles.title}>Ride completed</Text>
+          <Text style={styles.subtitle}>Trip with {riderName} has ended.</Text>
+
+          <View style={styles.card}>
+            <Row label="Duration" value={formatDuration(totalSeconds)} />
+            <View style={styles.cardDivider} />
+            <Row label="Rate" value={`₦${FARE_PER_MIN}/min`} />
+            <View style={styles.cardDivider} />
+            <Row label="Minutes billed" value={minutes.toFixed(1)} />
+            <View style={styles.cardDivider} />
+            <Row label="Total fare" value={`₦${total.toLocaleString()}`} emphasized />
+          </View>
+        </View>
+
+        <View style={styles.footer}>
+          <PrimaryButton label="Done" onPress={() => router.replace({ pathname: '/rides'})} />
+        </View>
+      </SafeAreaView>
+    </View>
+  );
+}
+
+function Row({ label, value, emphasized }: { label: string; value: string; emphasized?: boolean }) {
+  return (
+    <View style={styles.row}>
+      <Text style={styles.rowLabel}>{label}</Text>
+      <Text style={[styles.rowValue, emphasized && styles.rowValueEmphasized]}>{value}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: Colors.white,
+  },
+  flex: {
+    flex: 1,
+  },
+  content: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.xl,
+    gap: Spacing.md,
+  },
+  badge: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: Colors.success,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.sm,
+  },
+  title: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 24,
+    color: Colors.black,
+  },
+  subtitle: {
+    fontFamily: Fonts.regular,
+    fontSize: 15,
+    color: Colors.mutedText,
+    textAlign: 'center',
+    marginBottom: Spacing.sm,
+  },
+  card: {
+    width: '100%',
+    backgroundColor: Colors.white,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+    padding: Spacing.lg,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: Spacing.sm,
+  },
+  rowLabel: {
+    fontFamily: Fonts.medium,
+    fontSize: 14,
+    color: Colors.mutedText,
+  },
+  rowValue: {
+    fontFamily: Fonts.bold,
+    fontSize: 15,
+    color: Colors.black,
+  },
+  rowValueEmphasized: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 18,
+    color: Colors.primary,
+  },
+  cardDivider: {
+    height: 1,
+    backgroundColor: Colors.lightGray,
+  },
+  footer: {
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.md,
+  },
+});

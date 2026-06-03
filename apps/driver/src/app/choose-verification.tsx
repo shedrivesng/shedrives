@@ -53,9 +53,9 @@ export default function ChooseVerificationScreen() {
               leadingIcon={<Ionicons name="chatbubble-ellipses-outline" size={20} color={Colors.white} />}
             />
             <PrimaryButton
-              label="Get code via WhatsApp"
+              label="Get code via Email"
               onPress={() => handleSelectMethod('whatsapp')}
-              leadingIcon={<Ionicons name="logo-whatsapp" size={20} color={Colors.white} />}
+              leadingIcon={<Ionicons name="mail-outline" size={20} color={Colors.white} />}
             />
           </View>
         </View>

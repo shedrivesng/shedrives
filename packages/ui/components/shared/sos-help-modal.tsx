@@ -1,13 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Modal, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts, Radius, Spacing } from '../../constants/theme';
 
 const COUNTDOWN_SECONDS = 5;
 
+const KNOB_SIZE = 40;
+const KNOB_INSET = 6;
+// Fraction of the track the knob must cross (leftward) to cancel.
+const CANCEL_FRACTION = 0.55;
+
 // idle      → button reads "Request for help", tap to (re)start the countdown
-// counting  → button shows the countdown + an X to cancel; auto-completes at 0
+// counting  → countdown + a knob you slide left (or tap) to cancel; auto-completes at 0
 // requested → countdown finished, help has been requested (terminal state)
 type Status = 'idle' | 'counting' | 'requested';
 
@@ -22,13 +27,21 @@ export function SosHelpModal({ visible, onClose, onRequest }: Props) {
   const [status, setStatus] = useState<Status>('counting');
   const [seconds, setSeconds] = useState(COUNTDOWN_SECONDS);
 
+  // Horizontal offset of the drag knob (0 = parked on the right, negative = dragged left).
+  // cancelRef keeps the pan responder (created once) pointed at the latest cancel handler;
+  // maxTravelRef holds how far left the knob can slide, measured from the track's width.
+  const dragX = useRef(new Animated.Value(0)).current;
+  const cancelRef = useRef<() => void>(() => {});
+  const maxTravelRef = useRef(0);
+
   // Reset to a fresh, auto-counting state every time the modal opens.
   useEffect(() => {
     if (visible) {
       setStatus('counting');
       setSeconds(COUNTDOWN_SECONDS);
+      dragX.setValue(0);
     }
-  }, [visible]);
+  }, [visible, dragX]);
 
   // Drive the countdown one tick at a time while we're counting.
   useEffect(() => {
@@ -47,11 +60,36 @@ export function SosHelpModal({ visible, onClose, onRequest }: Props) {
   }, [status, onRequest]);
 
   const startCountdown = () => {
+    dragX.setValue(0);
     setSeconds(COUNTDOWN_SECONDS);
     setStatus('counting');
   };
 
-  const cancelCountdown = () => setStatus('idle');
+  const cancelCountdown = () => {
+    dragX.setValue(0);
+    setStatus('idle');
+  };
+  cancelRef.current = cancelCountdown;
+
+  // The knob cancels on a tap or once dragged left past CANCEL_FRACTION of the track;
+  // a shorter drag springs it back to the right.
+  const pan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 4,
+      onPanResponderMove: (_, g) => {
+        dragX.setValue(Math.max(-maxTravelRef.current, Math.min(0, g.dx)));
+      },
+      onPanResponderRelease: (_, g) => {
+        const isTap = Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6;
+        if (isTap || g.dx <= -maxTravelRef.current * CANCEL_FRACTION) {
+          cancelRef.current();
+        } else {
+          Animated.spring(dragX, { toValue: 0, useNativeDriver: true, friction: 7 }).start();
+        }
+      },
+    })
+  ).current;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -70,14 +108,20 @@ export function SosHelpModal({ visible, onClose, onRequest }: Props) {
 
           <View style={styles.actions}>
             {status === 'counting' ? (
-              <View style={styles.countingButton}>
-                <Text style={styles.countingLabel}>Requesting help · {seconds}s</Text>
-                <Pressable
-                  onPress={cancelCountdown}
-                  hitSlop={10}
-                  style={styles.cancelCircle}>
-                  <Ionicons name="close" size={18} color={Colors.white} />
-                </Pressable>
+              <View
+                style={styles.countingButton}
+                onLayout={(e) => {
+                  maxTravelRef.current = Math.max(
+                    0,
+                    e.nativeEvent.layout.width - KNOB_SIZE - KNOB_INSET * 2
+                  );
+                }}>
+                <Text style={styles.countingLabel}>Slide to cancel · {seconds}s</Text>
+                <Animated.View
+                  {...pan.panHandlers}
+                  style={[styles.knob, { transform: [{ translateX: dragX }] }]}>
+                  <Ionicons name="close" size={20} color={Colors.danger} />
+                </Animated.View>
               </View>
             ) : status === 'requested' ? (
               <View style={styles.requestedButton}>
@@ -143,32 +187,37 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
     width: '100%',
   },
-  // counting
+  // counting (track + draggable knob)
   countingButton: {
     height: BUTTON_HEIGHT,
     borderRadius: Radius.pill,
     backgroundColor: Colors.danger,
-    flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: Spacing.lg,
+    alignItems: 'center',
+    // Reserve room on the right so the centred label clears the parked knob.
+    paddingLeft: KNOB_SIZE + KNOB_INSET,
+    paddingRight: KNOB_SIZE + KNOB_INSET,
+    overflow: 'hidden',
   },
   countingLabel: {
-    flex: 1,
-    textAlign: 'center',
     fontFamily: Fonts.bold,
     fontSize: 16,
     color: Colors.white,
   },
-  cancelCircle: {
+  knob: {
     position: 'absolute',
-    right: Spacing.sm,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.22)',
+    right: KNOB_INSET,
+    width: KNOB_SIZE,
+    height: KNOB_SIZE,
+    borderRadius: KNOB_SIZE / 2,
+    backgroundColor: Colors.white,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
   // requested
   requestedButton: {

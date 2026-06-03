@@ -1,0 +1,253 @@
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { router, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { MapBackground } from '@shedrives/ui/components/map/map-background';
+import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+
+import { rideRequests } from '@/data/requests';
+import { FARE_PER_MIN, fareForSeconds, formatClock } from '@/lib/fare';
+
+export default function ActiveRideScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const request = rideRequests.find((r) => r.id === id);
+  const riderName = request?.name ?? 'Rider';
+
+  const [seconds, setSeconds] = useState(0);
+  const startedAt = useRef(Date.now());
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setSeconds(Math.floor((Date.now() - startedAt.current) / 1000));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const endRide = () => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    router.replace({ pathname: '/ride-summary', params: { id: id ?? '', seconds: String(seconds) } });
+  };
+
+  const fare = fareForSeconds(seconds);
+
+  return (
+    <View style={styles.root}>
+      <StatusBar style="dark" />
+
+      <MapBackground />
+
+      {/* Vehicle marker pinned to the centre of the map */}
+      <View style={styles.markerLayer} pointerEvents="none">
+        <View style={styles.carPin}>
+          <Ionicons name="car-sport" size={24} color={Colors.white} />
+        </View>
+      </View>
+
+      <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.topOverlay}>
+        <View style={styles.topRow} pointerEvents="box-none">
+          <View style={styles.statusPill}>
+            <View style={styles.statusDot} />
+            <Text style={styles.statusText}>Trip in progress</Text>
+          </View>
+          <Pressable style={styles.endBtn} onPress={endRide} hitSlop={6}>
+            <Ionicons name="stop-circle" size={16} color={Colors.white} />
+            <Text style={styles.endText}>End ride</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+
+      {/* Live fare panel */}
+      <SafeAreaView edges={['bottom']} style={styles.bottomWrap}>
+        <View style={styles.fareCard}>
+          <View style={styles.riderRow}>
+            <View style={styles.avatar}>
+              <Ionicons name="person" size={18} color={Colors.primary} />
+            </View>
+            <Text style={styles.riderName}>{riderName}</Text>
+            <View style={styles.ratePill}>
+              <Text style={styles.rateText}>₦{FARE_PER_MIN}/min</Text>
+            </View>
+          </View>
+
+          <View style={styles.fareRow}>
+            <View style={styles.fareItem}>
+              <Text style={styles.fareLabel}>Elapsed</Text>
+              <Text style={styles.fareValue}>{formatClock(seconds)}</Text>
+            </View>
+            <View style={styles.divider} />
+            <View style={styles.fareItem}>
+              <Text style={styles.fareLabel}>Fare so far</Text>
+              <Text style={[styles.fareValue, styles.fareAmount]}>
+                ₦{fare.toLocaleString()}
+              </Text>
+            </View>
+          </View>
+        </View>
+      </SafeAreaView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: Colors.white,
+  },
+  markerLayer: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  carPin: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 3,
+    borderColor: Colors.white,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 6,
+  },
+  topOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.sm,
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Colors.white,
+    borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: Colors.success,
+  },
+  statusText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 12,
+    color: Colors.black,
+  },
+  endBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: Colors.danger,
+    borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+  endText: {
+    fontFamily: Fonts.bold,
+    fontSize: 13,
+    color: Colors.white,
+  },
+  bottomWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: Spacing.xl,
+  },
+  fareCard: {
+    backgroundColor: Colors.white,
+    borderRadius: Radius.xl,
+    padding: Spacing.lg,
+    gap: Spacing.lg,
+    marginBottom: Spacing.lg,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  riderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  avatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Colors.pillBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  riderName: {
+    flex: 1,
+    fontFamily: Fonts.bold,
+    fontSize: 15,
+    color: Colors.black,
+  },
+  ratePill: {
+    backgroundColor: Colors.pillBackground,
+    borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+  },
+  rateText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 13,
+    color: Colors.primary,
+  },
+  fareRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  fareItem: {
+    flex: 1,
+    gap: 4,
+  },
+  fareLabel: {
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    color: Colors.mutedText,
+  },
+  fareValue: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 24,
+    color: Colors.black,
+  },
+  fareAmount: {
+    color: Colors.primary,
+  },
+  divider: {
+    width: 1,
+    height: 36,
+    backgroundColor: Colors.inputBorder,
+    marginHorizontal: Spacing.lg,
+  },
+});

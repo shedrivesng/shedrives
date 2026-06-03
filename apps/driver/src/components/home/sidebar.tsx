@@ -142,11 +142,11 @@ export function Sidebar({ visible, onClose }: Props) {
               </Text>
               <View style={styles.statLabelRow}>
                 <Text style={styles.statLabel}>Acceptance rate</Text>
-                <Ionicons
+                {/* <Ionicons
                   name="chevron-forward"
                   size={14}
                   color={Colors.mutedText}
-                />
+                /> */}
               </View>
             </Pressable>
 

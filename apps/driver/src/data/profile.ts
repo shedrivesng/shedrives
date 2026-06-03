@@ -72,7 +72,7 @@ export const profileMenu: ProfileMenuEntry[] = [
   {
     id: 'terms',
     icon: 'document-text-outline',
-    title: 'T&C',
+    title: 'Legal',
     subtitle: 'Read our terms of service',
     route: '/terms',
   },
