@@ -478,7 +478,7 @@ export default function KycScreen() {
 
                 <View style={styles.docDivider} />
 
-                <View style={styles.docSection}>
+                {/* <View style={styles.docSection}>
                   <Text style={styles.docTitle}>Vehicle Inspection Report</Text>
                   <Text style={styles.helperText}>
                     Upload a clear inspection report. Make sure
@@ -489,7 +489,7 @@ export default function KycScreen() {
                     value={inspectionReports}
                     onChange={setInspectionReports}
                   />
-                </View>
+                </View> */}
               </View>
             )}
           </ScrollView>

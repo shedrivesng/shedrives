@@ -15,7 +15,6 @@ import {
 import MapView from 'react-native-maps';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FareBreakdown } from '@shedrives/ui/components/shared/fare-breakdown';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { NEARBY_DRIVERS, RIDE_TYPES } from '@/data/booking';
@@ -41,18 +40,19 @@ export default function RideTrackingScreen() {
   const firstName = driver.name.split(' ')[0];
   const insets = useSafeAreaInsets();
 
-  // Transparent fare breakdown. Split the estimate into base + time/distance +
-  // a traffic add-on so the rider can see exactly what traffic added. Real
-  // numbers will come from the pricing/ETA engine once the backend is wired up.
-  const fare = rideType.priceNgn;
-  const baseFare = Math.round(fare * 0.6);
-  const timeDistance = Math.round(fare * 0.3);
-  const trafficSurcharge = fare - baseFare - timeDistance;
-
   const [cancelVisible, setCancelVisible] = useState(false);
 
   const openChat = () =>
     router.push({ pathname: '/chat/[id]', params: { id: driver.id } });
+
+  // TEMP (for UI testing): in production the DRIVER ends the ride; this lets us
+  // preview the rider's ride-completed summary. Replace with a real "ride ended"
+  // signal from the backend later.
+  const endRideForTesting = () =>
+    router.replace({
+      pathname: '/ride-summary',
+      params: { driverId: driver.id, rideTypeId: rideType.id },
+    } as Href);
 
   const shareTrip = () =>
     Share.share({
@@ -117,15 +117,6 @@ export default function RideTrackingScreen() {
               </View>
             </View>
 
-            <FareBreakdown
-              lines={[
-                { label: 'Base fare', amount: baseFare },
-                { label: 'Time & distance', amount: timeDistance },
-                { label: 'Traffic surcharge', amount: trafficSurcharge, tone: 'traffic' },
-              ]}
-              total={fare}
-            />
-
             <View style={styles.contactRow}>
               <Pressable
                 onPress={openChat}
@@ -157,6 +148,12 @@ export default function RideTrackingScreen() {
                 <Text style={styles.secondaryText}>Safety Center</Text>
               </Pressable>
             </View>
+
+            {/* TEMP test button — preview the ride-completed summary. The
+                driver ends rides in production; remove once that's wired. */}
+            <Pressable onPress={endRideForTesting} style={styles.endRideBtn}>
+              <Text style={styles.endRideText}>End ride (test)</Text>
+            </Pressable>
 
             <Pressable
               onPress={() => setCancelVisible(true)}
@@ -400,6 +397,18 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.semiBold,
     fontSize: 13,
     color: Colors.mutedText,
+  },
+  endRideBtn: {
+    height: 52,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  endRideText: {
+    fontFamily: Fonts.bold,
+    fontSize: 15,
+    color: Colors.white,
   },
   cancelBtn: {
     alignItems: 'center',
