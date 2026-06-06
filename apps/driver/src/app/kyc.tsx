@@ -21,7 +21,7 @@ import { PrimaryButton } from "@shedrives/ui/components/ui/primary-button";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
 import { FileUpload } from "@/components/auth/file-upload";
-import { ImageUpload } from "@shedrives/ui/components/auth/image-upload";
+import { MultiFileUpload } from "@/components/auth/multi-file-upload";
 import { Dropdown } from "@/components/shared/dropdown";
 import { vehicleData, vehicleColors, vehicleYears } from "../data/onboarding";
 
@@ -29,7 +29,19 @@ type ViewSheetData = {
   uri: string;
   label: string;
   onChange: (uri: string | null) => void;
+  // Criteria shown in the viewer — flexible per upload so a photo doesn't read
+  // like a document.
+  criteriaTitle: string;
+  criteria: string[];
 } | null;
+
+// Photo-specific checklist for the driver's portrait (not a document).
+const PROFILE_PHOTO_CRITERIA = [
+  "Your full face is clearly visible, front view",
+  "Eyes open — no cap, glasses, or earphones",
+  "Evenly lit, with no blur or glare",
+  "A recent photo of you, not a document",
+];
 
 // Auto-format DOB as DD/MM/YY (2-digit year) for consistent input.
 function formatDob(text: string): string {
@@ -53,18 +65,19 @@ export default function KycScreen() {
   // Driver Info (step 3)
   const [licenseNumber, setLicenseNumber] = useState("");
   const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
-  const [licensePhoto, setLicensePhoto] = useState<string | null>(null);
+  const [licenseFront, setLicenseFront] = useState<string | null>(null);
+  const [licenseBack, setLicenseBack] = useState<string | null>(null);
 
-  // Vehicle Info (step 4)
+  // Vehicle Info (step 4) — these fields accept up to 4 files each.
   const [manufacturer, setManufacturer] = useState("");
   const [model, setModel] = useState("");
   const [year, setYear] = useState("");
   const [color, setColor] = useState("");
   const [plate, setPlate] = useState("");
-  const [interiorPhoto, setInteriorPhoto] = useState<string | null>(null);
-  const [exteriorPhoto, setExteriorPhoto] = useState<string | null>(null);
-  const [vehicleLicenseDoc, setVehicleLicenseDoc] = useState<string | null>(null);
-  const [inspectionReport, setInspectionReport] = useState<string | null>(null);
+  const [interiorPhotos, setInteriorPhotos] = useState<string[]>([]);
+  const [exteriorPhotos, setExteriorPhotos] = useState<string[]>([]);
+  const [vehicleLicenseDocs, setVehicleLicenseDocs] = useState<string[]>([]);
+  const [inspectionReports, setInspectionReports] = useState<string[]>([]);
 
   // for manufacturers and model
   const manufacturers = Object.keys(vehicleData);
@@ -101,16 +114,19 @@ export default function KycScreen() {
   const isStep2Valid =
     firstName.trim().length > 0 && lastName.trim().length > 0;
   const isStep3Valid =
-    licenseNumber.trim().length > 0 && !!profilePhoto && !!licensePhoto;
+    licenseNumber.trim().length > 0 &&
+    !!profilePhoto &&
+    !!licenseFront &&
+    !!licenseBack;
   const isStep4Valid =
     manufacturer.trim().length > 0 &&
     model.trim().length > 0 &&
     year.length === 4 &&
     color.trim().length > 0 &&
     plate.trim().length >= 3 &&
-    !!interiorPhoto &&
-    !!exteriorPhoto &&
-    !!vehicleLicenseDoc;
+    interiorPhotos.length > 0 &&
+    exteriorPhotos.length > 0 &&
+    vehicleLicenseDocs.length > 0;
 
   const canContinue =
     step === 2 ? isStep2Valid : step === 3 ? isStep3Valid : isStep4Valid;
@@ -176,14 +192,14 @@ export default function KycScreen() {
                   />
                 </View>
 
-                <View style={styles.linkWrapper}>
+                {/* <View style={styles.linkWrapper}>
                   <Text style={styles.fieldLabel}>Have multiple vehicles?</Text>
                   <Pressable>
                     <Text style={styles.linkText}>
                       Sign up as a fleet owner →
                     </Text>
                   </Pressable>
-                </View>
+                </View> */}
 
                 <TextField
                   label="First name"
@@ -280,6 +296,8 @@ export default function KycScreen() {
                             uri: profilePhoto,
                             label: "Driver's profile photo",
                             onChange: setProfilePhoto,
+                            criteriaTitle: "For a clear profile photo:",
+                            criteria: PROFILE_PHOTO_CRITERIA,
                           })
                         }
                         hitSlop={6}>
@@ -302,39 +320,29 @@ export default function KycScreen() {
                     Driver&apos;s License <Text style={styles.asterisk}>*</Text>
                   </Text>
                   <Text style={styles.helperText}>
-                    Please provide a clear driver&apos;s license (not expired)
-                    showing the license number, your name, date of birth, and
-                    expiry date (make sure all details are readable). You can
-                    provide a JTB form in place of your driver&apos;s licence if
-                    it is expired.
+                    Add the front and back of a clear driver&apos;s license (not
+                    expired) showing the license number, your name, date of
+                    birth, and expiry date. You can provide a JTB form in place
+                    of your driver&apos;s licence if it is expired.
                   </Text>
-                  <FileUpload
-                    variant="compact"
-                    value={licensePhoto}
-                    onChange={setLicensePhoto}
-                  />
-                  {licensePhoto ? (
-                    <View style={styles.docActions}>
-                      <Pressable
-                        style={styles.viewBtn}
-                        onPress={() =>
-                          setViewSheet({
-                            uri: licensePhoto,
-                            label: "Driver's license",
-                            onChange: setLicensePhoto,
-                          })
-                        }
-                        hitSlop={6}>
-                        <Text style={styles.viewBtnText}>View photo</Text>
-                      </Pressable>
-                      <Pressable
-                        style={styles.removeBtn}
-                        onPress={() => setLicensePhoto(null)}
-                        hitSlop={6}>
-                        <Text style={styles.removeBtnText}>Remove</Text>
-                      </Pressable>
+                  <View style={styles.row}>
+                    <View style={styles.flexHalf}>
+                      <FileUpload
+                        label="Front"
+                        value={licenseFront}
+                        onChange={setLicenseFront}
+                        hint="Tap to upload front"
+                      />
                     </View>
-                  ) : null}
+                    <View style={styles.flexHalf}>
+                      <FileUpload
+                        label="Back"
+                        value={licenseBack}
+                        onChange={setLicenseBack}
+                        hint="Tap to upload back"
+                      />
+                    </View>
+                  </View>
                 </View>
               </View>
             )}
@@ -425,13 +433,12 @@ export default function KycScreen() {
                     <Text style={styles.asterisk}>*</Text>
                   </Text>
                   <Text style={styles.helperText}>
-                    Provide a clear interior photo of your vehicle. Visit{" "}
+                    Provide a clear interior photo of your vehicle. Visit {" "}
                     <Text style={styles.inlineLink}>Sample Interior Photo</Text>
                   </Text>
-                  <FileUpload
-                    variant="compact"
-                    value={interiorPhoto}
-                    onChange={setInteriorPhoto}
+                  <MultiFileUpload
+                    value={interiorPhotos}
+                    onChange={setInteriorPhotos}
                   />
                 </View>
 
@@ -443,13 +450,13 @@ export default function KycScreen() {
                     <Text style={styles.asterisk}>*</Text>
                   </Text>
                   <Text style={styles.helperText}>
-                    Provide a clear exterior photo of your vehicle. Visit{" "}
+                    Provide clear exterior photos of your vehicle.
+                    Visit {" "}
                     <Text style={styles.inlineLink}>Sample Exterior Photo</Text>
                   </Text>
-                  <FileUpload
-                    variant="compact"
-                    value={exteriorPhoto}
-                    onChange={setExteriorPhoto}
+                  <MultiFileUpload
+                    value={exteriorPhotos}
+                    onChange={setExteriorPhotos}
                   />
                 </View>
 
@@ -461,12 +468,11 @@ export default function KycScreen() {
                     <Text style={styles.asterisk}>*</Text>
                   </Text>
                   <Text style={styles.helperText}>
-                    Upload the Vehicle License document of the car
+                    Upload the Vehicle License document of the car.
                   </Text>
-                  <FileUpload
-                    variant="compact"
-                    value={vehicleLicenseDoc}
-                    onChange={setVehicleLicenseDoc}
+                  <MultiFileUpload
+                    value={vehicleLicenseDocs}
+                    onChange={setVehicleLicenseDocs}
                   />
                 </View>
 
@@ -475,14 +481,13 @@ export default function KycScreen() {
                 <View style={styles.docSection}>
                   <Text style={styles.docTitle}>Vehicle Inspection Report</Text>
                   <Text style={styles.helperText}>
-                    Upload a clear inspection report (make sure all details are
-                    readable). Visit{" "}
+                    Upload a clear inspection report. Make sure
+                    all details are readable. Visit{" "}
                     <Text style={styles.inlineLink}>Inspection Portal</Text>
                   </Text>
-                  <FileUpload
-                    variant="compact"
-                    value={inspectionReport}
-                    onChange={setInspectionReport}
+                  <MultiFileUpload
+                    value={inspectionReports}
+                    onChange={setInspectionReports}
                   />
                 </View>
               </View>
@@ -524,19 +529,13 @@ export default function KycScreen() {
                 />
                 <View style={styles.viewSheetCriteria}>
                   <Text style={styles.viewSheetCriteriaTitle}>
-                    Please make sure:
+                    {viewSheet.criteriaTitle}
                   </Text>
-                  <Text style={styles.viewSheetCriteriaText}>
-                    • The document is fully visible and nothing is covering the
-                    information
-                  </Text>
-                  <Text style={styles.viewSheetCriteriaText}>
-                    • All information is clearly readable and evenly lit, with
-                    no blur or glare
-                  </Text>
-                  <Text style={styles.viewSheetCriteriaText}>
-                    • This is a real document, not a photo of a screen
-                  </Text>
+                  {viewSheet.criteria.map((line) => (
+                    <Text key={line} style={styles.viewSheetCriteriaText}>
+                      • {line}
+                    </Text>
+                  ))}
                 </View>
                 <View style={styles.viewSheetActions}>
                   <View style={styles.flexHalf}>
@@ -663,16 +662,16 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bold,
     fontSize: 16,
   },
-  linkWrapper: {
-    gap: 2,
-    marginTop: -Spacing.sm,
-  },
-  linkText: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 14,
-    color: Colors.primary,
-    textDecorationLine: "underline",
-  },
+  // linkWrapper: {
+  //   gap: 2,
+  //   marginTop: -Spacing.sm,
+  // },
+  // linkText: {
+  //   fontFamily: Fonts.semiBold,
+  //   fontSize: 14,
+  //   color: Colors.primary,
+  //   textDecorationLine: "underline",
+  // },
   helperText: {
     fontFamily: Fonts.regular,
     fontSize: 13,

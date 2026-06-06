@@ -71,6 +71,7 @@ export default function RootLayout() {
           <Stack.Screen name="star-rating" />
           <Stack.Screen name="report-rider" />
           <Stack.Screen name="refer-drivers" />
+          <Stack.Screen name="trusted-contacts" />
         </Stack>
         </EmailVerificationProvider>
         </ToastProvider>

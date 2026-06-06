@@ -101,6 +101,14 @@ export default function ActiveRideScreen() {
               </Text>
             </View>
           </View>
+
+          <View style={styles.fareNoteRow}>
+            <Ionicons name="information-circle-outline" size={14} color={Colors.mutedText} />
+            <Text style={styles.fareNote}>
+              Fare is time-based, so any time spent in traffic is added
+              automatically — the rider sees the same breakdown.
+            </Text>
+          </View>
         </View>
       </SafeAreaView>
 
@@ -288,5 +296,20 @@ const styles = StyleSheet.create({
     height: 36,
     backgroundColor: Colors.inputBorder,
     marginHorizontal: Spacing.lg,
+  },
+  fareNoteRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: Spacing.md,
+    paddingTop: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.inputBorder,
+  },
+  fareNote: {
+    flex: 1,
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: Colors.mutedText,
   },
 });

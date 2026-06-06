@@ -3,7 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { FaceScanner } from '@shedrives/ui/components/auth/face-scanner';
+import { VerificationPhoto } from '@shedrives/ui/components/auth/verification-photo';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors } from '@shedrives/ui/constants/theme';
 
@@ -13,8 +13,12 @@ export default function FaceVerificationScreen() {
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
-      <ScreenHeader title="Face verification" onBack={() => router.back()} />
-      <FaceScanner onDone={() => router.replace({ pathname: '/kyc', params: { phone, name } })} />
+      <ScreenHeader title="Take a photo" onBack={() => router.back()} />
+      {/* TODO: upload the captured photo for the super-admin to review once a
+          backend exists. For now we just proceed to KYC. */}
+      <VerificationPhoto
+        onDone={() => router.replace({ pathname: '/kyc', params: { phone, name } })}
+      />
     </SafeAreaView>
   );
 }

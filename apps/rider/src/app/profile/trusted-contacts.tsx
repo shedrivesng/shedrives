@@ -19,10 +19,15 @@ import { TabsHeader } from '@/components/shared/tabs-header';
 import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
-import { TRUSTED_CONTACTS_SEED, type TrustedContact } from '@/data/profile';
+import {
+  addTrustedContact,
+  getTrustedContacts,
+  removeTrustedContact,
+  type TrustedContact,
+} from '@shedrives/ui/lib/trusted-contacts';
 
 export default function TrustedContactsScreen() {
-  const [contacts, setContacts] = useState<TrustedContact[]>(TRUSTED_CONTACTS_SEED);
+  const [contacts, setContacts] = useState<TrustedContact[]>(() => [...getTrustedContacts()]);
   const [modalOpen, setModalOpen] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftPhone, setDraftPhone] = useState('');
@@ -37,15 +42,17 @@ export default function TrustedContactsScreen() {
 
   const handleAdd = () => {
     if (!canSave) return;
-    setContacts((prev) => [
-      ...prev,
-      { id: Date.now().toString(), name: draftName.trim(), phone: draftPhone.trim() },
-    ]);
+    addTrustedContact({
+      name: draftName.trim(),
+      phone: draftPhone.trim(),
+    });
+    setContacts([...getTrustedContacts()]);
     closeModal();
   };
 
   const handleRemove = (id: string) => {
-    setContacts((prev) => prev.filter((c) => c.id !== id));
+    removeTrustedContact(id);
+    setContacts([...getTrustedContacts()]);
   };
 
   return (

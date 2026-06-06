@@ -135,15 +135,11 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     alignSelf: "stretch",
     height: 54,
-    borderRadius: Radius.pill,
-    borderWidth: 1.5,
-    borderColor: "#25D366",
-    backgroundColor: Colors.white,
   },
   waText: {
     fontFamily: Fonts.bold,
     fontSize: 15,
-    color: Colors.black,
+    color: '#25D366',
   },
   pressed: {
     opacity: 0.85,

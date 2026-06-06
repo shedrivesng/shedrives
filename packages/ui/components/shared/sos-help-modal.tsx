@@ -1,8 +1,35 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Modal, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  Linking,
+  Modal,
+  PanResponder,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { Colors, Fonts, Radius, Spacing } from '../../constants/theme';
+import { getTrustedContacts } from '../../lib/trusted-contacts';
+
+const WHATSAPP_GREEN = '#25D366';
+
+const SOS_MESSAGE =
+  'SOS from SheDrives — I need help. Please check on me. My live trip: https://shedrives.ng/track/me';
+
+// Opens WhatsApp with the alert pre-filled for one contact. WhatsApp has no
+// on-device API to send silently or to several people at once, so this is one
+// tap per contact — fully automatic fan-out needs the WhatsApp Business API on
+// a backend.
+function openWhatsApp(phone: string) {
+  const number = phone.replace(/\D/g, '');
+  const text = encodeURIComponent(SOS_MESSAGE);
+  Linking.openURL(`whatsapp://send?phone=${number}&text=${text}`).catch(() => {
+    Linking.openURL(`https://wa.me/${number}?text=${text}`).catch(() => undefined);
+  });
+}
 
 const COUNTDOWN_SECONDS = 5;
 
@@ -102,8 +129,8 @@ export function SosHelpModal({ visible, onClose, onRequest }: Props) {
           <Text style={styles.title}>Need help?</Text>
           <Text style={styles.body}>
             {status === 'requested'
-              ? 'Help is on the way. Your live location and trip details have been shared with our safety team.'
-              : 'We’ll alert our safety team and share your live location. Cancel before the timer ends if you’re okay.'}
+              ? 'Alert your trusted contacts with your live location and trip details.'
+              : 'We’ll share your live location with your trusted contacts. Cancel before the timer ends if you’re okay.'}
           </Text>
 
           <View style={styles.actions}>
@@ -124,10 +151,7 @@ export function SosHelpModal({ visible, onClose, onRequest }: Props) {
                 </Animated.View>
               </View>
             ) : status === 'requested' ? (
-              <View style={styles.requestedButton}>
-                <Ionicons name="checkmark-circle" size={20} color={Colors.white} />
-                <Text style={styles.requestedLabel}>Help requested</Text>
-              </View>
+              <RequestedActions />
             ) : (
               <Pressable onPress={startCountdown} style={styles.requestButton}>
                 <Text style={styles.requestLabel}>Request for help</Text>
@@ -137,6 +161,37 @@ export function SosHelpModal({ visible, onClose, onRequest }: Props) {
         </Pressable>
       </Pressable>
     </Modal>
+  );
+}
+
+// Shown once the countdown completes: channels to alert the saved trusted
+// contacts (we deliberately don't auto-notify SheDrives, to discourage abuse).
+function RequestedActions() {
+  const contacts = getTrustedContacts();
+
+  if (contacts.length === 0) {
+    return (
+      <View style={styles.noContactsBox}>
+        <Ionicons name="people-outline" size={18} color={Colors.mutedText} />
+        <Text style={styles.noContactsText}>
+          Add trusted contacts in your profile to alert them in an emergency.
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.notifyWrap}>
+      {contacts.map((contact) => (
+        <Pressable
+          key={contact.id}
+          style={styles.waBtn}
+          onPress={() => openWhatsApp(contact.phone)}>
+          <Ionicons name="logo-whatsapp" size={18} color={Colors.white} />
+          <Text style={styles.waLabel}>Alert {contact.name.split(' ')[0]} on WhatsApp</Text>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
@@ -219,20 +274,38 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
-  // requested
-  requestedButton: {
+  // requested — notify trusted contacts
+  notifyWrap: {
+    gap: Spacing.sm,
+  },
+  waBtn: {
     height: BUTTON_HEIGHT,
     borderRadius: Radius.pill,
-    backgroundColor: Colors.success,
+    backgroundColor: WHATSAPP_GREEN,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.sm,
   },
-  requestedLabel: {
+  waLabel: {
     fontFamily: Fonts.bold,
     fontSize: 16,
     color: Colors.white,
+  },
+  noContactsBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.lightGray,
+  },
+  noContactsText: {
+    flex: 1,
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    color: Colors.mutedText,
+    lineHeight: 18,
   },
   // idle
   requestButton: {

@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { router, type Href } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Animated,
   Dimensions,
@@ -57,6 +57,7 @@ export function Sidebar({ visible, onClose }: Props) {
   };
 
   const isVerified = driverProfile.verificationStatus === "verified";
+  const [rideInfoOpen, setRideInfoOpen] = useState(false);
 
   const navigateTo = (route: string) => {
     onClose();
@@ -167,6 +168,33 @@ export function Sidebar({ visible, onClose }: Props) {
               </View>
             </Pressable>
 
+            <View style={styles.statCardWide}>
+              <View style={styles.rideTypeRow}>
+                <View style={styles.rideTypeInfo}>
+                  <Text style={styles.statValue}>{driverProfile.rideType}</Text>
+                  {/* <Text style={styles.statLabel}>Ride type</Text> */}
+                </View>
+                <Pressable
+                  onPress={() => setRideInfoOpen((o) => !o)}
+                  hitSlop={10}
+                  style={styles.infoBtn}>
+                  <Ionicons
+                    name="information-circle-outline"
+                    size={22}
+                    color={rideInfoOpen ? Colors.primary : Colors.mutedText}
+                  />
+                </Pressable>
+              </View>
+              {rideInfoOpen ? (
+                <View style={styles.tooltip}>
+                  <Text style={styles.tooltipText}>
+                    You were assigned {driverProfile.rideType} based on SheDrives’
+                    inspection and review of your vehicle.
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+
             <View style={styles.menuBlock}>
               {profileMenu.map((entry) => (
                 <Pressable
@@ -270,6 +298,31 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg,
     padding: Spacing.md,
     gap: 4,
+  },
+  rideTypeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  rideTypeInfo: {
+    gap: 4,
+  },
+  infoBtn: {
+    padding: 2,
+  },
+  tooltip: {
+    marginTop: Spacing.sm,
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+  },
+  tooltipText: {
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.black,
   },
   statValue: {
     fontFamily: Fonts.extraBold,

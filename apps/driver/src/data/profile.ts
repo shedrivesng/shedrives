@@ -21,6 +21,9 @@ export const driverProfile = {
   // Account verification state shown on the sidebar. Will later come from a
   // user-database field; 'under-review' until checks (incl. face scan) clear.
   verificationStatus: 'under-review' as 'under-review' | 'verified',
+  // Ride tier this driver is assigned to (SheGo / SheComfort / SheElite),
+  // decided by SheDrives' vehicle inspection. Backend-driven later.
+  rideType: 'SheComfort' as 'SheGo' | 'SheComfort' | 'SheElite',
   stats: {
     totalRides: 128,
     impact: '4.5',
@@ -63,6 +66,13 @@ export const profileMenu: ProfileMenuEntry[] = [
     title: 'Scheduled Rides',
     subtitle: 'Driving stats and app preferences',
     route: '/scheduled-rides',
+  },
+  {
+    id: 'trusted-contacts',
+    icon: 'shield-checkmark-outline',
+    title: 'Trusted Contacts',
+    subtitle: 'People alerted when you tap SOS',
+    route: '/trusted-contacts',
   },
   {
     id: 'settings',

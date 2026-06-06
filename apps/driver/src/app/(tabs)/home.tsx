@@ -3,7 +3,7 @@ import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { MapBackground } from "@shedrives/ui/components/map/map-background";
@@ -18,6 +18,7 @@ import { RangeFilterSheet } from "@/components/home/range-filter-sheet";
 import { RangePinButton } from "@/components/home/range-pin-button";
 import { Sidebar } from "@/components/home/sidebar";
 import { TakeBreakModal } from "@/components/home/take-break-modal";
+import { referralProgram, subscribedCount } from "@/data/referrals";
 
 const SHEET_COLLAPSED = 100;
 const SHEET_EXPANDED = 360;
@@ -36,6 +37,10 @@ export default function DriverHomeTab() {
   const [locationSheetVisible, setLocationSheetVisible] = useState(false);
   const [rangeKm, setRangeKm] = useState(2);
   const [rangeSheetVisible, setRangeSheetVisible] = useState(false);
+  const [rewardsOpen, setRewardsOpen] = useState(false);
+
+  // Rewards unlock once the referral goal is met (see /refer-drivers).
+  const rewardsComplete = subscribedCount() >= referralProgram.required;
 
   useEffect(() => {
     // Show the location permission sheet once on first load after onboarding.
@@ -160,6 +165,7 @@ export default function DriverHomeTab() {
             title="Scheduled Rides available"
             subtitle="View open requests in your area"
             tone="info"
+            onPress={() => router.push("/scheduled-rides")}
           />
           <AlertCard
             icon="gift"
@@ -171,10 +177,11 @@ export default function DriverHomeTab() {
 
             <DriverMetricCard
               label="Rewards"
-              value="Inactive"
-              locked
-              badge="Increase scores"
-              badgeTone="warning"
+              value={rewardsComplete ? "Paid" : "Inactive"}
+              locked={!rewardsComplete}
+              badge={rewardsComplete ? "View" : "Increase scores"}
+              badgeTone={rewardsComplete ? "success" : "warning"}
+              onPress={() => setRewardsOpen(true)}
             />
         </DraggableSheet>
       </View>
@@ -199,6 +206,39 @@ export default function DriverHomeTab() {
         onClose={() => setRangeSheetVisible(false)}
         onSave={setRangeKm}
       />
+
+      <Modal
+        visible={rewardsOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setRewardsOpen(false)}>
+        <Pressable style={styles.rewardsBackdrop} onPress={() => setRewardsOpen(false)}>
+          <Pressable style={styles.rewardsCard} onPress={() => {}}>
+            <View
+              style={[
+                styles.rewardsIcon,
+                { backgroundColor: rewardsComplete ? "#E7F6EC" : Colors.pillBackground },
+              ]}>
+              <Ionicons
+                name={rewardsComplete ? "checkmark-circle" : "gift-outline"}
+                size={32}
+                color={rewardsComplete ? Colors.success : Colors.primary}
+              />
+            </View>
+            <Text style={styles.rewardsTitle}>
+              {rewardsComplete ? "Rewards paid" : "Rewards inactive"}
+            </Text>
+            <Text style={styles.rewardsBody}>
+              {rewardsComplete
+                ? "Your referral rewards have been paid into your account. Check back for new reward opportunities."
+                : "Your rewards are currently inactive as your referral has not been completed."}
+            </Text>
+            <Pressable style={styles.rewardsBtn} onPress={() => setRewardsOpen(false)}>
+              <Text style={styles.rewardsBtnText}>Got it</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -300,5 +340,56 @@ const styles = StyleSheet.create({
   },
   ctaTextOffline: {
     color: Colors.black,
+  },
+  rewardsBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: Spacing.xl,
+  },
+  rewardsCard: {
+    width: "100%",
+    maxWidth: 340,
+    backgroundColor: Colors.white,
+    borderRadius: Radius.xl,
+    padding: Spacing.xl,
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  rewardsIcon: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: Spacing.xs,
+  },
+  rewardsTitle: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 20,
+    color: Colors.black,
+    textAlign: "center",
+  },
+  rewardsBody: {
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    lineHeight: 21,
+    color: Colors.mutedText,
+    textAlign: "center",
+  },
+  rewardsBtn: {
+    marginTop: Spacing.md,
+    alignSelf: "stretch",
+    height: 52,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rewardsBtnText: {
+    fontFamily: Fonts.bold,
+    fontSize: 16,
+    color: Colors.white,
   },
 });

@@ -15,6 +15,7 @@ import {
 import MapView from 'react-native-maps';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FareBreakdown } from '@shedrives/ui/components/shared/fare-breakdown';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { NEARBY_DRIVERS, RIDE_TYPES } from '@/data/booking';
@@ -39,6 +40,14 @@ export default function RideTrackingScreen() {
 
   const firstName = driver.name.split(' ')[0];
   const insets = useSafeAreaInsets();
+
+  // Transparent fare breakdown. Split the estimate into base + time/distance +
+  // a traffic add-on so the rider can see exactly what traffic added. Real
+  // numbers will come from the pricing/ETA engine once the backend is wired up.
+  const fare = rideType.priceNgn;
+  const baseFare = Math.round(fare * 0.6);
+  const timeDistance = Math.round(fare * 0.3);
+  const trafficSurcharge = fare - baseFare - timeDistance;
 
   const [cancelVisible, setCancelVisible] = useState(false);
 
@@ -107,6 +116,15 @@ export default function RideTrackingScreen() {
                 <Text style={styles.carSubtitle}>{rideType.name}</Text>
               </View>
             </View>
+
+            <FareBreakdown
+              lines={[
+                { label: 'Base fare', amount: baseFare },
+                { label: 'Time & distance', amount: timeDistance },
+                { label: 'Traffic surcharge', amount: trafficSurcharge, tone: 'traffic' },
+              ]}
+              total={fare}
+            />
 
             <View style={styles.contactRow}>
               <Pressable

@@ -1,0 +1,248 @@
+import { Ionicons } from '@expo/vector-icons';
+import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
+import { useRef, useState } from 'react';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { Colors, Fonts, Radius, Spacing } from '../../constants/theme';
+
+type Props = {
+  // Called with the captured photo's local uri once the user accepts it. The
+  // photo is meant to be uploaded for the SheDrives super-admin to review.
+  onDone: (photoUri: string) => void;
+  description?: string;
+};
+
+const DEFAULT_NOTE =
+  "Take a clear, live photo of yourself for verification. This is reviewed by the SheDrives team — it is NOT your profile picture.";
+
+export function VerificationPhoto({ onDone, description }: Props) {
+  const [permission, requestPermission] = useCameraPermissions();
+  const cameraRef = useRef<CameraView>(null);
+  const [facing, setFacing] = useState<CameraType>('front');
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [capturing, setCapturing] = useState(false);
+
+  const note = description ?? DEFAULT_NOTE;
+
+  // Permission state still loading.
+  if (!permission) return <View style={styles.root} />;
+
+  // Camera not allowed yet.
+  if (!permission.granted) {
+    return (
+      <View style={styles.permission}>
+        <View style={styles.permIcon}>
+          <Ionicons name="camera-outline" size={40} color={Colors.primary} />
+        </View>
+        <Text style={styles.permTitle}>Camera access needed</Text>
+        <Text style={styles.permBody}>{note}</Text>
+        <Pressable
+          style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}
+          onPress={requestPermission}>
+          <Text style={styles.primaryBtnText}>Allow camera access</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const capture = async () => {
+    if (capturing) return;
+    setCapturing(true);
+    try {
+      const photo = await cameraRef.current?.takePictureAsync({ quality: 0.6 });
+      if (photo?.uri) setPhotoUri(photo.uri);
+    } catch {
+      // Ignore — the shutter can be tapped before the camera is ready.
+    }
+    setCapturing(false);
+  };
+
+  // Preview the captured photo with retake / use actions.
+  if (photoUri) {
+    return (
+      <View style={styles.root}>
+        <View style={styles.frame}>
+          <Image source={{ uri: photoUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        </View>
+        <Text style={styles.note}>{note}</Text>
+        <View style={styles.previewActions}>
+          <Pressable
+            style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
+            onPress={() => setPhotoUri(null)}>
+            <Ionicons name="camera-reverse-outline" size={18} color={Colors.black} />
+            <Text style={styles.secondaryBtnText}>Retake</Text>
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [styles.usePhotoBtn, pressed && styles.pressed]}
+            onPress={() => onDone(photoUri)}>
+            <Text style={styles.primaryBtnText}>Use photo</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  // Live camera with shutter + flip.
+  return (
+    <View style={styles.root}>
+      <View style={styles.frame}>
+        <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing={facing} />
+        <View style={styles.oval} pointerEvents="none" />
+      </View>
+      <Text style={styles.note}>{note}</Text>
+      <View style={styles.captureBar}>
+        <View style={styles.sideSlot} />
+        <Pressable
+          style={styles.shutter}
+          onPress={capture}
+          disabled={capturing}
+          hitSlop={8}>
+          <View style={styles.shutterInner} />
+        </Pressable>
+        <Pressable
+          style={styles.sideSlot}
+          hitSlop={8}
+          onPress={() => setFacing((f) => (f === 'front' ? 'back' : 'front'))}>
+          <Ionicons name="camera-reverse-outline" size={28} color={Colors.black} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.lg,
+    paddingHorizontal: Spacing.xl,
+  },
+  frame: {
+    width: 280,
+    height: 360,
+    borderRadius: Radius.xl,
+    overflow: 'hidden',
+    backgroundColor: Colors.black,
+  },
+  oval: {
+    position: 'absolute',
+    top: 40,
+    left: 50,
+    right: 50,
+    bottom: 60,
+    borderWidth: 3,
+    borderColor: Colors.white,
+    borderRadius: 999,
+    opacity: 0.9,
+  },
+  note: {
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.mutedText,
+    textAlign: 'center',
+  },
+  captureBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: 240,
+  },
+  sideSlot: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shutter: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 4,
+    borderColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shutterInner: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: Colors.primary,
+  },
+  previewActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    alignSelf: 'stretch',
+  },
+  secondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    height: 54,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.lightGray,
+  },
+  secondaryBtnText: {
+    fontFamily: Fonts.bold,
+    fontSize: 15,
+    color: Colors.black,
+  },
+  usePhotoBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 54,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primary,
+  },
+  permission: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.xl,
+  },
+  permIcon: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: Colors.pillBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.sm,
+  },
+  permTitle: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 22,
+    color: Colors.black,
+    textAlign: 'center',
+  },
+  permBody: {
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    lineHeight: 21,
+    color: Colors.mutedText,
+    textAlign: 'center',
+  },
+  primaryBtn: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: Spacing.sm,
+    height: 54,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primary,
+  },
+  primaryBtnText: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 16,
+    color: Colors.white,
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+});
