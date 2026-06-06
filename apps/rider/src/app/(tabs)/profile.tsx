@@ -36,7 +36,7 @@ export default function ProfileScreen() {
               onPress={() => { /* TODO: photo picker */ }}
               hitSlop={6}
               style={styles.cameraButton}>
-              <Ionicons name="camera" size={14} color={Colors.white} />
+              <Ionicons name="checkmark-outline" size={14} color={Colors.white} />
             </Pressable>
           </View>
 
@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.success,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,

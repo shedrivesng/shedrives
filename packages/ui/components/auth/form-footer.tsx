@@ -18,13 +18,13 @@ export function FormFooter({ promptText, linkText, onLinkPress, showLegal = true
           <Text style={styles.linkText}>{linkText}</Text>
         </Pressable>
       </View>
-      {showLegal ? (
+      {/* {showLegal ? (
         <View style={styles.legalRow}>
           <Text style={styles.legalLink}>Privacy Policy</Text>
           <View style={styles.dot} />
           <Text style={styles.legalLink}>Terms of Service</Text>
         </View>
-      ) : null}
+      ) : null} */}
     </View>
   );
 }

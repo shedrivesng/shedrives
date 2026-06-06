@@ -5,10 +5,11 @@ import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 type Props = {
   onPress?: () => void;
-  onHistoryPress?: () => void;
+  // Calendar icon — opens the schedule-a-ride flow.
+  onSchedulePress?: () => void;
 };
 
-export function SearchBar({ onPress, onHistoryPress }: Props) {
+export function SearchBar({ onPress, onSchedulePress }: Props) {
   return (
     <Pressable
       onPress={onPress}
@@ -16,8 +17,8 @@ export function SearchBar({ onPress, onHistoryPress }: Props) {
       <Ionicons name="search" size={18} color={Colors.primary} />
       <Text style={styles.placeholder}>Where to?</Text>
       <View style={styles.divider} />
-      <Pressable onPress={onHistoryPress} hitSlop={8}>
-        <Ionicons name="time-outline" size={20} color={Colors.primary} />
+      <Pressable onPress={onSchedulePress} hitSlop={8}>
+        <Ionicons name="calendar-outline" size={20} color={Colors.primary} />
       </Pressable>
     </Pressable>
   );

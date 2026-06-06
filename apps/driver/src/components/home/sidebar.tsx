@@ -56,6 +56,13 @@ export function Sidebar({ visible, onClose }: Props) {
     }
   };
 
+  const isVerified = driverProfile.verificationStatus === "verified";
+
+  const navigateTo = (route: string) => {
+    onClose();
+    setTimeout(() => router.push(route as Href), 80);
+  };
+
   const openProfile = () => {
     onClose();
     setTimeout(() => router.push("/personal-info" as Href), 80);
@@ -93,11 +100,17 @@ export function Sidebar({ visible, onClose }: Props) {
                 <Text style={styles.name}>{driverProfile.name}</Text>
                 <View style={styles.rewardsRow}>
                   <Ionicons
-                    name="lock-closed"
-                    size={12}
-                    color={Colors.danger}
+                    name={isVerified ? "checkmark-circle" : "time-outline"}
+                    size={13}
+                    color={isVerified ? Colors.success : "#d97706"}
                   />
-                  <Text style={styles.rewardsText}>Rewards inactive</Text>
+                  <Text
+                    style={[
+                      styles.rewardsText,
+                      { color: isVerified ? Colors.success : "#d97706" },
+                    ]}>
+                    {isVerified ? "Verified" : "Under review"}
+                  </Text>
                   <Ionicons
                     name="chevron-forward"
                     size={14}
@@ -108,7 +121,9 @@ export function Sidebar({ visible, onClose }: Props) {
             </Pressable>
 
             <View style={styles.statsRow}>
-              <Pressable style={styles.statCard}>
+              <Pressable
+                style={styles.statCard}
+                onPress={() => navigateTo('/driver-score')}>
                 <Text style={styles.statValueDanger}>
                   {driverSidebarStats.driverScore.value}
                 </Text>
@@ -121,7 +136,9 @@ export function Sidebar({ visible, onClose }: Props) {
                   />
                 </View>
               </Pressable>
-              <Pressable style={styles.statCard}>
+              <Pressable
+                style={styles.statCard}
+                onPress={() => navigateTo('/star-rating')}>
                 <Text style={styles.statValue}>
                   {driverSidebarStats.starRating}
                 </Text>

@@ -39,7 +39,7 @@ export default function VerifyOtpScreen() {
   const handleVerify = () => {
     if (!isComplete) return;
     if (flow === 'sign-up') {
-      router.replace({ pathname: '/kyc', params: { phone, name } });
+      router.replace({ pathname: '/face-verification', params: { phone, name } });
     } else {
       router.replace('/home');
     }

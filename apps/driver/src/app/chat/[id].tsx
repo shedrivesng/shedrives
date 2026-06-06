@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -52,7 +53,7 @@ export default function ChatScreen() {
 
   const handleCall = useCallback(() => {
     Haptics.selectionAsync();
-    // TODO: launch the dialer (expo-linking tel:) once rider numbers exist.
+    Linking.openURL('tel:+2348000000000');
   }, []);
 
   const startRide = useCallback(() => {

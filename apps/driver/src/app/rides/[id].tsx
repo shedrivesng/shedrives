@@ -164,6 +164,19 @@ export default function RideDetailsScreen() {
           <Ionicons name="help-buoy-outline" size={16} color={Colors.primary} />
           <Text style={styles.helpLinkText}>Get help with this ride</Text>
         </Pressable>
+
+        {/* Report */}
+        <Pressable
+          onPress={() =>
+            router.push({
+              pathname: '/report-rider',
+              params: { riderName: trip.riderName },
+            })
+          }
+          style={({ pressed }) => [styles.reportBtn, pressed && styles.reportBtnPressed]}>
+          <Ionicons name="flag-outline" size={16} color={Colors.danger} />
+          <Text style={styles.reportText}>Report this rider</Text>
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -467,5 +480,24 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.primary,
     textDecorationLine: 'underline',
+  },
+  reportBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.md,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: '#f3d6da',
+    backgroundColor: '#FDECEC',
+  },
+  reportBtnPressed: {
+    opacity: 0.8,
+  },
+  reportText: {
+    fontFamily: Fonts.bold,
+    fontSize: 14,
+    color: Colors.danger,
   },
 });

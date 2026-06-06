@@ -1,5 +1,6 @@
 import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,11 +10,15 @@ import { SafetyBanner } from '@/components/home/safety-banner';
 import { SavedPlaceCard } from '@/components/home/saved-place-card';
 import { SearchBar } from '@/components/home/search-bar';
 import { MapBackground } from '@shedrives/ui/components/map/map-background';
+import { LocationPermissionSheet } from '@shedrives/ui/components/shared/location-permission-sheet';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { Spacing } from '@shedrives/ui/constants/theme';
 import { SAVED_PLACES_SEED, type SavedPlace } from '@/data/profile';
 
 const HOME_PINS = SAVED_PLACES_SEED.slice(0, 2);
+
+// Module-scoped so the first-run location prompt shows only once per session.
+let locationPromptShown = false;
 
 function bookPlace(place: SavedPlace) {
   router.push({
@@ -22,11 +27,30 @@ function bookPlace(place: SavedPlace) {
   } as Href);
 }
 
-const SHEET_COLLAPSED = 300;
-const SHEET_EXPANDED = 540;
+const SHEET_COLLAPSED = 200;
+const SHEET_EXPANDED = 350;
 
 export default function HomeScreen() {
   const openSearch = () => router.push('/search');
+  const openSchedule = () => router.push('/schedule-ride');
+
+  const [locationSheetVisible, setLocationSheetVisible] = useState(false);
+
+  // Show the location permission sheet once on first load, like the driver app.
+  useEffect(() => {
+    if (!locationPromptShown) {
+      locationPromptShown = true;
+      const timer = setTimeout(() => setLocationSheetVisible(true), 300);
+      return () => clearTimeout(timer);
+    }
+  }, []);
+
+  const handleLocationAllow = useCallback(() => {
+    setLocationSheetVisible(false);
+    // TODO: request the real OS location permission here with expo-location.
+  }, []);
+
+  const handleLocationClose = useCallback(() => setLocationSheetVisible(false), []);
 
   return (
     <View style={styles.root}>
@@ -38,7 +62,7 @@ export default function HomeScreen() {
         <View style={styles.sosRow} pointerEvents="box-none">
           <SosButton />
         </View>
-        <SearchBar onPress={openSearch} onHistoryPress={openSearch} />
+        <SearchBar onPress={openSearch} onSchedulePress={openSchedule} />
       </SafeAreaView>
 
       <View style={styles.sheetWrap} pointerEvents="box-none">
@@ -76,6 +100,13 @@ export default function HomeScreen() {
           </ScrollView>
         </DraggableSheet>
       </View>
+
+      <LocationPermissionSheet
+        visible={locationSheetVisible}
+        onClose={handleLocationClose}
+        onAllow={handleLocationAllow}
+        subtitle="We need your location to find rides near you."
+      />
     </View>
   );
 }

@@ -4,7 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useCallback } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Radius, Spacing } from '../../constants/theme';
 
 type Props = {
   variant?: 'avatar' | 'document';

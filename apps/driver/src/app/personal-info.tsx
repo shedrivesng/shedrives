@@ -17,15 +17,15 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
+import { ImageUpload } from '@shedrives/ui/components/auth/image-upload';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
+import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { useEmailVerification } from '@shedrives/ui/lib/email-verification';
 
-import { ImageUpload } from '@/components/auth/image-upload';
 import { driverProfile } from '@/data/profile';
-import { useEmailVerification } from '@/lib/email-verification';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -40,6 +40,10 @@ export default function PersonalInfoScreen() {
   const [emailDraft, setEmailDraft] = useState(email);
   const [phone, setPhone] = useState(driverProfile.phone);
   const [address, setAddress] = useState(driverProfile.address);
+  const [nin, setNin] = useState(driverProfile.nin);
+  const [kinName, setKinName] = useState(driverProfile.nextOfKin.name);
+  const [kinPhone, setKinPhone] = useState(driverProfile.nextOfKin.phone);
+  const [kinRelationship, setKinRelationship] = useState(driverProfile.nextOfKin.relationship);
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetMode, setSheetMode] = useState<SheetMode>('confirm');
@@ -49,7 +53,11 @@ export default function PersonalInfoScreen() {
     name.trim().length >= 2 &&
     EMAIL_RE.test(emailDraft.trim()) &&
     phone.trim().length >= 5 &&
-    address.trim().length >= 3;
+    address.trim().length >= 3 &&
+    nin.trim().length === 11 &&
+    kinName.trim().length >= 2 &&
+    kinPhone.trim().length >= 5 &&
+    kinRelationship.trim().length >= 2;
 
   const startEdit = () => {
     setEmailDraft(email);
@@ -70,6 +78,10 @@ export default function PersonalInfoScreen() {
     setEmailDraft(email);
     setPhone(driverProfile.phone);
     setAddress(driverProfile.address);
+    setNin(driverProfile.nin);
+    setKinName(driverProfile.nextOfKin.name);
+    setKinPhone(driverProfile.nextOfKin.phone);
+    setKinRelationship(driverProfile.nextOfKin.relationship);
     setEditing(false);
   };
 
@@ -121,7 +133,7 @@ export default function PersonalInfoScreen() {
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
       <ScreenHeader
-        title="Personal Information"
+        title="Personal Info"
         onBack={() => router.back()}
         rightSlot={headerRight}
       />
@@ -154,7 +166,7 @@ export default function PersonalInfoScreen() {
             )}
           </View>
 
-          {/* Email verified switch — above the form so it stays put while editing */}
+          {/* Email verified switch */}
           <View style={styles.verifyRow}>
             <Text style={styles.verifyLabel}>Verified Email</Text>
             <Switch
@@ -168,107 +180,133 @@ export default function PersonalInfoScreen() {
             />
           </View>
 
-          {/* Name */}
-          {editing ? (
-            <TextField
-              label="Full Name"
-              value={name}
-              onChangeText={setName}
-              autoCapitalize="words"
-            />
-          ) : (
-            <InfoRow label="Full Name" value={name} />
-          )}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Account details</Text>
 
-          {/* Email */}
-          {editing ? (
-            <TextField
-              label="Email"
-              value={emailDraft}
-              onChangeText={setEmailDraft}
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
-          ) : (
-            <InfoRow label="Email" value={email} />
-          )}
+            {editing ? (
+              <TextField label="Full Name" value={name} onChangeText={setName} autoCapitalize="words" />
+            ) : (
+              <InfoRow label="Full Name" value={name} />
+            )}
 
-          {/* Phone */}
-          {editing ? (
-            <TextField
-              label="Phone Number"
-              value={phone}
-              onChangeText={setPhone}
-              keyboardType="phone-pad"
-            />
-          ) : (
-            <InfoRow label="Phone Number" value={phone} />
-          )}
+            {editing ? (
+              <TextField
+                label="Email"
+                value={emailDraft}
+                onChangeText={setEmailDraft}
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
+            ) : (
+              <InfoRow label="Email" value={email} />
+            )}
 
-          {/* Address */}
-          {editing ? (
-            <TextField
-              label="Home Address"
-              value={address}
-              onChangeText={setAddress}
-              placeholder="Street, city, state"
-              autoCapitalize="words"
-              multiline
-              style={styles.addressInput}
-            />
-          ) : (
-            <InfoRow label="Home Address" value={address} />
-          )}
+            {editing ? (
+              <TextField label="Phone Number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+            ) : (
+              <InfoRow label="Phone Number" value={phone} />
+            )}
+
+            {editing ? (
+              <TextField
+                label="Home Address"
+                value={address}
+                onChangeText={setAddress}
+                placeholder="Street, city, state"
+                autoCapitalize="words"
+                multiline
+                style={styles.addressInput}
+              />
+            ) : (
+              <InfoRow label="Home Address" value={address} />
+            )}
+
+            {editing ? (
+              <TextField
+                label="National Identification Number (NIN)"
+                value={nin}
+                onChangeText={setNin}
+                keyboardType="number-pad"
+                maxLength={11}
+              />
+            ) : (
+              <InfoRow label="NIN" value={nin} />
+            )}
+          </View>
+
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Next of kin</Text>
+
+            {editing ? (
+              <TextField label="Full Name" value={kinName} onChangeText={setKinName} autoCapitalize="words" />
+            ) : (
+              <InfoRow label="Full Name" value={kinName} />
+            )}
+
+            {editing ? (
+              <TextField label="Phone Number" value={kinPhone} onChangeText={setKinPhone} keyboardType="phone-pad" />
+            ) : (
+              <InfoRow label="Phone Number" value={kinPhone} />
+            )}
+
+            {editing ? (
+              <TextField
+                label="Relationship"
+                value={kinRelationship}
+                onChangeText={setKinRelationship}
+                autoCapitalize="words"
+                placeholder="e.g. Sister, Mother, Friend"
+              />
+            ) : (
+              <InfoRow label="Relationship" value={kinRelationship} />
+            )}
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
 
       {/* Verify sheet */}
-      <Modal
-        visible={sheetOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={closeSheet}>
+      <Modal visible={sheetOpen} transparent animationType="slide" onRequestClose={closeSheet}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.sheetAvoider}>
-        <Pressable style={styles.sheetBackdrop} onPress={closeSheet}>
-          <Pressable style={styles.sheet} onPress={() => {}}>
-            <View style={styles.sheetHandle} />
+          <Pressable style={styles.sheetBackdrop} onPress={closeSheet}>
+            <Pressable style={styles.sheet} onPress={() => {}}>
+              <View style={styles.sheetHandle} />
 
-            {sheetMode === 'confirm' ? (
-              <>
-                <Text style={styles.sheetTitle}>Is this your email?</Text>
-                <Text style={styles.sheetEmail}>{email}</Text>
-                <View style={styles.sheetActions}>
-                  <PrimaryButton label="Yes, send code" onPress={handleConfirmYes} />
-                  <OutlineButton label="No, change email" onPress={handleConfirmNo} fullWidth />
-                </View>
-              </>
-            ) : (
-              <>
-                <Text style={styles.sheetTitle}>Update your email</Text>
-                <Text style={styles.sheetSubtitle}>
-                  We&apos;ll send a 6-digit verification code to the new address.
-                </Text>
-                <TextField
-                  label="New email"
-                  value={sheetEmail}
-                  onChangeText={setSheetEmail}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoFocus
-                />
-                <View style={styles.sheetActions}>
-                  <PrimaryButton
-                    label="Send code"
-                    onPress={handleSendNewEmail}
-                    disabled={!EMAIL_RE.test(sheetEmail.trim())}
+              {sheetMode === 'confirm' ? (
+                <>
+                  <Text style={styles.sheetTitle}>Is this your email?</Text>
+                  <Text style={styles.sheetEmail}>{email}</Text>
+                  <View style={styles.sheetActions}>
+                    <PrimaryButton label="Yes, send code" onPress={handleConfirmYes} />
+                    <OutlineButton label="No, change email" onPress={handleConfirmNo} fullWidth />
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.sheetTitle}>Update your email</Text>
+                  <Text style={styles.sheetSubtitle}>
+                    We&apos;ll send a 6-digit verification code to the new address.
+                  </Text>
+                  <TextField
+                    label="New email"
+                    value={sheetEmail}
+                    onChangeText={setSheetEmail}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoFocus
                   />
-                </View>
-              </>
-            )}
+                  <View style={styles.sheetActions}>
+                    <PrimaryButton
+                      label="Send code"
+                      onPress={handleSendNewEmail}
+                      disabled={!EMAIL_RE.test(sheetEmail.trim())}
+                    />
+                  </View>
+                </>
+              )}
+            </Pressable>
           </Pressable>
-        </Pressable>
         </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
@@ -340,6 +378,18 @@ const styles = StyleSheet.create({
   staticAvatarImage: {
     width: '100%',
     height: '100%',
+  },
+
+  // Sections
+  section: {
+    gap: Spacing.md,
+  },
+  sectionTitle: {
+    fontFamily: Fonts.bold,
+    fontSize: 12,
+    color: Colors.primary,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
   },
 
   // Info rows (read-only)

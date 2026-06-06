@@ -4,6 +4,8 @@ export const USER_PROFILE = {
   name: 'Esther Chinda',
   phone: '+234 803 123 4567',
   email: 'esther.chinda@example.com',
+  emailVerified: false,
+  photoUri: null as string | null,
   address: '14B Aba Road, GRA Phase 2, Port Harcourt',
   nin: '12345678901',
   nextOfKin: {
@@ -36,6 +38,13 @@ export const PROFILE_MENU: MenuEntry[] = [
     route: '/profile/personal-info',
   },
   {
+    id: 'scheduled-rides',
+    icon: 'calendar-outline',
+    title: 'Scheduled Rides',
+    subtitle: 'View and manage upcoming rides',
+    route: '/profile/scheduled-rides',
+  },
+  {
     id: 'trusted-contacts',
     icon: 'shield-checkmark-outline',
     title: 'Trusted Contacts (Safety)',
@@ -64,11 +73,11 @@ export const PROFILE_MENU: MenuEntry[] = [
     route: '/profile/support',
   },
   {
-    id: 'terms',
+    id: 'legal',
     icon: 'document-text-outline',
-    title: 'Terms & Conditions',
-    subtitle: 'Read our terms of service',
-    route: '/profile/terms',
+    title: 'Legal',
+    subtitle: 'Terms, privacy & more',
+    route: '/profile/legal',
   },
 ];
 

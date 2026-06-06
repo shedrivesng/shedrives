@@ -2,7 +2,7 @@ import type { Ionicons } from '@expo/vector-icons';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
-export type RideTypeId = 'economy' | 'luxury' | 'squad';
+export type RideTypeId = 'sheGo' | 'sheComfort' | 'sheElite';
 
 export type RideType = {
   id: RideTypeId;
@@ -15,24 +15,24 @@ export type RideType = {
 
 export const RIDE_TYPES: RideType[] = [
   {
-    id: 'economy',
-    name: 'Economy',
+    id: 'sheGo',
+    name: 'SheGo',
     description: 'Affordable rides for everyday trips',
     icon: 'car-outline',
     priceNgn: 2200,
     waitMins: 7,
   },
   {
-    id: 'luxury',
-    name: 'Luxury',
+    id: 'sheComfort',
+    name: 'SheComfort',
     description: 'Premium cars with top-rated drivers',
     icon: 'car-sport-outline',
     priceNgn: 4000,
     waitMins: 1,
   },
   {
-    id: 'squad',
-    name: 'Squad Ride',
+    id: 'sheElite',
+    name: 'SheElite',
     description: 'Share the ride and split the cost',
     icon: 'bus-outline',
     priceNgn: 3800,

@@ -1,9 +1,10 @@
-import type { LegalDocument } from '@shedrives/ui/components/shared/legal-document';
+import type { LegalDocument } from '../components/shared/legal-document';
 
-// Placeholder — real privacy policy copy to be supplied by the client.
-export const driverPrivacy: LegalDocument = {
+// Shared between the rider and driver apps — one privacy policy to maintain.
+// Placeholder copy; real policy to be supplied by the client.
+export const privacyPolicy: LegalDocument = {
   title: 'Privacy Policy',
-  app: 'SheDrives Drivers App',
+  app: 'SheDrives',
   effectiveDate: 'June 2025 | Nigeria',
   sections: [
     {

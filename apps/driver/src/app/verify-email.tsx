@@ -17,7 +17,7 @@ import { OtpInput } from '@shedrives/ui/components/auth/otp-input';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 
-import { useEmailVerification } from '@/lib/email-verification';
+import { useEmailVerification } from '@shedrives/ui/lib/email-verification';
 
 const OTP_LENGTH = 6;
 

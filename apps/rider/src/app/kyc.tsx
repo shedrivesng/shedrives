@@ -23,8 +23,9 @@ import { Dropdown } from '@/components/shared/dropdown';
 
 // Auto-format DOB as DD/MM/YY for consistent input.
 function formatDob(text: string): string {
-  const digits = text.replace(/\D/g, '').slice(0, 6);
-  if (digits.length >= 5) return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4, 6)}`;
+  const digits = text.replace(/\D/g, '').slice(0, 8);
+   if (digits.length >= 5)
+    return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4, 8)}`;
   if (digits.length >= 3) return `${digits.slice(0, 2)}/${digits.slice(2, 4)}`;
   return digits;
 }
@@ -138,16 +139,16 @@ export default function KycScreen() {
                   label="Date of Birth"
                   value={dob}
                   onChangeText={(t) => setDob(formatDob(t))}
-                  placeholder="DD/MM/YY"
+                  placeholder="DD/MM/YYYY"
                   keyboardType="number-pad"
-                  maxLength={8}
+                  maxLength={10}
                 />
 
                 <View style={styles.fieldWrapper}>
                   <Text style={styles.fieldLabel}>Gender</Text>
                   <Dropdown
                     value={gender}
-                    options={['Female']}
+                    options={['Female', 'Male']}
                     onChange={setGender}
                     placeholder="Select gender"
                   />

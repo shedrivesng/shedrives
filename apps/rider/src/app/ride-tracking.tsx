@@ -1,9 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import {
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import MapView from 'react-native-maps';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
@@ -28,6 +38,27 @@ export default function RideTrackingScreen() {
     RIDE_TYPES.find((r) => r.id === params.rideTypeId) ?? RIDE_TYPES[0];
 
   const firstName = driver.name.split(' ')[0];
+  const insets = useSafeAreaInsets();
+
+  const [cancelVisible, setCancelVisible] = useState(false);
+
+  const openChat = () =>
+    router.push({ pathname: '/chat/[id]', params: { id: driver.id } });
+
+  const shareTrip = () =>
+    Share.share({
+      message:
+        `I'm on a SheDrives ride with ${driver.name} (${driver.carModel}, ` +
+        `plate ${driver.plateNo}), arriving in ${driver.waitMins} mins. ` +
+        `Track me: https://shedrives.ng/t/${driver.id}`,
+    });
+
+  const openSafety = () => router.push('/profile/support' as Href);
+
+  const confirmCancel = () => {
+    setCancelVisible(false);
+    router.push('/cancel-ride' as Href);
+  };
 
   return (
     <View style={styles.root}>
@@ -40,7 +71,7 @@ export default function RideTrackingScreen() {
       </SafeAreaView>
 
       <View style={styles.sheetWrap} pointerEvents="box-none">
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.lg }]}>
           <View style={styles.handle} />
 
           <ScrollView
@@ -79,7 +110,7 @@ export default function RideTrackingScreen() {
 
             <View style={styles.contactRow}>
               <Pressable
-                onPress={() => { /* TODO: open in-app chat */ }}
+                onPress={openChat}
                 style={({ pressed }) => [styles.contactBtn, pressed && styles.pressed]}>
                 <Ionicons name="chatbubble-outline" size={18} color={Colors.black} />
                 <Text style={styles.contactBtnLabel}>Message {firstName}</Text>
@@ -94,14 +125,14 @@ export default function RideTrackingScreen() {
 
             <View style={styles.secondaryRow}>
               <Pressable
-                onPress={() => { /* TODO: share trip details */ }}
+                onPress={shareTrip}
                 hitSlop={6}
                 style={styles.secondaryItem}>
                 <Ionicons name="share-outline" size={18} color={Colors.mutedText} />
                 <Text style={styles.secondaryText}>Share Trip Details</Text>
               </Pressable>
               <Pressable
-                onPress={() => { /* TODO: safety center */ }}
+                onPress={openSafety}
                 hitSlop={6}
                 style={styles.secondaryItem}>
                 <Ionicons name="shield-outline" size={18} color={Colors.mutedText} />
@@ -110,7 +141,7 @@ export default function RideTrackingScreen() {
             </View>
 
             <Pressable
-              onPress={() => router.back()}
+              onPress={() => setCancelVisible(true)}
               hitSlop={10}
               style={styles.cancelBtn}>
               <Text style={styles.cancelText}>Cancel ride</Text>
@@ -118,6 +149,32 @@ export default function RideTrackingScreen() {
           </ScrollView>
         </View>
       </View>
+
+      <Modal
+        visible={cancelVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCancelVisible(false)}>
+        <Pressable style={styles.backdrop} onPress={() => setCancelVisible(false)}>
+          <Pressable style={styles.modal} onPress={() => {}}>
+            <Text style={styles.modalTitle}>Cancel this ride?</Text>
+            <Text style={styles.modalBody}>
+              {firstName} is already on the way. Cancelling now may affect your
+              rating and could incur a fee.
+            </Text>
+            <View style={styles.modalActions}>
+              <Pressable
+                style={styles.modalKeepBtn}
+                onPress={() => setCancelVisible(false)}>
+                <Text style={styles.modalKeepText}>No, keep ride</Text>
+              </Pressable>
+              <Pressable style={styles.modalCancelBtn} onPress={confirmCancel}>
+                <Text style={styles.modalCancelText}>Yes, cancel</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -139,19 +196,19 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    // top: 0,
   },
   sheet: {
     backgroundColor: Colors.white,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
     paddingTop: Spacing.sm,
-    paddingBottom: Spacing.xl,
     shadowColor: '#000',
     shadowOpacity: 0.08,
     shadowOffset: { width: 0, height: -4 },
     shadowRadius: 12,
     elevation: 8,
-    maxHeight: '70%',
+    maxHeight: '100%',
   },
   handle: {
     width: 40,
@@ -334,5 +391,60 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bold,
     fontSize: 14,
     color: Colors.danger,
+  },
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.xl,
+  },
+  modal: {
+    backgroundColor: Colors.white,
+    borderRadius: Radius.xl,
+    padding: Spacing.xl,
+    width: '100%',
+    maxWidth: 340,
+    gap: Spacing.md,
+  },
+  modalTitle: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 18,
+    color: Colors.black,
+  },
+  modalBody: {
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    lineHeight: 21,
+    color: Colors.mutedText,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+    marginTop: Spacing.sm,
+  },
+  modalKeepBtn: {
+    flex: 1,
+    backgroundColor: Colors.lightGray,
+    borderRadius: Radius.md,
+    paddingVertical: Spacing.md,
+    alignItems: 'center',
+  },
+  modalKeepText: {
+    fontFamily: Fonts.bold,
+    fontSize: 14,
+    color: Colors.black,
+  },
+  modalCancelBtn: {
+    flex: 1,
+    backgroundColor: Colors.danger,
+    borderRadius: Radius.md,
+    paddingVertical: Spacing.md,
+    alignItems: 'center',
+  },
+  modalCancelText: {
+    fontFamily: Fonts.bold,
+    fontSize: 14,
+    color: Colors.white,
   },
 });

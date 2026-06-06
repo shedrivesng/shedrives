@@ -177,6 +177,7 @@ export default function SignUpScreen() {
               <FormFooter
                 promptText="Already have an account?"
                 linkText="Sign in"
+                showLegal={false}
                 onLinkPress={() => router.replace('/login')}
               />
             </View>

@@ -21,7 +21,7 @@ import { PrimaryButton } from "@shedrives/ui/components/ui/primary-button";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
 import { FileUpload } from "@/components/auth/file-upload";
-import { ImageUpload } from "@/components/auth/image-upload";
+import { ImageUpload } from "@shedrives/ui/components/auth/image-upload";
 import { Dropdown } from "@/components/shared/dropdown";
 import { vehicleData, vehicleColors, vehicleYears } from "../data/onboarding";
 
@@ -88,11 +88,12 @@ export default function KycScreen() {
     if (step === 2) setStep(3);
     else if (step === 3) setStep(4);
     else {
-      // Finish — show loading sheet briefly, then route to home.
+      // Finish — show loading sheet briefly, then route to the verification
+      // wall (the account stays locked until an inspector approves it).
       setSubmitting(true);
       setTimeout(() => {
         setSubmitting(false);
-        router.replace("/home");
+        router.replace("/under-review");
       }, 1600);
     }
   };

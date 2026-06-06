@@ -35,6 +35,13 @@
           "resizeMode": "contain",
           "backgroundColor": "#ff1493"
         }
+      ],
+      "@react-native-community/datetimepicker",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "SheDrives needs camera access to run a quick live face scan during sign up."
+        }
       ]
     ],
     "experiments": {

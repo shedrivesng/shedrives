@@ -10,8 +10,17 @@ export const driverProfile = {
   phone: '+234 803 555 0142',
   address: '12 Rumuola Road, GRA Phase 2, Port Harcourt',
   photoUri: null as string | null,
+  nin: '23456789012',
+  nextOfKin: {
+    name: 'Ngozi Okafor',
+    phone: '+234 803 555 0199',
+    relationship: 'Sister',
+  },
   tier: 'GOLD TIER',
   verified: true,
+  // Account verification state shown on the sidebar. Will later come from a
+  // user-database field; 'under-review' until checks (incl. face scan) clear.
+  verificationStatus: 'under-review' as 'under-review' | 'verified',
   stats: {
     totalRides: 128,
     impact: '4.5',
@@ -27,13 +36,13 @@ export type ProfileMenuEntry = {
 };
 
 export const profileMenu: ProfileMenuEntry[] = [
-  {
-    id: 'personal',
-    icon: 'person-outline',
-    title: 'Personal Information',
-    subtitle: 'Manage your account details',
-    route: '/personal-info',
-  },
+  // {
+  //   id: 'personal',
+  //   icon: 'person-outline',
+  //   title: 'Personal Information',
+  //   subtitle: 'Manage your account details',
+  //   route: '/personal-info',
+  // },
   {
     id: 'payment',
     icon: 'wallet-outline',
@@ -76,10 +85,4 @@ export const profileMenu: ProfileMenuEntry[] = [
     subtitle: 'Terms, privacy & more',
     route: '/legal',
   },
-  // {
-  //   id: 'privacy',
-  //   icon: 'shield-checkmark-outline',
-  //   title: 'Privacy Policy',
-  //   subtitle: 'Know how we protect your data',
-  // },
 ];

@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -20,7 +20,7 @@ export default function VerifyOtpScreen() {
   const handleVerify = () => {
     if (!isComplete) return;
     if (flow === 'sign-up') {
-      router.replace('/kyc');
+      router.replace('/face-verification' as Href);
     } else {
       router.replace('/home');
     }

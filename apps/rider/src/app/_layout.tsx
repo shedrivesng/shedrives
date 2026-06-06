@@ -12,6 +12,11 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { EmailVerificationProvider } from '@shedrives/ui/lib/email-verification';
+import { ToastProvider } from '@shedrives/ui/components/shared/toast';
+
+import { USER_PROFILE } from '@/data/profile';
+
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
@@ -34,16 +39,23 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="onboarding" />
-          <Stack.Screen name="login" />
-          <Stack.Screen name="sign-up" />
-          <Stack.Screen name="reset-password" />
-          <Stack.Screen name="verify-otp" />
-          <Stack.Screen name="kyc" />
-          <Stack.Screen name="(tabs)" />
-        </Stack>
+        <ToastProvider>
+          <EmailVerificationProvider
+            initialEmail={USER_PROFILE.email}
+            initialVerified={USER_PROFILE.emailVerified}>
+            <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="index" />
+            <Stack.Screen name="onboarding" />
+            <Stack.Screen name="login" />
+            <Stack.Screen name="sign-up" />
+            <Stack.Screen name="reset-password" />
+            <Stack.Screen name="verify-otp" />
+            <Stack.Screen name="verify-email" />
+            <Stack.Screen name="kyc" />
+              <Stack.Screen name="(tabs)" />
+            </Stack>
+          </EmailVerificationProvider>
+        </ToastProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

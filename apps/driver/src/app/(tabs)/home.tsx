@@ -18,7 +18,6 @@ import { RangeFilterSheet } from "@/components/home/range-filter-sheet";
 import { RangePinButton } from "@/components/home/range-pin-button";
 import { Sidebar } from "@/components/home/sidebar";
 import { TakeBreakModal } from "@/components/home/take-break-modal";
-import { driverSidebarStats } from "@/data/sidebar";
 
 const SHEET_COLLAPSED = 100;
 const SHEET_EXPANDED = 360;
@@ -164,9 +163,10 @@ export default function DriverHomeTab() {
           />
           <AlertCard
             icon="gift"
-            title="Earn extra earnings up to ₦20,000"
+            title="Earn extra earnings up to ₦10,000"
             subtitle="Invite friends to drive"
             tone="reward"
+            onPress={() => router.push("/refer-drivers")}
           />
 
             <DriverMetricCard

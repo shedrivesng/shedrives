@@ -44,6 +44,12 @@
         {
           "photosPermission": "SheDrives Driver needs photo access to upload your profile photo and verification documents."
         }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "SheDrives Driver needs camera access to run a live face scan that verifies your eligibility to drive."
+        }
       ]
     ],
     "experiments": {

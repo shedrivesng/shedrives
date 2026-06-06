@@ -16,7 +16,7 @@ export function ScreenHeader({ title, onBack, rightSlot }: Props) {
     <View style={styles.row}>
       {onBack ? (
         <Pressable onPress={onBack} hitSlop={12} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={22} color={Colors.black} />
+          <Ionicons name="chevron-back-outline" size={22} color={Colors.black} />
         </Pressable>
       ) : null}
       <Text style={styles.title}>{title}</Text>

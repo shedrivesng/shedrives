@@ -13,8 +13,9 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ToastProvider } from '@shedrives/ui/components/shared/toast';
+import { EmailVerificationProvider } from '@shedrives/ui/lib/email-verification';
 
-import { EmailVerificationProvider } from '@/lib/email-verification';
+import { driverProfile } from '@/data/profile';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -39,7 +40,10 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ToastProvider>
-        <EmailVerificationProvider>
+        <EmailVerificationProvider
+          initialEmail={driverProfile.email}
+          initialVerified={driverProfile.emailVerified}>
+
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="welcome" />
@@ -47,7 +51,9 @@ export default function RootLayout() {
           <Stack.Screen name="sign-up" />
           <Stack.Screen name="choose-verification" />
           <Stack.Screen name="verify-otp" />
+          <Stack.Screen name="face-verification" />
           <Stack.Screen name="kyc" />
+          <Stack.Screen name="under-review" options={{ gestureEnabled: false }} />
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="payment" />
           <Stack.Screen name="settings" />
@@ -61,6 +67,10 @@ export default function RootLayout() {
           <Stack.Screen name="verify-email" />
           <Stack.Screen name="terms" />
           <Stack.Screen name="contact-support" />
+          <Stack.Screen name="driver-score" />
+          <Stack.Screen name="star-rating" />
+          <Stack.Screen name="report-rider" />
+          <Stack.Screen name="refer-drivers" />
         </Stack>
         </EmailVerificationProvider>
         </ToastProvider>
