@@ -1,8 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
@@ -12,44 +20,93 @@ import {
   ScheduleTimeSheet,
   type SchedulePayload,
 } from '@/components/schedule/schedule-time-sheet';
+import { searchPlaces, type PlaceSuggestion } from '@/lib/location';
+import {
+  addRecentPlace,
+  getRecentPlaces,
+  removeRecentPlace,
+  type RecentPlace,
+} from '@/lib/recent-places';
 
-type RecentPlace = {
+type PickedPlace = {
   id: string;
   name: string;
   address: string;
+  latitude: number;
+  longitude: number;
 };
-
-const INITIAL_RECENTS: RecentPlace[] = [
-  { id: '1', name: 'Garden City Mall', address: 'Aba Road, Port Harcourt' },
-  { id: '2', name: 'Port Harcourt Airport', address: 'Omagwa, Port Harcourt' },
-  { id: '3', name: 'Pleasure Park', address: 'GRA Phase 2, Port Harcourt' },
-  { id: '4', name: 'Genesis Restaurant', address: 'Aba Road, GRA, Port Harcourt' },
-  { id: '5', name: 'Hotel Presidential', address: 'Aba Road, Port Harcourt' },
-];
 
 export default function ScheduleRideScreen() {
   const [query, setQuery] = useState('');
-  const [recents, setRecents] = useState<RecentPlace[]>(INITIAL_RECENTS);
-  const [picked, setPicked] = useState<RecentPlace | null>(null);
+  const [recents, setRecents] = useState<RecentPlace[]>([]);
+  const [results, setResults] = useState<PlaceSuggestion[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [picked, setPicked] = useState<PickedPlace | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
-  const removeRecent = (id: string) => {
-    setRecents((prev) => prev.filter((r) => r.id !== id));
+  useEffect(() => {
+    getRecentPlaces().then(setRecents);
+  }, []);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 3) {
+      setResults([]);
+      setSearching(false);
+      setError(null);
+      abortRef.current?.abort();
+      return;
+    }
+    setSearching(true);
+    const handle = setTimeout(async () => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      try {
+        const found = await searchPlaces(q, controller.signal);
+        setResults(found);
+        setError(null);
+      } catch (e) {
+        if ((e as Error)?.name !== 'AbortError') {
+          setError(e instanceof Error ? e.message : 'Search failed.');
+          setResults([]);
+        }
+      } finally {
+        setSearching(false);
+      }
+    }, 300);
+    return () => clearTimeout(handle);
+  }, [query]);
+
+  const pick = async (place: PickedPlace) => {
+    await addRecentPlace(place);
+    setPicked(place);
+  };
+
+  const removeRecent = async (id: string) => {
+    setRecents(await removeRecentPlace(id));
   };
 
   const handleContinue = (payload: SchedulePayload) => {
     if (!picked) return;
+    const place = picked;
     setPicked(null);
     router.replace({
       pathname: '/booking',
       params: {
-        destLabel: picked.name,
-        destAddress: picked.address,
+        destLabel: place.name,
+        destAddress: place.address,
+        destLat: String(place.latitude),
+        destLng: String(place.longitude),
         scheduled: '1',
         windowLabel: payload.windowLabel,
         dayGroup: payload.dayGroup,
       },
     } as Href);
   };
+
+  const showingResults = query.trim().length >= 3;
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
@@ -89,7 +146,29 @@ export default function ScheduleRideScreen() {
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        {recents.length > 0 ? (
+        {showingResults ? (
+          searching ? (
+            <View style={styles.inlineRow}>
+              <ActivityIndicator color={Colors.primary} />
+            </View>
+          ) : error ? (
+            <Text style={styles.emptyText}>{error}</Text>
+          ) : results.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyText}>No places found.</Text>
+            </View>
+          ) : (
+            results.map((place) => (
+              <RecentPlaceItem
+                key={place.id}
+                name={place.name}
+                address={place.address}
+                icon={place.icon}
+                onPress={() => pick(place)}
+              />
+            ))
+          )
+        ) : recents.length > 0 ? (
           <>
             <Text style={styles.sectionLabel}>Recent</Text>
             {recents.map((place) => (
@@ -97,14 +176,15 @@ export default function ScheduleRideScreen() {
                 key={place.id}
                 name={place.name}
                 address={place.address}
-                onPress={() => setPicked(place)}
+                icon="time-outline"
+                onPress={() => pick(place)}
                 onRemove={() => removeRecent(place.id)}
               />
             ))}
           </>
         ) : (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyText}>No recent places yet.</Text>
+            <Text style={styles.emptyText}>Search for where you want to go.</Text>
           </View>
         )}
       </ScrollView>
@@ -182,6 +262,10 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
     paddingHorizontal: Spacing.sm,
   },
+  inlineRow: {
+    paddingVertical: Spacing.xl,
+    alignItems: 'center',
+  },
   emptyState: {
     paddingVertical: Spacing.xxxl,
     alignItems: 'center',
@@ -190,5 +274,7 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.regular,
     fontSize: 14,
     color: Colors.mutedText,
+    textAlign: 'center',
+    paddingHorizontal: Spacing.lg,
   },
 });

@@ -13,14 +13,24 @@ import { ScheduledRideDetailSheet } from '@/components/schedule/scheduled-ride-d
 import { getScheduledRides, type ScheduledRide } from '@/data/scheduled-rides';
 
 export default function ScheduledRidesScreen() {
-  const [rides, setRides] = useState<ScheduledRide[]>(() => getScheduledRides());
+  const [rides, setRides] = useState<ScheduledRide[]>([]);
   const [selected, setSelected] = useState<ScheduledRide | null>(null);
 
-  // Pull the latest list from the store whenever the screen regains focus, so a
-  // ride just scheduled from the booking flow shows up here.
+  // Pull the latest list whenever the screen regains focus, so a ride just
+  // scheduled from the booking flow shows up here.
   useFocusEffect(
     useCallback(() => {
-      setRides([...getScheduledRides()]);
+      let active = true;
+      getScheduledRides()
+        .then((list) => {
+          if (active) setRides(list);
+        })
+        .catch(() => {
+          /* keep whatever we had; list just won't refresh */
+        });
+      return () => {
+        active = false;
+      };
     }, [])
   );
 

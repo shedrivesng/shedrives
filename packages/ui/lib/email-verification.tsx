@@ -5,6 +5,9 @@ type Ctx = {
   setEmail: (next: string) => void;
   verified: boolean;
   markVerified: () => void;
+  // Set verified explicitly — used to seed from the loaded profile and to reset
+  // to false when the email changes.
+  setVerified: (value: boolean) => void;
 };
 
 const EmailVerificationContext = createContext<Ctx | null>(null);
@@ -26,7 +29,7 @@ export function EmailVerificationProvider({
 
   return (
     <EmailVerificationContext.Provider
-      value={{ email, setEmail, verified, markVerified: () => setVerified(true) }}>
+      value={{ email, setEmail, verified, markVerified: () => setVerified(true), setVerified }}>
       {children}
     </EmailVerificationContext.Provider>
   );

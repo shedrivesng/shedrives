@@ -1,21 +1,38 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View, Pressable } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Alert, StyleSheet, Text, View, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
+import { startPhoneLogin, startPhoneSignUp } from '@shedrives/api';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 
 export default function ChooseVerificationScreen() {
   const params = useLocalSearchParams<{ phone: string; email?: string; city?: string; flow?: string }>();
   const phone = params.phone ?? '';
+  const [sending, setSending] = useState(false);
 
-  const handleSelectMethod = (method: 'sms' | 'whatsapp') => {
-    router.push({
-      pathname: '/verify-otp',
-      params: { ...params, method },
-    });
+  // Send the OTP, then go to the code screen. Sign-up creates the driver account
+  // on verify (role + email + city ride along as metadata); login only sends to
+  // an existing number. (Both buttons send an SMS OTP for now — email-code
+  // delivery isn't wired, so the labels are cosmetic.)
+  const handleSelectMethod = async (method: 'sms' | 'whatsapp') => {
+    if (sending) return;
+    setSending(true);
+    try {
+      if (params.flow === 'login') {
+        await startPhoneLogin(phone);
+      } else {
+        await startPhoneSignUp({ phone, email: params.email, city: params.city, role: 'driver' });
+      }
+      router.push({ pathname: '/verify-otp', params: { ...params, method } });
+    } catch (e) {
+      Alert.alert('Could not send code', e instanceof Error ? e.message : 'Please try again.');
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -50,13 +67,16 @@ export default function ChooseVerificationScreen() {
             <PrimaryButton
               label="Get code via SMS"
               onPress={() => handleSelectMethod('sms')}
+              disabled={sending}
               leadingIcon={<Ionicons name="chatbubble-ellipses-outline" size={20} color={Colors.white} />}
             />
             <PrimaryButton
               label="Get code via Email"
               onPress={() => handleSelectMethod('whatsapp')}
+              disabled={sending}
               leadingIcon={<Ionicons name="mail-outline" size={20} color={Colors.white} />}
             />
+            {sending ? <ActivityIndicator color={Colors.primary} style={styles.sendingSpinner} /> : null}
           </View>
         </View>
       </View>
@@ -144,5 +164,8 @@ const styles = StyleSheet.create({
   methods: {
     width: '100%',
     gap: Spacing.md,
+  },
+  sendingSpinner: {
+    marginTop: Spacing.sm,
   },
 });

@@ -1,4 +1,4 @@
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts, Radius, Spacing } from '../../constants/theme';
 import { useAnimatedPress } from '../../hooks/use-animated-press';
@@ -9,31 +9,41 @@ type Props = {
   leadingIcon?: React.ReactNode;
   trailingIcon?: React.ReactNode;
   disabled?: boolean;
+  // Shows a spinner in place of the label and blocks presses while a request is
+  // in flight (e.g. sending or verifying an OTP).
+  loading?: boolean;
   variant?: 'primary' | 'secondary';
 };
 
-export function PrimaryButton({ label, onPress, leadingIcon, trailingIcon, disabled, variant = 'primary' }: Props) {
+export function PrimaryButton({ label, onPress, leadingIcon, trailingIcon, disabled, loading, variant = 'primary' }: Props) {
   const press = useAnimatedPress();
 
   const isSecondary = variant === 'secondary';
+  const isBlocked = disabled || loading;
 
   return (
     <Animated.View style={press.style}>
       <Pressable
         onPress={onPress}
-        disabled={disabled}
+        disabled={isBlocked}
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}
         style={({ pressed }) => [
           styles.button,
           isSecondary && styles.buttonSecondary,
-          disabled && styles.disabled,
-          pressed && !disabled && styles.pressed,
+          isBlocked && styles.disabled,
+          pressed && !isBlocked && styles.pressed,
         ]}>
         <View style={styles.inner}>
-          {leadingIcon ? <View style={styles.iconLeft}>{leadingIcon}</View> : null}
-          <Text style={[styles.label, isSecondary && styles.labelSecondary]}>{label}</Text>
-          {trailingIcon ? <View style={styles.iconRight}>{trailingIcon}</View> : null}
+          {loading ? (
+            <ActivityIndicator color={isSecondary ? Colors.black : Colors.white} />
+          ) : (
+            <>
+              {leadingIcon ? <View style={styles.iconLeft}>{leadingIcon}</View> : null}
+              <Text style={[styles.label, isSecondary && styles.labelSecondary]}>{label}</Text>
+              {trailingIcon ? <View style={styles.iconRight}>{trailingIcon}</View> : null}
+            </>
+          )}
         </View>
       </Pressable>
     </Animated.View>

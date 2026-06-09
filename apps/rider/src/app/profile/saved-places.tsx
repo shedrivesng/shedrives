@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -14,12 +15,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { createSavedPlace, deleteSavedPlace, listSavedPlaces } from '@shedrives/api';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { TabsHeader } from '@/components/shared/tabs-header';
 import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
-import { SAVED_PLACES_SEED, type SavedPlace } from '@/data/profile';
+import { type SavedPlace } from '@/data/profile';
 
 function pickIcon(label: string): SavedPlace['icon'] {
   const normalized = label.trim().toLowerCase();
@@ -32,12 +34,35 @@ function pickIcon(label: string): SavedPlace['icon'] {
 }
 
 export default function SavedPlacesScreen() {
-  const [places, setPlaces] = useState<SavedPlace[]>(SAVED_PLACES_SEED);
+  const [places, setPlaces] = useState<SavedPlace[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
   const [modalOpen, setModalOpen] = useState(false);
   const [draftLabel, setDraftLabel] = useState('');
   const [draftAddress, setDraftAddress] = useState('');
 
   const canSave = draftLabel.trim().length >= 2 && draftAddress.trim().length >= 4;
+
+  // Load the user's saved places on mount. The stored rows have no icon column,
+  // so we derive the icon from the label here.
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const rows = await listSavedPlaces();
+        if (active) setPlaces(rows.map((r) => ({ ...r, icon: pickIcon(r.label) })));
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : 'Failed to load your saved places.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const closeModal = () => {
     setModalOpen(false);
@@ -45,23 +70,32 @@ export default function SavedPlacesScreen() {
     setDraftAddress('');
   };
 
-  const handleAdd = () => {
-    if (!canSave) return;
+  const handleAdd = async () => {
+    if (!canSave || saving) return;
     const label = draftLabel.trim();
-    setPlaces((prev) => [
-      ...prev,
-      {
-        id: Date.now().toString(),
-        label,
-        address: draftAddress.trim(),
-        icon: pickIcon(label),
-      },
-    ]);
-    closeModal();
+    setSaving(true);
+    setError(null);
+    try {
+      const created = await createSavedPlace({ label, address: draftAddress.trim() });
+      setPlaces((prev) => [...prev, { ...created, icon: pickIcon(created.label) }]);
+      closeModal();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save this place. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleRemove = (id: string) => {
+  const handleRemove = async (id: string) => {
+    // Optimistic removal; restore the row if the delete fails.
+    const previous = places;
     setPlaces((prev) => prev.filter((p) => p.id !== id));
+    try {
+      await deleteSavedPlace(id);
+    } catch (e) {
+      setPlaces(previous);
+      setError(e instanceof Error ? e.message : 'Could not remove this place.');
+    }
   };
 
   return (
@@ -81,7 +115,13 @@ export default function SavedPlacesScreen() {
           Save the places you visit often so you can book a ride in seconds.
         </Text>
 
-        {places.length === 0 ? (
+        {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+        {loading ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color={Colors.primary} />
+          </View>
+        ) : places.length === 0 ? (
           <View style={styles.empty}>
             <View style={styles.emptyIconCircle}>
               <Ionicons name="location-outline" size={28} color={Colors.primary} />
@@ -159,7 +199,11 @@ export default function SavedPlacesScreen() {
               <View style={styles.modalActions}>
                 <OutlineButton label="Cancel" onPress={closeModal} fullWidth />
                 <View style={styles.modalSaveWrap}>
-                  <PrimaryButton label="Save" onPress={handleAdd} disabled={!canSave} />
+                  <PrimaryButton
+                    label={saving ? 'Saving…' : 'Save'}
+                    onPress={handleAdd}
+                    disabled={!canSave || saving}
+                  />
                 </View>
               </View>
             </View>
@@ -185,6 +229,15 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.mutedText,
     lineHeight: 20,
+  },
+  errorText: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.danger,
+  },
+  loadingBox: {
+    paddingVertical: Spacing.xxl,
+    alignItems: 'center',
   },
   empty: {
     alignItems: 'center',

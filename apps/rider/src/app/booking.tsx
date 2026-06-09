@@ -1,28 +1,63 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Animated,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import MapView from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { getDemoDriver, listRideTypes } from '@shedrives/api';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
-import {
-  NEARBY_DRIVERS,
-  PAYMENT_METHODS,
-  RIDE_TYPES,
-  type RideType,
-  type RideTypeId,
-} from '@/data/booking';
-import { USER_PROFILE } from '@/data/profile';
-import {
-  addScheduledRide,
-  DEFAULT_DROPOFF_COORD,
-  DEFAULT_PICKUP_COORD,
-} from '@/data/scheduled-rides';
+import { addScheduledRide } from '@/data/scheduled-rides';
+import { estimateFare, estimateTripMinutes, haversineKm } from '@/lib/fare';
+import { getCurrentLocation, reverseGeocode, type LatLng } from '@/lib/location';
 import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
+
+// Raw ride tier from the backend (before we price it for the current trip).
+type RawRideType = {
+  id: string;
+  name: string;
+  description: string;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  basePrice: number;
+  surcharge: number;
+  waitMins: number;
+};
+
+// Priced ride-tier view model shown in the UI.
+type UiRideType = {
+  id: string;
+  name: string;
+  description: string;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  priceNgn: number;
+  waitMins: number;
+};
+
+// Matched-driver view model (shaped from the seeded demo driver for now).
+type UiDriver = {
+  id: string;
+  name: string;
+  initial: string;
+  rating: number;
+  waitMins: number;
+  carModel: string;
+  topRated?: boolean;
+};
 
 const PH_REGION = {
   latitude: 4.8156,
@@ -61,25 +96,71 @@ export default function BookingScreen() {
     dayGroup?: string;
   }>();
 
-  const pickup = USER_PROFILE.address;
   const destination = params.destAddress ?? 'Set destination';
   const destinationLabel = params.destLabel;
   const isScheduled = params.scheduled === '1';
   const windowLabel = params.windowLabel;
 
   const [step, setStep] = useState<Step>('confirm');
-  const [rideTypeId, setRideTypeId] = useState<RideTypeId>('sheGo');
-  const [paymentId, setPaymentId] = useState<string>(PAYMENT_METHODS[0].id);
+  const [paymentId] = useState<string>(PAYMENT_METHODS[0].id);
+  const [scheduling, setScheduling] = useState(false);
 
-  const selectedRideType = RIDE_TYPES.find((r) => r.id === rideTypeId)!;
+  // Ride tiers from the backend.
+  const [rideTypes, setRideTypes] = useState<UiRideType[]>([]);
+  const [rideTypeId, setRideTypeId] = useState<string>('');
+
+  // The matched driver (seeded demo driver until real matching exists).
+  const [driver, setDriver] = useState<UiDriver | null>(null);
+
+  // Pickup defaults to the rider's current location; editable via the modal.
+  const [pickup, setPickup] = useState('Locating you…');
+  const [editingPickup, setEditingPickup] = useState(false);
+
+  useEffect(() => {
+    listRideTypes()
+      .then((rows) => {
+        const mapped: UiRideType[] = rows.map((r) => ({
+          id: r.id,
+          name: r.name,
+          description: r.description ?? '',
+          icon: (r.icon ?? 'car-outline') as UiRideType['icon'],
+          priceNgn: r.base_price,
+          waitMins: r.wait_mins ?? 0,
+        }));
+        setRideTypes(mapped);
+        setRideTypeId((cur) => cur || mapped[0]?.id || '');
+      })
+      .catch(() => {});
+
+    getDemoDriver()
+      .then((d) => {
+        if (!d) return;
+        const carModel =
+          [d.vehicle?.manufacturer, d.vehicle?.model].filter(Boolean).join(' ') || 'Vehicle';
+        setDriver({
+          id: d.id,
+          name: d.name,
+          initial: d.name.charAt(0).toUpperCase() || 'D',
+          rating: d.rating ?? 5,
+          waitMins: 4,
+          carModel,
+          topRated: (d.rating ?? 0) >= 4.8,
+        });
+      })
+      .catch(() => {});
+
+    getCurrentLocation().then(async (coord) => {
+      if (!coord) {
+        setPickup('Set pickup location');
+        return;
+      }
+      const addr = await reverseGeocode(coord);
+      setPickup(addr ?? 'Current location');
+    });
+  }, []);
+
+  const selectedRideType = rideTypes.find((r) => r.id === rideTypeId);
   const selectedPayment = PAYMENT_METHODS.find((p) => p.id === paymentId)!;
-
-  // The rider does NOT choose a driver — the system suggests the best match
-  // (closest first; price/rating would also factor in on the real backend).
-  const suggestedDriver = useMemo(
-    () => [...NEARBY_DRIVERS].sort((a, b) => a.waitMins - b.waitMins)[0],
-    []
-  );
 
   const handleContinue = () => setStep('ride');
 
@@ -91,26 +172,36 @@ export default function BookingScreen() {
     else router.back();
   };
 
-  const handleConfirmRide = () => {
+  const handleConfirmRide = async () => {
+    if (!selectedRideType || !driver) return;
     if (isScheduled) {
-      addScheduledRide({
-        price: selectedRideType.priceNgn,
-        windowLabel: windowLabel ?? 'Scheduled',
-        dayGroup: params.dayGroup ?? 'Scheduled',
-        distanceKm: 8.0,
-        durationMin: selectedRideType.waitMins,
-        pickup,
-        dropoff: destination,
-        driverName: suggestedDriver.name,
-        pickupCoord: DEFAULT_PICKUP_COORD,
-        dropoffCoord: DEFAULT_DROPOFF_COORD,
-      });
+      if (scheduling) return;
+      setScheduling(true);
+      try {
+        await addScheduledRide({
+          price: selectedRideType.priceNgn,
+          windowLabel: windowLabel ?? 'Scheduled',
+          dayGroup: params.dayGroup ?? 'Scheduled',
+          distanceKm: 8.0,
+          durationMin: selectedRideType.waitMins,
+          pickup,
+          dropoff: destination,
+          driverName: driver.name,
+          pickupCoord: DEFAULT_PICKUP_COORD,
+          dropoffCoord: DEFAULT_DROPOFF_COORD,
+        });
+      } catch (e) {
+        setScheduling(false);
+        Alert.alert('Could not schedule ride', e instanceof Error ? e.message : 'Please try again.');
+        return;
+      }
+      setScheduling(false);
       router.replace({
         pathname: '/schedule-success',
         params: {
           windowLabel: windowLabel ?? 'Scheduled',
           destination,
-          driverName: suggestedDriver.name,
+          driverName: driver.name,
           fare: String(selectedRideType.priceNgn),
         },
       } as Href);
@@ -119,7 +210,7 @@ export default function BookingScreen() {
     router.replace({
       pathname: '/ride-tracking',
       params: {
-        driverId: suggestedDriver.id,
+        driverId: driver.id,
         rideTypeId: selectedRideType.id,
         pickup,
         destination,
@@ -149,17 +240,19 @@ export default function BookingScreen() {
               destination={destination}
               destinationLabel={destinationLabel}
               scheduledWindow={isScheduled ? windowLabel : undefined}
+              onEditPickup={() => setEditingPickup(true)}
               onContinue={handleContinue}
             />
           ) : step === 'ride' ? (
             <RideStep
+              rideTypes={rideTypes}
               rideTypeId={rideTypeId}
               onChangeRideType={setRideTypeId}
               paymentLabel={selectedPayment.label}
               paymentIcon={selectedPayment.icon}
               onContinue={() => setStep('order')}
             />
-          ) : step === 'order' ? (
+          ) : step === 'order' && selectedRideType ? (
             <OrderStep
               pickup={pickup}
               destination={destination}
@@ -168,15 +261,40 @@ export default function BookingScreen() {
               paymentIcon={selectedPayment.icon}
               onConfirm={() => setStep('suggested')}
             />
-          ) : (
+          ) : step === 'suggested' && selectedRideType && driver ? (
             <SuggestedDriverStep
-              driver={suggestedDriver}
+              driver={driver}
               confirmLabel={isScheduled ? 'Schedule ride' : 'Meet your driver'}
               onConfirm={handleConfirmRide}
             />
+          ) : (
+            <View style={styles.loadingStep}>
+              <ActivityIndicator color={Colors.primary} />
+            </View>
           )}
         </View>
       </View>
+
+      <PickupEditModal
+        visible={editingPickup}
+        current={pickup}
+        onClose={() => setEditingPickup(false)}
+        onUseCurrent={async () => {
+          setEditingPickup(false);
+          setPickup('Locating you…');
+          const coord = await getCurrentLocation();
+          if (!coord) {
+            setPickup('Set pickup location');
+            return;
+          }
+          const addr = await reverseGeocode(coord);
+          setPickup(addr ?? 'Current location');
+        }}
+        onSave={(value) => {
+          setPickup(value);
+          setEditingPickup(false);
+        }}
+      />
     </View>
   );
 }
@@ -186,6 +304,7 @@ type ConfirmStepProps = {
   destination: string;
   destinationLabel?: string;
   scheduledWindow?: string;
+  onEditPickup: () => void;
   onContinue: () => void;
 };
 
@@ -194,6 +313,7 @@ function ConfirmStep({
   destination,
   destinationLabel,
   scheduledWindow,
+  onEditPickup,
   onContinue,
 }: ConfirmStepProps) {
   return (
@@ -219,7 +339,12 @@ function ConfirmStep({
         </View>
         <View style={styles.routeText}>
           <View style={styles.routeBlock}>
-            <Text style={styles.routeLabel}>Pickup</Text>
+            <View style={styles.pickupHeader}>
+              <Text style={styles.routeLabel}>Pickup</Text>
+              <Pressable onPress={onEditPickup} hitSlop={8}>
+                <Text style={styles.changeLink}>Change</Text>
+              </Pressable>
+            </View>
             <Text style={styles.routeValue}>{pickup}</Text>
           </View>
           <View style={styles.routeBlock}>
@@ -235,14 +360,16 @@ function ConfirmStep({
 }
 
 type RideStepProps = {
-  rideTypeId: RideTypeId;
-  onChangeRideType: (id: RideTypeId) => void;
+  rideTypes: UiRideType[];
+  rideTypeId: string;
+  onChangeRideType: (id: string) => void;
   paymentLabel: string;
   paymentIcon: React.ComponentProps<typeof Ionicons>['name'];
   onContinue: () => void;
 };
 
 function RideStep({
+  rideTypes,
   rideTypeId,
   onChangeRideType,
   paymentLabel,
@@ -257,7 +384,7 @@ function RideStep({
       </View>
 
       <View style={styles.rideTypeList}>
-        {RIDE_TYPES.map((type) => (
+        {rideTypes.map((type) => (
           <RideTypeRow
             key={type.id}
             type={type}
@@ -297,7 +424,7 @@ function RideTypeRow({
   selected,
   onPress,
 }: {
-  type: RideType;
+  type: UiRideType;
   selected: boolean;
   onPress: () => void;
 }) {
@@ -327,7 +454,7 @@ function RideTypeRow({
 type OrderStepProps = {
   pickup: string;
   destination: string;
-  rideType: RideType;
+  rideType: UiRideType;
   paymentLabel: string;
   paymentIcon: React.ComponentProps<typeof Ionicons>['name'];
   onConfirm: () => void;
@@ -398,7 +525,7 @@ function OrderStep({
 }
 
 type SuggestedDriverStepProps = {
-  driver: (typeof NEARBY_DRIVERS)[number];
+  driver: UiDriver;
   confirmLabel: string;
   onConfirm: () => void;
 };
@@ -439,7 +566,118 @@ function SuggestedDriverStep({ driver, confirmLabel, onConfirm }: SuggestedDrive
   );
 }
 
+// Lets the rider override the GPS-derived pickup with a typed address, or
+// re-fetch their current location.
+function PickupEditModal({
+  visible,
+  current,
+  onClose,
+  onUseCurrent,
+  onSave,
+}: {
+  visible: boolean;
+  current: string;
+  onClose: () => void;
+  onUseCurrent: () => void;
+  onSave: (value: string) => void;
+}) {
+  const [text, setText] = useState(current);
+  useEffect(() => {
+    if (visible) setText(current);
+  }, [visible, current]);
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.pickupModalAvoider}>
+        <Pressable style={styles.pickupBackdrop} onPress={onClose}>
+          <Pressable style={styles.pickupSheet} onPress={() => {}}>
+            <View style={styles.handle} />
+            <Text style={styles.pickupTitle}>Pickup location</Text>
+            <TextInput
+              value={text}
+              onChangeText={setText}
+              placeholder="Enter a pickup address"
+              placeholderTextColor={Colors.mutedText}
+              style={styles.pickupInput}
+              multiline
+            />
+            <Pressable style={styles.useCurrentRow} onPress={onUseCurrent} hitSlop={6}>
+              <Ionicons name="locate" size={18} color={Colors.primary} />
+              <Text style={styles.useCurrentText}>Use my current location</Text>
+            </Pressable>
+            <PrimaryButton
+              label="Save pickup"
+              onPress={() => onSave(text.trim() || current)}
+              disabled={text.trim().length < 3}
+            />
+          </Pressable>
+        </Pressable>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
 const styles = StyleSheet.create({
+  loadingStep: {
+    paddingVertical: Spacing.xxxl,
+    alignItems: 'center',
+  },
+  pickupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  changeLink: {
+    fontFamily: Fonts.bold,
+    fontSize: 13,
+    color: Colors.primary,
+  },
+  pickupModalAvoider: {
+    flex: 1,
+  },
+  pickupBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  pickupSheet: {
+    backgroundColor: Colors.white,
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.lg,
+  },
+  pickupTitle: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 20,
+    color: Colors.black,
+  },
+  pickupInput: {
+    minHeight: 56,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.md,
+    fontFamily: Fonts.regular,
+    fontSize: 15,
+    color: Colors.black,
+    textAlignVertical: 'top',
+  },
+  useCurrentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  useCurrentText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 15,
+    color: Colors.primary,
+  },
   root: {
     flex: 1,
     backgroundColor: Colors.lightGray,

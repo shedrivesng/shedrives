@@ -1,14 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, type Href } from 'expo-router';
+import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TabsHeader } from '@/components/shared/tabs-header';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
-import { LANGUAGES, SETTING_TOGGLES, type SettingToggle } from '@/data/profile';
-import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
+import { SETTING_TOGGLES, type SettingToggle } from '@/data/profile';
+import { authenticate, isBiometricAvailable } from '@/lib/biometric';
+import { useSettings, type SettingId } from '@/lib/settings';
 
 type ToggleRowProps = {
   item: SettingToggle;
@@ -37,45 +37,24 @@ function ToggleRow({ item, value, onValueChange }: ToggleRowProps) {
   );
 }
 
-type LinkRowProps = {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  title: string;
-  value: string;
-  onPress: () => void;
-};
-
-function LinkRow({ icon, title, value, onPress }: LinkRowProps) {
-  const press = useAnimatedPress(0.98);
-
-  return (
-    <Animated.View style={press.style}>
-      <Pressable
-        onPress={onPress}
-        onPressIn={press.onPressIn}
-        onPressOut={press.onPressOut}
-        style={styles.row}>
-        <View style={styles.iconCircle}>
-          <Ionicons name={icon} size={20} color={Colors.primary} />
-        </View>
-        <View style={styles.rowText}>
-          <Text style={styles.rowTitle}>{title}</Text>
-          <Text style={styles.rowSubtitle}>{value}</Text>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={Colors.mutedText} />
-      </Pressable>
-    </Animated.View>
-  );
-}
-
 export default function SettingsScreen() {
-  const [values, setValues] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(SETTING_TOGGLES.map((t) => [t.id, t.defaultValue]))
-  );
+  const { values, update } = useSettings();
 
-  const setValue = (id: string) => (next: boolean) =>
-    setValues((prev) => ({ ...prev, [id]: next }));
-
-  const currentLanguage = LANGUAGES[0];
+  const handleToggle = async (id: SettingId, next: boolean) => {
+    // Biometric login is a real device feature: before enabling, confirm the
+    // device supports it AND the user can pass the prompt right now.
+    if (id === 'biometric' && next) {
+      if (!(await isBiometricAvailable())) {
+        Alert.alert(
+          'Biometrics unavailable',
+          'Set up Face ID or a fingerprint on your device first, then try again.',
+        );
+        return;
+      }
+      if (!(await authenticate('Confirm to enable biometric login'))) return;
+    }
+    update(id, next);
+  };
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
@@ -94,29 +73,23 @@ export default function SettingsScreen() {
           Manage how SheDrives notifies you and keeps your account secure.
         </Text>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Preferences</Text>
-          <View style={styles.list}>
-            <LinkRow
-              icon="globe-outline"
-              title="Language"
-              value={`${currentLanguage.name} (${currentLanguage.region})`}
-              onPress={() => router.push('/profile/language' as Href)}
-            />
-          </View>
-        </View>
+        {/* Language / i18n is deferred — it needs a full translation system.
+            Re-enable the Preferences section + LinkRow once that's built. */}
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Notifications & security</Text>
           <View style={styles.list}>
-            {SETTING_TOGGLES.map((toggle) => (
-              <ToggleRow
-                key={toggle.id}
-                item={toggle}
-                value={values[toggle.id]}
-                onValueChange={setValue(toggle.id)}
-              />
-            ))}
+            {SETTING_TOGGLES.map((toggle) => {
+              const id = toggle.id as SettingId;
+              return (
+                <ToggleRow
+                  key={toggle.id}
+                  item={toggle}
+                  value={values[id]}
+                  onValueChange={(next) => handleToggle(id, next)}
+                />
+              );
+            })}
           </View>
         </View>
       </ScrollView>

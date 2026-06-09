@@ -55,12 +55,20 @@ export default function DescheduleRideScreen() {
   const handlePaid = () => {
     if (processing) return;
     setProcessing(true);
-    // Simulate the app confirming the transfer landed.
-    setTimeout(() => {
-      if (id) removeScheduledRide(id);
-      setProcessing(false);
-      toast.show({ message: 'Ride descheduled', tone: 'success' });
-      router.replace('/(tabs)/home');
+    // Simulate the app confirming the transfer landed, then remove the booking.
+    setTimeout(async () => {
+      try {
+        if (id) await removeScheduledRide(id);
+        toast.show({ message: 'Ride descheduled', tone: 'success' });
+        router.replace('/(tabs)/home');
+      } catch (e) {
+        toast.show({
+          message: e instanceof Error ? e.message : 'Could not deschedule the ride',
+          tone: 'error',
+        });
+      } finally {
+        setProcessing(false);
+      }
     }, 1800);
   };
 

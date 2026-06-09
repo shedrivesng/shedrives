@@ -1,6 +1,14 @@
-// Rider scheduled rides. No backend yet, so this is a small in-memory store:
-// the schedule flow appends to it and the list screen reads from it (refreshing
-// on focus). Each entry carries coords so the card can render a route preview.
+// Rider scheduled rides. Backed by Supabase (@shedrives/api `scheduled-rides`).
+// This module owns the view-model shape (nested coords) the cards render and
+// maps the flat DB rows to/from it; the schedule flow creates rows and the list
+// screen reads them. Each entry carries coords so the card can render a route
+// preview.
+import {
+  createScheduledRide as apiCreate,
+  deleteScheduledRide as apiDelete,
+  listScheduledRides as apiList,
+  type ScheduledRideRow,
+} from '@shedrives/api';
 
 export type LatLng = {
   latitude: number;
@@ -27,51 +35,55 @@ export type ScheduledRide = {
 const PH_PICKUP: LatLng = { latitude: 4.8156, longitude: 7.0498 };
 const PH_DROPOFF: LatLng = { latitude: 4.8472, longitude: 7.0336 };
 
-// Seeded so the list isn't empty on first open.
-const seed: ScheduledRide[] = [
-  {
-    id: 'sr1',
-    price: 3200,
-    windowLabel: 'Tomorrow, 07:30',
-    dayGroup: 'Tomorrow',
-    distanceKm: 8.2,
-    durationMin: 18,
-    pickup: '12 Rumuola Road, GRA Phase 2',
-    dropoff: 'Garden City Mall, Aba Road',
-    driverName: 'Blessing N.',
-    pickupCoord: PH_PICKUP,
-    dropoffCoord: { latitude: 4.8312, longitude: 7.0156 },
-  },
-  {
-    id: 'sr2',
-    price: 5400,
-    windowLabel: 'Fri, 18 Jul, 09:00',
-    dayGroup: 'Fri, 18 Jul',
-    distanceKm: 14.6,
-    durationMin: 32,
-    pickup: '12 Rumuola Road, GRA Phase 2',
-    dropoff: 'Port Harcourt Airport, Omagwa',
-    driverName: 'Chidinma O.',
-    pickupCoord: PH_PICKUP,
-    dropoffCoord: { latitude: 5.0154, longitude: 6.9496 },
-  },
-];
-
-// Mutable store (module-scoped). Mirrors what a backend list would return.
-let rides: ScheduledRide[] = [...seed];
-
-export function getScheduledRides(): ScheduledRide[] {
-  return rides;
+// Flat DB row → view model.
+function fromRow(r: ScheduledRideRow): ScheduledRide {
+  return {
+    id: r.id,
+    price: r.price,
+    windowLabel: r.window_label,
+    dayGroup: r.day_group,
+    distanceKm: r.distance_km ?? 0,
+    durationMin: r.duration_min ?? 0,
+    pickup: r.pickup,
+    dropoff: r.dropoff,
+    driverName: r.driver_name ?? '',
+    pickupCoord: {
+      latitude: r.pickup_lat ?? PH_PICKUP.latitude,
+      longitude: r.pickup_lng ?? PH_PICKUP.longitude,
+    },
+    dropoffCoord: {
+      latitude: r.dropoff_lat ?? PH_DROPOFF.latitude,
+      longitude: r.dropoff_lng ?? PH_DROPOFF.longitude,
+    },
+  };
 }
 
-export function addScheduledRide(ride: Omit<ScheduledRide, 'id'>): ScheduledRide {
-  const created: ScheduledRide = { ...ride, id: `sr${Date.now()}` };
-  rides = [created, ...rides];
-  return created;
+/** The signed-in user's scheduled rides, newest first. */
+export async function getScheduledRides(): Promise<ScheduledRide[]> {
+  const rows = await apiList();
+  return rows.map(fromRow);
 }
 
-export function removeScheduledRide(id: string): void {
-  rides = rides.filter((r) => r.id !== id);
+export async function addScheduledRide(ride: Omit<ScheduledRide, 'id'>): Promise<ScheduledRide> {
+  const row = await apiCreate({
+    price: ride.price,
+    window_label: ride.windowLabel,
+    day_group: ride.dayGroup,
+    distance_km: ride.distanceKm,
+    duration_min: ride.durationMin,
+    pickup: ride.pickup,
+    dropoff: ride.dropoff,
+    driver_name: ride.driverName || null,
+    pickup_lat: ride.pickupCoord.latitude,
+    pickup_lng: ride.pickupCoord.longitude,
+    dropoff_lat: ride.dropoffCoord.latitude,
+    dropoff_lng: ride.dropoffCoord.longitude,
+  });
+  return fromRow(row);
+}
+
+export async function removeScheduledRide(id: string): Promise<void> {
+  await apiDelete(id);
 }
 
 export function formatNaira(amount: number): string {

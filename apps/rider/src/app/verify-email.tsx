@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { confirmEmailVerification, sendEmailVerification, updateMyProfile } from '@shedrives/api';
 import { AppHeader } from '@shedrives/ui/components/auth/app-header';
 import { OtpInput } from '@shedrives/ui/components/auth/otp-input';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
@@ -23,15 +24,36 @@ const OTP_LENGTH = 6;
 export default function VerifyEmailScreen() {
   const { email, markVerified } = useEmailVerification();
   const [code, setCode] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const isComplete = code.length === OTP_LENGTH;
 
-  const handleVerify = () => {
-    if (!isComplete) return;
-    markVerified();
-    router.back();
+  const handleVerify = async () => {
+    if (!isComplete || verifying) return;
+    setError(null);
+    setVerifying(true);
+    try {
+      await confirmEmailVerification(email, code);
+      // Persist on the profile so the verified state survives a restart.
+      await updateMyProfile({ email, email_verified: true });
+      markVerified();
+      router.back();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'That code was invalid. Please try again.');
+    } finally {
+      setVerifying(false);
+    }
   };
 
-  const handleResend = () => setCode('');
+  const handleResend = async () => {
+    setCode('');
+    setError(null);
+    try {
+      await sendEmailVerification(email);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not resend the code.');
+    }
+  };
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
@@ -54,6 +76,8 @@ export default function VerifyEmailScreen() {
 
           <OtpInput value={code} onChange={setCode} length={OTP_LENGTH} autoFocus />
 
+          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
           <View style={styles.resendRow}>
             <Text style={styles.resendPrompt}>Didn&apos;t get the code?</Text>
             <Pressable onPress={handleResend} hitSlop={8}>
@@ -63,7 +87,11 @@ export default function VerifyEmailScreen() {
         </ScrollView>
 
         <View style={styles.footer}>
-          <PrimaryButton label="Verify" onPress={handleVerify} disabled={!isComplete} />
+          <PrimaryButton
+            label={verifying ? 'Verifying…' : 'Verify'}
+            onPress={handleVerify}
+            disabled={!isComplete || verifying}
+          />
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -100,6 +128,12 @@ const styles = StyleSheet.create({
   subtitleStrong: {
     fontFamily: Fonts.semiBold,
     color: Colors.black,
+  },
+  errorText: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.danger,
+    textAlign: 'center',
   },
   resendRow: {
     flexDirection: 'row',

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { startPhoneLogin, startPhoneSignUp, verifyPhoneOtp } from '@shedrives/api';
 import { AppHeader } from '@shedrives/ui/components/auth/app-header';
 import { OtpInput } from '@shedrives/ui/components/auth/otp-input';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
@@ -12,22 +13,57 @@ import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 const OTP_LENGTH = 6;
 
 export default function VerifyOtpScreen() {
-  const { phone, flow } = useLocalSearchParams<{ phone?: string; flow?: string; name?: string }>();
+  const { phone, flow, email, city } = useLocalSearchParams<{
+    phone?: string;
+    flow?: string;
+    email?: string;
+    city?: string;
+  }>();
   const [code, setCode] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const isComplete = code.length === OTP_LENGTH;
 
-  const handleVerify = () => {
-    if (!isComplete) return;
-    if (flow === 'sign-up') {
-      router.replace('/face-verification' as Href);
-    } else {
-      router.replace('/home');
+  const handleVerify = async () => {
+    if (!isComplete || loading || !phone) return;
+    setError(null);
+    setLoading(true);
+    try {
+      // Confirms the code and sets the session. For sign-up this is also the
+      // moment the account + profile row are created (via the DB trigger).
+      await verifyPhoneOtp(phone, code);
+      if (flow === 'sign-up') {
+        router.replace('/face-verification' as Href);
+      } else {
+        router.replace('/home');
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'That code was incorrect. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleResend = () => {
+  const handleResend = async () => {
+    if (resending || !phone) return;
+    setError(null);
+    setResending(true);
     setCode('');
+    try {
+      // Re-send through the same path the user arrived from so sign-up metadata
+      // (email/city) is preserved.
+      if (flow === 'sign-up') {
+        await startPhoneSignUp({ phone, email, city });
+      } else {
+        await startPhoneLogin(phone);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not resend the code. Please try again.');
+    } finally {
+      setResending(false);
+    }
   };
 
   return (
@@ -53,14 +89,16 @@ export default function VerifyOtpScreen() {
 
           <View style={styles.resendRow}>
             <Text style={styles.resendPrompt}>Didn&apos;t get the code?</Text>
-            <Pressable onPress={handleResend} hitSlop={8}>
-              <Text style={styles.resendLink}>Resend</Text>
+            <Pressable onPress={handleResend} hitSlop={8} disabled={resending}>
+              <Text style={styles.resendLink}>{resending ? 'Sending…' : 'Resend'}</Text>
             </Pressable>
           </View>
+
+          {error ? <Text style={styles.errorText}>{error}</Text> : null}
         </ScrollView>
 
         <View style={styles.footer}>
-          <PrimaryButton label="Verify" onPress={handleVerify} disabled={!isComplete} />
+          <PrimaryButton label="Verify" onPress={handleVerify} disabled={!isComplete} loading={loading} />
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -113,6 +151,12 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bold,
     fontSize: 14,
     color: Colors.primary,
+  },
+  errorText: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.danger,
+    textAlign: 'center',
   },
   footer: {
     paddingHorizontal: Spacing.xl,

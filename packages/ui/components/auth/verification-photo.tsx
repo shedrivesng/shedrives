@@ -6,9 +6,10 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Colors, Fonts, Radius, Spacing } from '../../constants/theme';
 
 type Props = {
-  // Called with the captured photo's local uri once the user accepts it. The
-  // photo is meant to be uploaded for the SheDrives super-admin to review.
-  onDone: (photoUri: string) => void;
+  // Called once the user accepts the photo. `base64` is provided so the caller
+  // can upload it (the photo is reviewed by the SheDrives team). `base64` is
+  // optional so existing callers that only need the uri still work.
+  onDone: (photoUri: string, base64?: string | null) => void;
   description?: string;
 };
 
@@ -20,6 +21,7 @@ export function VerificationPhoto({ onDone, description }: Props) {
   const cameraRef = useRef<CameraView>(null);
   const [facing, setFacing] = useState<CameraType>('front');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [photoBase64, setPhotoBase64] = useState<string | null>(null);
   const [capturing, setCapturing] = useState(false);
 
   const note = description ?? DEFAULT_NOTE;
@@ -49,8 +51,11 @@ export function VerificationPhoto({ onDone, description }: Props) {
     if (capturing) return;
     setCapturing(true);
     try {
-      const photo = await cameraRef.current?.takePictureAsync({ quality: 0.6 });
-      if (photo?.uri) setPhotoUri(photo.uri);
+      const photo = await cameraRef.current?.takePictureAsync({ quality: 0.6, base64: true });
+      if (photo?.uri) {
+        setPhotoUri(photo.uri);
+        setPhotoBase64(photo.base64 ?? null);
+      }
     } catch {
       // Ignore — the shutter can be tapped before the camera is ready.
     }
@@ -68,13 +73,16 @@ export function VerificationPhoto({ onDone, description }: Props) {
         <View style={styles.previewActions}>
           <Pressable
             style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
-            onPress={() => setPhotoUri(null)}>
+            onPress={() => {
+              setPhotoUri(null);
+              setPhotoBase64(null);
+            }}>
             <Ionicons name="camera-reverse-outline" size={18} color={Colors.black} />
             <Text style={styles.secondaryBtnText}>Retake</Text>
           </Pressable>
           <Pressable
             style={({ pressed }) => [styles.usePhotoBtn, pressed && styles.pressed]}
-            onPress={() => onDone(photoUri)}>
+            onPress={() => onDone(photoUri, photoBase64)}>
             <Text style={styles.primaryBtnText}>Use photo</Text>
           </Pressable>
         </View>

@@ -1,0 +1,102 @@
+// Auth helpers shared by both apps. Riders (and later drivers) sign in with a
+// Nigerian phone number + a 6-digit SMS OTP. Supabase handles sending the code
+// and minting the session; we just wrap the calls so screens stay tidy.
+//
+// In development we use Supabase "test phone numbers" (Dashboard → Auth →
+// Providers → Phone) which return a fixed code without a real SMS provider.
+// Before launch, wire a real provider (Termii/Twilio) and nothing here changes.
+import { supabase } from './client';
+
+export type UserRole = 'rider' | 'driver';
+
+/** Extra fields collected at sign-up. Stored as auth metadata, then copied into
+ *  the `profiles` row by the `handle_new_user` DB trigger. */
+export type SignUpDetails = {
+  phone: string; // E.164, e.g. "+2348012345678"
+  fullName?: string;
+  email?: string;
+  city?: string;
+  role?: UserRole; // defaults to 'rider'
+};
+
+/**
+ * Start sign-up: send an OTP and attach the new user's details as metadata.
+ * `shouldCreateUser` defaults to true here, so verifying the code creates the
+ * account. The metadata is applied to that account on creation.
+ */
+export async function startPhoneSignUp({
+  phone,
+  fullName,
+  email,
+  city,
+  role = 'rider',
+}: SignUpDetails) {
+  const { error } = await supabase.auth.signInWithOtp({
+    phone,
+    options: {
+      shouldCreateUser: true,
+      data: { role, full_name: fullName, email, city, phone },
+    },
+  });
+  if (error) throw error;
+}
+
+/**
+ * Start login: send an OTP to an EXISTING account only. `shouldCreateUser:false`
+ * means an unknown number is rejected instead of silently creating an account.
+ */
+export async function startPhoneLogin(phone: string) {
+  const { error } = await supabase.auth.signInWithOtp({
+    phone,
+    options: { shouldCreateUser: false },
+  });
+  if (error) throw error;
+}
+
+/**
+ * Verify the 6-digit code. On success Supabase sets the session (persisted via
+ * AsyncStorage) and returns it. Works for both sign-up and login flows.
+ */
+export async function verifyPhoneOtp(phone: string, token: string) {
+  const { data, error } = await supabase.auth.verifyOtp({
+    phone,
+    token,
+    type: 'sms',
+  });
+  if (error) throw error;
+  return data.session;
+}
+
+/** Sign the current user out and clear the stored session. */
+export async function signOut() {
+  const { error } = await supabase.auth.signOut();
+  if (error) throw error;
+}
+
+/**
+ * The persisted session (read from local storage), or null if signed out.
+ * Used at app launch to route returning users straight to the app.
+ */
+export async function getSession() {
+  const { data } = await supabase.auth.getSession();
+  return data.session;
+}
+
+/**
+ * Start verifying an email for the signed-in (phone-auth'd) user. Supabase
+ * attaches the email to the account as a pending change and emails a 6-digit
+ * code. Confirm it with `confirmEmailVerification`.
+ */
+export async function sendEmailVerification(email: string): Promise<void> {
+  const { error } = await supabase.auth.updateUser({ email });
+  if (error) throw error;
+}
+
+/**
+ * Confirm the email-verification code. On success the email is verified on the
+ * auth user; callers should then mark it on the profile (email + email_verified).
+ */
+export async function confirmEmailVerification(email: string, token: string): Promise<void> {
+  const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email_change' });
+  if (error) throw error;
+}

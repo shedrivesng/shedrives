@@ -51,8 +51,10 @@ export default function RootLayout() {
             <Stack.Screen name="reset-password" />
             <Stack.Screen name="verify-otp" />
             <Stack.Screen name="verify-email" />
-            <Stack.Screen name="kyc" />
-              <Stack.Screen name="(tabs)" />
+            {/* Once verified, the rider can't swipe back into KYC or the auth
+                screens — these are the post-login "home base". */}
+            <Stack.Screen name="kyc" options={{ gestureEnabled: false }} />
+            <Stack.Screen name="(tabs)" options={{ gestureEnabled: false }} />
             </Stack>
           </EmailVerificationProvider>
         </ToastProvider>

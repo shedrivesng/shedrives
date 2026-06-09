@@ -6,17 +6,20 @@ import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 type Props = {
   name: string;
   address: string;
+  // Icon to show in the leading circle. Recents pass "time-outline"; search
+  // results pass an icon derived from the place type.
+  icon?: React.ComponentProps<typeof Ionicons>['name'];
   onPress?: () => void;
   onRemove?: () => void;
 };
 
-export function RecentPlaceItem({ name, address, onPress, onRemove }: Props) {
+export function RecentPlaceItem({ name, address, icon = 'location-outline', onPress, onRemove }: Props) {
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
       <View style={styles.iconCircle}>
-        <Ionicons name="time-outline" size={18} color={Colors.mutedText} />
+        <Ionicons name={icon} size={18} color={Colors.mutedText} />
       </View>
       <View style={styles.text}>
         <Text style={styles.name} numberOfLines={1}>
@@ -26,9 +29,11 @@ export function RecentPlaceItem({ name, address, onPress, onRemove }: Props) {
           {address}
         </Text>
       </View>
-      <Pressable onPress={onRemove} hitSlop={10} style={styles.removeButton}>
-        <Ionicons name="close" size={18} color={Colors.mutedText} />
-      </Pressable>
+      {onRemove ? (
+        <Pressable onPress={onRemove} hitSlop={10} style={styles.removeButton}>
+          <Ionicons name="close" size={18} color={Colors.mutedText} />
+        </Pressable>
+      ) : null}
     </Pressable>
   );
 }

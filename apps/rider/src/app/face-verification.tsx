@@ -1,20 +1,51 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Alert, Modal, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { uploadSelfie } from '@shedrives/api';
 import { VerificationPhoto } from '@shedrives/ui/components/auth/verification-photo';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
-import { Colors } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 export default function FaceVerificationScreen() {
+  const [uploading, setUploading] = useState(false);
+
+  // Upload the captured selfie to the private verification bucket, then move on
+  // to KYC. The rider check is "soft", so a failed upload warns but doesn't trap
+  // the user mid-onboarding — they continue and we can re-request it later.
+  const handleDone = async (_uri: string, base64?: string | null) => {
+    if (uploading) return;
+    setUploading(true);
+    try {
+      if (base64) await uploadSelfie({ base64, contentType: 'image/jpeg' });
+    } catch (e) {
+      Alert.alert(
+        'Could not save your photo',
+        (e instanceof Error ? e.message : 'Please try again later.') +
+          '\n\nYou can continue for now.',
+      );
+    } finally {
+      setUploading(false);
+      router.replace('/kyc');
+    }
+  };
+
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
       <ScreenHeader title="Take a photo" onBack={() => router.back()} />
-      {/* TODO: upload the captured photo for the super-admin to review once a
-          backend exists. For now we just proceed to KYC. */}
-      <VerificationPhoto onDone={() => router.replace('/kyc')} />
+      <VerificationPhoto onDone={handleDone} />
+
+      <Modal visible={uploading} transparent animationType="fade">
+        <View style={styles.overlay}>
+          <View style={styles.card}>
+            <ActivityIndicator size="large" color={Colors.primary} />
+            <Text style={styles.cardText}>Saving your photo…</Text>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -23,5 +54,25 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: Colors.white,
+  },
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  card: {
+    backgroundColor: Colors.white,
+    borderRadius: Radius.lg,
+    paddingVertical: Spacing.xxl,
+    paddingHorizontal: Spacing.xxxl,
+    alignItems: 'center',
+    gap: Spacing.md,
+    minWidth: 180,
+  },
+  cardText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 16,
+    color: Colors.black,
   },
 });

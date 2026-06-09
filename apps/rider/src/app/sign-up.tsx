@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { startPhoneSignUp } from '@shedrives/api';
 import { PhoneInput } from '@shedrives/ui/components/auth/phone-input';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { TermsAcceptance } from '@shedrives/ui/components/shared/terms-acceptance';
@@ -66,36 +67,50 @@ const CITIES = [
 ];
 
 export default function SignUpScreen() {
-  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phoneDigits, setPhoneDigits] = useState('');
   const [city, setCity] = useState('');
   const [accepted, setAccepted] = useState(false);
-
-  const routedRef = useRef(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleValidPhone = useCallback((digits: string) => setPhoneDigits(digits), []);
 
+  // Full name is intentionally NOT collected here — KYC captures it later, so
+  // asking twice would be redundant. `profiles.full_name` stays null until then.
   const canContinue =
-    // fullName.trim().length >= 2 &&
     EMAIL_RE.test(email.trim()) &&
     phoneDigits.length === 10 &&
     city.length > 0 &&
     accepted;
 
-  const handleContinue = () => {
-    if (!canContinue || routedRef.current) return;
-    routedRef.current = true;
-    router.push({
-      pathname: '/verify-otp',
-      params: {
-        phone: `+234${phoneDigits}`,
-        flow: 'sign-up',
-        name: fullName.trim(),
+  const handleContinue = async () => {
+    if (!canContinue || loading) return;
+    const phone = `+234${phoneDigits}`;
+    setError(null);
+    setLoading(true);
+    try {
+      // Send the OTP and stash the rider's details as auth metadata; the account
+      // (and its profile row) is created once the code is verified.
+      await startPhoneSignUp({
+        phone,
         email: email.trim(),
         city: city.trim(),
-      },
-    });
+      });
+      router.push({
+        pathname: '/verify-otp',
+        params: {
+          phone,
+          flow: 'sign-up',
+          email: email.trim(),
+          city: city.trim(),
+        },
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -128,15 +143,6 @@ export default function SignUpScreen() {
               <Text style={styles.subtitle}>Join the safest community for women on the move.</Text>
             </View>
 
-            {/* <TextField
-              label="Full name"
-              value={fullName}
-              onChangeText={setFullName}
-              placeholder="Jane Doe"
-              autoCapitalize="words"
-              autoComplete="name"
-            /> */}
-
             <TextField
               label="Email"
               value={email}
@@ -168,10 +174,12 @@ export default function SignUpScreen() {
           </ScrollView>
 
           <View style={styles.footer}>
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
             <PrimaryButton
               label="Create Account"
               onPress={handleContinue}
               disabled={!canContinue}
+              loading={loading}
             />
             <View style={styles.footerLink}>
               <FormFooter
@@ -279,5 +287,11 @@ const styles = StyleSheet.create({
   },
   footerLink: {
     alignItems: 'center',
+  },
+  errorText: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.danger,
+    textAlign: 'center',
   },
 });

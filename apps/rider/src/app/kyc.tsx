@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { saveRiderKyc } from '@shedrives/api';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
@@ -28,6 +29,15 @@ function formatDob(text: string): string {
     return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4, 8)}`;
   if (digits.length >= 3) return `${digits.slice(0, 2)}/${digits.slice(2, 4)}`;
   return digits;
+}
+
+// DD/MM/YYYY (the display format) -> ISO YYYY-MM-DD for the `date` column.
+// Returns null if the field wasn't fully filled (DOB is optional).
+function dobToIso(dob: string): string | null {
+  const m = dob.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!m) return null;
+  const [, dd, mm, yyyy] = m;
+  return `${yyyy}-${mm}-${dd}`;
 }
 
 export default function KycScreen() {
@@ -48,21 +58,38 @@ export default function KycScreen() {
 
   // Loading sheet shown after final submit
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleBack = () => {
     if (step > 1) setStep((s) => (s - 1) as 1 | 2);
     else router.back();
   };
 
-  const handleNext = () => {
+  const handleNext = async () => {
     if (step === 1) {
       setStep(2);
-    } else {
-      setSubmitting(true);
-      setTimeout(() => {
-        setSubmitting(false);
-        router.replace('/home');
-      }, 1600);
+      return;
+    }
+    // Step 2 → persist the KYC details onto the rider's profile row.
+    if (submitting) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await saveRiderKyc({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        dateOfBirth: dobToIso(dob),
+        gender,
+        homeAddress: address.trim(),
+        nin: nin.trim(),
+        nextOfKinName: kinName.trim(),
+        nextOfKinPhone: kinPhone.trim(),
+        nextOfKinRelationship: kinRelationship.trim(),
+      });
+      router.replace('/home');
+    } catch (e) {
+      setSubmitting(false);
+      setError(e instanceof Error ? e.message : 'Could not save your details. Please try again.');
     }
   };
 
@@ -221,10 +248,11 @@ export default function KycScreen() {
           </ScrollView>
 
           <View style={styles.footer}>
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
             <PrimaryButton
               label={step === 2 ? 'Finish & Submit' : 'Continue'}
               onPress={handleNext}
-              disabled={!canContinue}
+              disabled={!canContinue || submitting}
             />
           </View>
         </KeyboardAvoidingView>
@@ -342,6 +370,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xl,
     paddingTop: Spacing.md,
+    gap: Spacing.sm,
+  },
+  errorText: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.danger,
+    textAlign: 'center',
   },
   loadingBackdrop: {
     flex: 1,

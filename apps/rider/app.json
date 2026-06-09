@@ -42,6 +42,18 @@
         {
           "cameraPermission": "SheDrives needs camera access to run a quick live face scan during sign up."
         }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "SheDrives uses Face ID to securely unlock the app."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "SheDrives uses your location to set your pickup point and find rides near you."
+        }
       ]
     ],
     "experiments": {

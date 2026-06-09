@@ -1,11 +1,32 @@
 import { Tabs } from 'expo-router';
+import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 
+import { listTrustedContacts } from '@shedrives/api';
+import { BiometricGate } from '@/components/biometric-gate';
 import { TabBarIcon } from '@/components/home/tab-bar-icon';
 import { Colors, Fonts } from '@shedrives/ui/constants/theme';
+import { setTrustedContacts } from '@shedrives/ui/lib/trusted-contacts';
 
 export default function TabsLayout() {
+  // Hydrate the trusted-contacts cache once the user is in the app shell, so the
+  // SOS modal (which reads it synchronously) has the latest data.
+  useEffect(() => {
+    let active = true;
+    listTrustedContacts()
+      .then((rows) => {
+        if (active) setTrustedContacts(rows.map((r) => ({ id: r.id, name: r.name, phone: r.phone })));
+      })
+      .catch(() => {
+        /* non-fatal: SOS still renders an empty list */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
+    <BiometricGate>
     <Tabs
       screenOptions={{
         headerShown: false,
@@ -43,6 +64,7 @@ export default function TabsLayout() {
         }}
       />
     </Tabs>
+    </BiometricGate>
   );
 }
 

@@ -1,7 +1,14 @@
-// Trusted / emergency contacts store. No backend yet, so this is an in-memory
-// module store (seeded). Each app compiles its own copy of @shedrives/ui, so
-// rider and driver get independent instances — the SOS modal and the
-// trusted-contacts screen in each app read/write the same per-app store.
+// Trusted / emergency contacts — synchronous in-memory cache.
+//
+// The source of truth is Supabase (see @shedrives/api `contacts`), but the SOS
+// modal reads contacts synchronously during render, so we keep a cache here.
+// The APP hydrates this cache (listTrustedContacts → setTrustedContacts) when
+// the user enters the authenticated area, and the trusted-contacts screen keeps
+// it in sync on add/remove. Keeping this file free of an @shedrives/api import
+// preserves ui as a presentation-only package.
+//
+// Each app compiles its own copy of @shedrives/ui, so rider and driver get
+// independent cache instances.
 
 export type TrustedContact = {
   id: string;
@@ -10,16 +17,22 @@ export type TrustedContact = {
   phone: string;
 };
 
-const seed: TrustedContact[] = [
-  { id: 'tc1', name: 'Adaeze Chinda', phone: '+234 802 000 0000' },
-];
+let contacts: TrustedContact[] = [];
 
-let contacts: TrustedContact[] = [...seed];
-
+/** Current cached contacts (synchronous — used by the SOS modal). */
 export function getTrustedContacts(): TrustedContact[] {
   return contacts;
 }
 
+/** Replace the cache. Called by the app after loading from / writing to Supabase. */
+export function setTrustedContacts(next: TrustedContact[]): void {
+  contacts = next;
+}
+
+// --- Cache-only mutators ----------------------------------------------------
+// The RIDER app persists to Supabase and calls setTrustedContacts. The DRIVER
+// app's backend isn't wired yet, so its screen still uses these in-memory
+// helpers. Remove once driver auth + backend land.
 export function addTrustedContact(contact: Omit<TrustedContact, 'id'>): TrustedContact {
   const created: TrustedContact = { ...contact, id: `tc${Date.now()}` };
   contacts = [...contacts, created];

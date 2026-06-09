@@ -5,6 +5,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
+import { startPhoneLogin, startPhoneSignUp, verifyPhoneOtp } from '@shedrives/api';
 import { OtpInput } from '@shedrives/ui/components/auth/otp-input';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '../../../../packages/ui/constants/theme';
@@ -12,14 +13,18 @@ import { Colors, Fonts, Radius, Spacing } from '../../../../packages/ui/constant
 const OTP_LENGTH = 6;
 
 export default function VerifyOtpScreen() {
-  const { phone, flow, name, method } = useLocalSearchParams<{
+  const { phone, flow, name, email, city } = useLocalSearchParams<{
     phone?: string;
     flow?: string;
     name?: string;
+    email?: string;
+    city?: string;
     method?: string;
   }>();
   const [code, setCode] = useState('');
   const [timer, setTimer] = useState(30);
+  const [verifying, setVerifying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const isComplete = code.length === OTP_LENGTH;
 
@@ -30,25 +35,41 @@ export default function VerifyOtpScreen() {
     }
   }, [timer]);
 
-  useEffect(() => {
-    if (isComplete) {
-      handleVerify();
-    }
-  }, [code]);
-
-  const handleVerify = () => {
-    if (!isComplete) return;
-    if (flow === 'sign-up') {
-      router.replace({ pathname: '/face-verification', params: { phone, name } });
-    } else {
-      router.replace('/home');
+  const handleVerify = async () => {
+    if (!isComplete || verifying || !phone) return;
+    setError(null);
+    setVerifying(true);
+    try {
+      await verifyPhoneOtp(phone, code);
+      if (flow === 'sign-up') {
+        router.replace({ pathname: '/face-verification', params: { phone, name } });
+      } else {
+        router.replace('/home');
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'That code was invalid. Please try again.');
+      setCode('');
+    } finally {
+      setVerifying(false);
     }
   };
 
-  const handleResend = () => {
-    if (timer === 0) {
-      setCode('');
-      setTimer(30);
+  // Auto-submit once all six digits are entered.
+  useEffect(() => {
+    if (isComplete) handleVerify();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code]);
+
+  const handleResend = async () => {
+    if (timer !== 0 || !phone) return;
+    setError(null);
+    setCode('');
+    setTimer(30);
+    try {
+      if (flow === 'login') await startPhoneLogin(phone);
+      else await startPhoneSignUp({ phone, email, city, role: 'driver' });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not resend the code.');
     }
   };
 
@@ -92,6 +113,8 @@ export default function VerifyOtpScreen() {
               <OtpInput length={OTP_LENGTH} value={code} onChange={setCode} autoFocus />
             </View>
 
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
             <View style={styles.resendRow}>
               {timer > 0 ? (
                 <Text style={styles.resendPrompt}>Resend code in {timer}</Text>
@@ -105,7 +128,11 @@ export default function VerifyOtpScreen() {
 
           {/* Remove Verify button since we auto verify, or keep it just in case */}
           <View style={styles.footer}>
-            <PrimaryButton label="Verify" onPress={handleVerify} disabled={!isComplete} />
+            <PrimaryButton
+              label={verifying ? 'Verifying…' : 'Verify'}
+              onPress={handleVerify}
+              disabled={!isComplete || verifying}
+            />
           </View>
         </KeyboardAvoidingView>
       </View>
@@ -196,6 +223,12 @@ const styles = StyleSheet.create({
   subtitleStrong: {
     fontFamily: Fonts.bold,
     color: Colors.primary,
+  },
+  errorText: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.danger,
+    textAlign: 'center',
   },
   inputWrap: {
     width: '100%',

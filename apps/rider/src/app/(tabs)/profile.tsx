@@ -1,20 +1,124 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { getMyProfile, removeAvatar, signOut, uploadAvatar } from '@shedrives/api';
 import { MenuItem } from '@/components/profile/menu-item';
 import { StatCard } from '@/components/profile/stat-card';
 import { TabsHeader } from '@/components/shared/tabs-header';
 import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
+import { setTrustedContacts } from '@shedrives/ui/lib/trusted-contacts';
 import { PROFILE_MENU, USER_PROFILE } from '@/data/profile';
 
-const AVATAR_SOURCE: number | null = require('@/assets/images/placeholder.webp');
+const PLACEHOLDER_AVATAR = require('@/assets/images/placeholder.webp');
 
 export default function ProfileScreen() {
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [name, setName] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getMyProfile()
+      .then((p) => {
+        if (active && p) {
+          setName(p.full_name ?? '');
+          setAvatarUrl(p.avatar_url);
+        }
+      })
+      .catch(() => {
+        /* non-fatal; header just shows a fallback */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const pickAndUpload = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Permission needed', 'Allow photo access to set a profile photo.');
+      return;
+    }
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.7,
+      base64: true,
+    });
+    const asset = res.assets?.[0];
+    if (res.canceled || !asset?.base64) return;
+
+    setAvatarBusy(true);
+    try {
+      const url = await uploadAvatar({ base64: asset.base64, contentType: asset.mimeType ?? 'image/jpeg' });
+      setAvatarUrl(url);
+    } catch (e) {
+      Alert.alert('Upload failed', e instanceof Error ? e.message : 'Please try again.');
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const removePhoto = async () => {
+    setAvatarBusy(true);
+    try {
+      await removeAvatar();
+      setAvatarUrl(null);
+    } catch (e) {
+      Alert.alert('Could not remove photo', e instanceof Error ? e.message : 'Please try again.');
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const onAvatarPress = () => {
+    if (avatarBusy) return;
+    Alert.alert(
+      'Profile photo',
+      undefined,
+      avatarUrl
+        ? [
+            { text: 'Change photo', onPress: pickAndUpload },
+            { text: 'Remove photo', style: 'destructive', onPress: removePhoto },
+            { text: 'Cancel', style: 'cancel' },
+          ]
+        : [
+            { text: 'Choose from Library', onPress: pickAndUpload },
+            { text: 'Cancel', style: 'cancel' },
+          ],
+    );
+  };
+
+  const doLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await signOut();
+    } catch {
+      // Even if the network call fails, clear local state and bounce to the
+      // start — the device session is cleared by signOut regardless.
+    } finally {
+      setTrustedContacts([]); // don't leak this user's contacts into the next session
+      router.replace('/login');
+    }
+  };
+
+  const confirmLogout = () => {
+    Alert.alert('Log out', 'Are you sure you want to log out?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Log out', style: 'destructive', onPress: doLogout },
+    ]);
+  };
+
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
       <StatusBar style="dark" />
@@ -24,40 +128,31 @@ export default function ProfileScreen() {
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
         <View style={styles.avatarBlock}>
-          <View style={styles.avatarRing}>
-            {AVATAR_SOURCE ? (
-              <Image source={AVATAR_SOURCE} style={styles.avatar} contentFit="cover" />
-            ) : (
-              <View style={[styles.avatar, styles.avatarFallback]}>
-                <Ionicons name="person" size={48} color={Colors.mutedText} />
+          <Pressable style={styles.avatarRing} onPress={onAvatarPress}>
+            <Image
+              source={avatarUrl ? { uri: avatarUrl } : PLACEHOLDER_AVATAR}
+              style={styles.avatar}
+              contentFit="cover"
+            />
+            {avatarBusy ? (
+              <View style={[styles.avatar, styles.avatarBusy]}>
+                <ActivityIndicator color={Colors.white} />
               </View>
-            )}
-            <Pressable
-              onPress={() => { /* TODO: photo picker */ }}
-              hitSlop={6}
-              style={styles.cameraButton}>
-              <Ionicons name="checkmark-outline" size={14} color={Colors.white} />
-            </Pressable>
-          </View>
-
-          <Text style={styles.name}>{USER_PROFILE.name}</Text>
-
-          <View style={styles.tierRow}>
-            <View style={styles.tierBadge}>
-              <Text style={styles.tierText}>{USER_PROFILE.tier}</Text>
-            </View>
-            {USER_PROFILE.verified ? (
-              <>
-                <View style={styles.dot} />
-                <Text style={styles.verifiedText}>Verified Member</Text>
-              </>
             ) : null}
-          </View>
+            <View style={styles.cameraButton}>
+              <Ionicons name="camera" size={14} color={Colors.white} />
+            </View>
+          </Pressable>
+
+          <Text style={styles.name}>{name || USER_PROFILE.name}</Text>
         </View>
 
+        {/* Stats are computed from trips/ratings in Phase 3. Until those tables
+            exist we show real zeros rather than fake seed numbers. TOTAL REVIEWS
+            = reviews this rider has GIVEN to drivers. */}
         <View style={styles.statsRow}>
-          <StatCard label="TOTAL RIDES" value={USER_PROFILE.stats.totalRides} />
-          <StatCard label="TOTAL REVIEWS" value={USER_PROFILE.stats.totalReviews} />
+          <StatCard label="TOTAL RIDES" value={0} />
+          <StatCard label="TOTAL REVIEWS" value={0} />
         </View>
 
         <View style={styles.menuList}>
@@ -74,13 +169,11 @@ export default function ProfileScreen() {
 
         <View style={styles.logoutWrap}>
           <OutlineButton
-            label="Logout"
+            label={loggingOut ? 'Logging out…' : 'Logout'}
             leadingIcon="log-out-outline"
             tone="danger"
             fullWidth
-            onPress={() => {
-              /* TODO: logout flow */
-            }}
+            onPress={confirmLogout}
           />
         </View>
       </ScrollView>
@@ -121,8 +214,9 @@ const styles = StyleSheet.create({
     height: AVATAR_SIZE,
     borderRadius: AVATAR_SIZE / 2,
   },
-  avatarFallback: {
-    backgroundColor: Colors.lightGray,
+  avatarBusy: {
+    position: 'absolute',
+    backgroundColor: 'rgba(0,0,0,0.35)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -133,7 +227,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: Colors.success,
+    backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
@@ -143,34 +237,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.extraBold,
     fontSize: 22,
     color: Colors.black,
-  },
-  tierRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  tierBadge: {
-    backgroundColor: Colors.pillBackground,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  tierText: {
-    fontFamily: Fonts.bold,
-    fontSize: 11,
-    color: Colors.primary,
-    letterSpacing: 0.6,
-  },
-  dot: {
-    width: 3,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: Colors.mutedText,
-  },
-  verifiedText: {
-    fontFamily: Fonts.medium,
-    fontSize: 13,
-    color: Colors.mutedText,
   },
   statsRow: {
     flexDirection: 'row',

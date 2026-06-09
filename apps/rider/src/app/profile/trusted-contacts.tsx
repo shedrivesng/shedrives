@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -14,25 +15,53 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { createTrustedContact, deleteTrustedContact, listTrustedContacts } from '@shedrives/api';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { TabsHeader } from '@/components/shared/tabs-header';
 import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import {
-  addTrustedContact,
   getTrustedContacts,
-  removeTrustedContact,
+  setTrustedContacts,
   type TrustedContact,
 } from '@shedrives/ui/lib/trusted-contacts';
 
 export default function TrustedContactsScreen() {
+  // Seed from the cache (may already be warm from the tabs layout), then refresh.
   const [contacts, setContacts] = useState<TrustedContact[]>(() => [...getTrustedContacts()]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
   const [modalOpen, setModalOpen] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftPhone, setDraftPhone] = useState('');
 
   const canSave = draftName.trim().length >= 2 && draftPhone.trim().length >= 7;
+
+  // Keep both local state and the shared SOS cache in sync.
+  const sync = (next: TrustedContact[]) => {
+    setContacts(next);
+    setTrustedContacts(next);
+  };
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const rows = await listTrustedContacts();
+        if (active) sync(rows.map((r) => ({ id: r.id, name: r.name, phone: r.phone })));
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : 'Failed to load your contacts.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const closeModal = () => {
     setModalOpen(false);
@@ -40,19 +69,33 @@ export default function TrustedContactsScreen() {
     setDraftPhone('');
   };
 
-  const handleAdd = () => {
-    if (!canSave) return;
-    addTrustedContact({
-      name: draftName.trim(),
-      phone: draftPhone.trim(),
-    });
-    setContacts([...getTrustedContacts()]);
-    closeModal();
+  const handleAdd = async () => {
+    if (!canSave || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const created = await createTrustedContact({
+        name: draftName.trim(),
+        phone: draftPhone.trim(),
+      });
+      sync([...contacts, { id: created.id, name: created.name, phone: created.phone }]);
+      closeModal();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not add this contact. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleRemove = (id: string) => {
-    removeTrustedContact(id);
-    setContacts([...getTrustedContacts()]);
+  const handleRemove = async (id: string) => {
+    const previous = contacts;
+    sync(contacts.filter((c) => c.id !== id));
+    try {
+      await deleteTrustedContact(id);
+    } catch (e) {
+      sync(previous);
+      setError(e instanceof Error ? e.message : 'Could not remove this contact.');
+    }
   };
 
   return (
@@ -73,7 +116,13 @@ export default function TrustedContactsScreen() {
           when you tap SOS or share a ride.
         </Text>
 
-        {contacts.length === 0 ? (
+        {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+        {loading ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color={Colors.primary} />
+          </View>
+        ) : contacts.length === 0 ? (
           <View style={styles.empty}>
             <View style={styles.emptyIconCircle}>
               <Ionicons name="shield-checkmark-outline" size={28} color={Colors.primary} />
@@ -150,7 +199,11 @@ export default function TrustedContactsScreen() {
               <View style={styles.modalActions}>
                 <OutlineButton label="Cancel" onPress={closeModal} fullWidth />
                 <View style={styles.modalSaveWrap}>
-                  <PrimaryButton label="Save" onPress={handleAdd} disabled={!canSave} />
+                  <PrimaryButton
+                    label={saving ? 'Saving…' : 'Save'}
+                    onPress={handleAdd}
+                    disabled={!canSave || saving}
+                  />
                 </View>
               </View>
             </View>
@@ -176,6 +229,15 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.mutedText,
     lineHeight: 20,
+  },
+  errorText: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.danger,
+  },
+  loadingBox: {
+    paddingVertical: Spacing.xxl,
+    alignItems: 'center',
   },
   empty: {
     alignItems: 'center',
