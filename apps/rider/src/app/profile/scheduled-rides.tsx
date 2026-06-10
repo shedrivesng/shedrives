@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 
+import { EmptyState } from '@shedrives/ui/components/ui/empty-state';
 import { TabsHeader } from '@/components/shared/tabs-header';
 import { ScheduledRideCard } from '@/components/schedule/scheduled-ride-card';
 import { ScheduledRideDetailSheet } from '@/components/schedule/scheduled-ride-detail-sheet';
@@ -65,13 +66,11 @@ export default function ScheduledRidesScreen() {
       </SafeAreaView>
 
       {rides.length === 0 ? (
-        <View style={styles.empty}>
-          <Ionicons name="calendar-outline" size={48} color={Colors.mutedText} />
-          <Text style={styles.emptyTitle}>No scheduled rides</Text>
-          <Text style={styles.emptyBody}>
-            Rides you book ahead of time will appear here.
-          </Text>
-        </View>
+        <EmptyState
+          icon="calendar-outline"
+          title="No scheduled rides"
+          body="Rides you book ahead of time will appear here."
+        />
       ) : (
         <ScrollView
           contentContainerStyle={styles.list}

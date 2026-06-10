@@ -35,6 +35,22 @@ export { uploadAvatar, removeAvatar, uploadSelfie } from './src/storage';
 export { listRideTypes, type RideType } from './src/ride-types';
 export { getDemoDriver, type DemoDriver } from './src/drivers';
 export {
+  createRide,
+  completeRide,
+  cancelRide,
+  listMyRides,
+  getRide,
+  type Ride,
+  type NewRide,
+  type RideStatus,
+} from './src/rides';
+export {
+  createRating,
+  createComplaint,
+  getRiderStats,
+  type RiderStats,
+} from './src/reviews';
+export {
   listScheduledRides,
   createScheduledRide,
   deleteScheduledRide,

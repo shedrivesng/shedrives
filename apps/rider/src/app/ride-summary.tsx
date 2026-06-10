@@ -1,9 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { completeRide, createRating } from '@shedrives/api';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
@@ -14,16 +25,53 @@ function formatNaira(amount: number): string {
 }
 
 export default function RideSummaryScreen() {
-  const params = useLocalSearchParams<{ driverId?: string; rideTypeId?: string }>();
+  const params = useLocalSearchParams<{
+    rideId?: string;
+    driverId?: string;
+    rideTypeId?: string;
+    fare?: string;
+    driverName?: string;
+  }>();
+
+  const [ratingOpen, setRatingOpen] = useState(false);
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  // Finalise the trip record + prompt for a rating the moment the rider lands.
+  useEffect(() => {
+    if (params.rideId) {
+      completeRide(params.rideId).catch(() => {});
+      setRatingOpen(true);
+    }
+  }, [params.rideId]);
 
   const driver =
     NEARBY_DRIVERS.find((d) => d.id === params.driverId) ?? NEARBY_DRIVERS[0];
   const rideType =
     RIDE_TYPES.find((r) => r.id === params.rideTypeId) ?? RIDE_TYPES[0];
-  const firstName = driver.name.split(' ')[0];
+  const firstName = (params.driverName ?? driver.name).split(' ')[0];
+
+  const submitRating = async () => {
+    if (rating === 0 || submitting) return;
+    setSubmitting(true);
+    try {
+      await createRating({
+        rideId: params.rideId,
+        driverId: params.driverId ?? null,
+        rating,
+        message: comment.trim() || null,
+      });
+    } catch {
+      /* non-fatal — don't block the rider on a failed rating */
+    } finally {
+      setSubmitting(false);
+      setRatingOpen(false);
+    }
+  };
 
   // Fare transparency: base + time/distance + the portion added by traffic.
-  const fare = rideType.priceNgn;
+  const fare = params.fare ? Number(params.fare) : rideType.priceNgn;
   const baseFare = Math.round(fare * 0.6);
   const timeDistance = Math.round(fare * 0.3);
   const trafficSurcharge = fare - baseFare - timeDistance;
@@ -59,6 +107,51 @@ export default function RideSummaryScreen() {
           <PrimaryButton label="Done" onPress={() => router.replace('/(tabs)/home' as Href)} />
         </View>
       </SafeAreaView>
+
+      {/* Rate-your-driver prompt. */}
+      <Modal visible={ratingOpen} transparent animationType="slide" onRequestClose={() => setRatingOpen(false)}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.sheetAvoider}>
+          <View style={styles.sheetBackdrop}>
+            <View style={styles.sheet}>
+              <View style={styles.sheetHandle} />
+              <Text style={styles.sheetTitle}>Rate your trip</Text>
+              <Text style={styles.sheetSubtitle}>How was your ride with {firstName}?</Text>
+
+              <View style={styles.stars}>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <Pressable key={n} onPress={() => setRating(n)} hitSlop={6}>
+                    <Ionicons
+                      name={n <= rating ? 'star' : 'star-outline'}
+                      size={40}
+                      color={n <= rating ? Colors.warning : Colors.inputBorder}
+                    />
+                  </Pressable>
+                ))}
+              </View>
+
+              <TextInput
+                value={comment}
+                onChangeText={setComment}
+                placeholder="Add a comment (optional)"
+                placeholderTextColor={Colors.mutedText}
+                style={styles.commentInput}
+                multiline
+              />
+
+              <PrimaryButton
+                label={submitting ? 'Submitting…' : 'Submit rating'}
+                onPress={submitRating}
+                disabled={rating === 0 || submitting}
+              />
+              <Pressable onPress={() => setRatingOpen(false)} hitSlop={8} style={styles.skip}>
+                <Text style={styles.skipText}>Skip</Text>
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -151,5 +244,69 @@ const styles = StyleSheet.create({
   footer: {
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.md,
+  },
+  sheetAvoider: {
+    flex: 1,
+  },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    backgroundColor: Colors.white,
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.md,
+  },
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.inactiveDot,
+    marginBottom: Spacing.sm,
+  },
+  sheetTitle: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 22,
+    color: Colors.black,
+    textAlign: 'center',
+  },
+  sheetSubtitle: {
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    color: Colors.mutedText,
+    textAlign: 'center',
+  },
+  stars: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.md,
+  },
+  commentInput: {
+    minHeight: 64,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.md,
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    color: Colors.black,
+    textAlignVertical: 'top',
+  },
+  skip: {
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+  },
+  skipText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 14,
+    color: Colors.mutedText,
   },
 });

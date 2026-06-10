@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -82,8 +83,12 @@ export default function LoginScreen() {
             <DividerWithText text="OR CONTINUE WITH" />
 
             <View style={styles.socialRow}>
-              <SocialButton provider="google" onPress={() => { /* TODO: Google auth */ }} />
-              <SocialButton provider="apple" onPress={() => { /* TODO: Apple auth */ }} />
+              <SocialButton
+                provider="google"
+                onPress={() =>
+                  Alert.alert('Coming soon', 'Google sign-in will be available shortly.')
+                }
+              />
             </View>
           </ScrollView>
 

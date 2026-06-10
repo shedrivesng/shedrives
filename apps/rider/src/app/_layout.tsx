@@ -48,7 +48,6 @@ export default function RootLayout() {
             <Stack.Screen name="onboarding" />
             <Stack.Screen name="login" />
             <Stack.Screen name="sign-up" />
-            <Stack.Screen name="reset-password" />
             <Stack.Screen name="verify-otp" />
             <Stack.Screen name="verify-email" />
             {/* Once verified, the rider can't swipe back into KYC or the auth

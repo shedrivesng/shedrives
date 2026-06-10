@@ -1,21 +1,108 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { createComplaint, getRide, type Ride as DbRide } from '@shedrives/api';
 import { TabsHeader } from '@/components/shared/tabs-header';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
-import { RIDE_HISTORY } from '@/data/ride-history';
 
 function formatNaira(amount: number): string {
   return `₦${amount.toLocaleString('en-NG')}`;
 }
 
+function formatDateLabel(iso: string): string {
+  return new Date(iso).toLocaleString('en-NG', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export default function RideDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const ride = RIDE_HISTORY.find((r) => r.id === id);
+  const [ride, setRide] = useState<DbRide | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [complaint, setComplaint] = useState('');
+  const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getRide(id)
+      .then((r) => {
+        if (active) setRide(r);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  const rebook = () => {
+    if (!ride) return;
+    router.push({
+      pathname: '/booking',
+      params: {
+        destLabel: ride.dropoff ?? '',
+        destAddress: ride.dropoff ?? '',
+        ...(ride.dropoff_lat != null && ride.dropoff_lng != null
+          ? { destLat: String(ride.dropoff_lat), destLng: String(ride.dropoff_lng) }
+          : {}),
+      },
+    } as Href);
+  };
+
+  const sendComplaint = async () => {
+    if (!ride || complaint.trim().length < 5 || sending) return;
+    setSending(true);
+    try {
+      await createComplaint({
+        rideId: ride.id,
+        driverId: ride.driver_id,
+        message: complaint.trim(),
+      });
+      setHelpOpen(false);
+      setComplaint('');
+      Alert.alert('Thank you', 'Your message has been sent to the SheDrives team.');
+    } catch (e) {
+      Alert.alert('Could not send', e instanceof Error ? e.message : 'Please try again.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.root} edges={['top']}>
+        <StatusBar style="dark" />
+        <TabsHeader title="Ride Details" showBack showSos={false} onBack={() => router.back()} />
+        <View style={styles.notFound}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (!ride) {
     return (
@@ -53,27 +140,26 @@ export default function RideDetailsScreen() {
         showsVerticalScrollIndicator={false}>
         <View style={styles.driverCard}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarInitial}>{ride.driverInitial ?? '?'}</Text>
+            <Text style={styles.avatarInitial}>
+              {(ride.driver_name ?? '?').charAt(0).toUpperCase()}
+            </Text>
           </View>
           <View style={styles.driverInfo}>
             <View style={styles.nameRow}>
               <Text style={styles.driverName} numberOfLines={1}>
-                {ride.driverName ?? 'Unassigned'}
+                {ride.driver_name ?? 'Unassigned'}
               </Text>
-              {ride.driverVerified ? (
+              {ride.driver_name ? (
                 <Ionicons name="checkmark-circle" size={16} color={Colors.primary} />
               ) : null}
             </View>
-            {ride.rating != null ? (
+            {ride.car_model ? (
               <View style={styles.ratingRow}>
-                <Ionicons name="star" size={14} color={Colors.primary} />
-                <Text style={styles.ratingText}>
-                  {ride.rating.toFixed(1)}
-                  {ride.carModel ? ` • ${ride.carModel}` : ''}
-                </Text>
+                <Ionicons name="car-outline" size={14} color={Colors.primary} />
+                <Text style={styles.ratingText}>{ride.car_model}</Text>
               </View>
             ) : null}
-            <Text style={styles.dateText}>{ride.dateLabel}</Text>
+            <Text style={styles.dateText}>{formatDateLabel(ride.created_at)}</Text>
           </View>
         </View>
 
@@ -94,66 +180,81 @@ export default function RideDetailsScreen() {
               </View>
               <View style={styles.routeBlock}>
                 <Text style={styles.routeLabel}>Drop-off</Text>
-                <Text style={styles.routeValue}>{ride.destination}</Text>
+                <Text style={styles.routeValue}>{ride.dropoff}</Text>
               </View>
             </View>
           </View>
         </View>
 
-        {ride.payment ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Payment summary</Text>
-            <View style={styles.paymentCard}>
-              <PaymentRow label="Base fare" value={formatNaira(ride.payment.baseFare)} />
-              {ride.payment.discount ? (
-                <PaymentRow
-                  label={ride.payment.discount.label}
-                  value={`-${formatNaira(ride.payment.discount.amount)}`}
-                  valueTone="discount"
-                />
-              ) : null}
-              {ride.payment.fees?.map((fee) => (
-                <PaymentRow
-                  key={fee.label}
-                  label={fee.label}
-                  value={formatNaira(fee.amount)}
-                />
-              ))}
-              <View style={styles.paymentDivider} />
-              <PaymentRow
-                label="Total"
-                value={formatNaira(ride.payment.total)}
-                emphasis
-              />
-              <View style={styles.methodRow}>
-                <View style={styles.methodIconWrap}>
-                  <Ionicons name={ride.payment.method.icon} size={16} color={Colors.primary} />
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Fare</Text>
+          <View style={styles.paymentCard}>
+            {ride.status === 'cancelled' ? (
+              <PaymentRow label="Status" value="Cancelled" />
+            ) : (
+              <>
+                {ride.duration_min != null ? (
+                  <PaymentRow label="Trip time" value={`${ride.duration_min} mins`} />
+                ) : null}
+                {ride.distance_km != null ? (
+                  <PaymentRow label="Distance" value={`${ride.distance_km} km`} />
+                ) : null}
+                <View style={styles.paymentDivider} />
+                <PaymentRow label="Total fare" value={formatNaira(ride.fare)} emphasis />
+                <View style={styles.methodRow}>
+                  <View style={styles.methodIconWrap}>
+                    <Ionicons name="cash-outline" size={16} color={Colors.primary} />
+                  </View>
+                  <Text style={styles.methodText}>Paid directly to your driver</Text>
                 </View>
-                <Text style={styles.methodText}>{ride.payment.method.label}</Text>
-              </View>
-            </View>
+              </>
+            )}
           </View>
-        ) : null}
+        </View>
 
         <View style={styles.actions}>
           <PrimaryButton
             label="Rebook this ride"
-            onPress={() => {
-              /* TODO: prefill booking flow with this ride's pickup/destination */
-            }}
+            onPress={rebook}
             trailingIcon={<Ionicons name="repeat" size={18} color={Colors.white} />}
           />
-          <Pressable
-            onPress={() => {
-              /* TODO: open ride-specific help (pass ride.id to support) */
-            }}
-            hitSlop={6}
-            style={styles.helpLink}>
+          <Pressable onPress={() => setHelpOpen(true)} hitSlop={6} style={styles.helpLink}>
             <Ionicons name="help-buoy-outline" size={16} color={Colors.primary} />
             <Text style={styles.helpLinkText}>Get help with this ride</Text>
           </Pressable>
         </View>
       </ScrollView>
+
+      {/* Get-help complaint sheet. */}
+      <Modal visible={helpOpen} transparent animationType="slide" onRequestClose={() => setHelpOpen(false)}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.sheetAvoider}>
+          <Pressable style={styles.sheetBackdrop} onPress={() => setHelpOpen(false)}>
+            <Pressable style={styles.sheet} onPress={() => {}}>
+              <View style={styles.sheetHandle} />
+              <Text style={styles.sheetTitle}>Get help with this ride</Text>
+              <Text style={styles.sheetSubtitle}>
+                Tell us what went wrong and the SheDrives team will look into it.
+              </Text>
+              <TextInput
+                value={complaint}
+                onChangeText={setComplaint}
+                placeholder="Describe the issue…"
+                placeholderTextColor={Colors.mutedText}
+                style={styles.complaintInput}
+                multiline
+                autoFocus
+              />
+              <PrimaryButton
+                label={sending ? 'Sending…' : 'Send message'}
+                onPress={sendComplaint}
+                disabled={complaint.trim().length < 5 || sending}
+              />
+            </Pressable>
+          </Pressable>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -405,5 +506,53 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.primary,
     textDecorationLine: 'underline',
+  },
+  sheetAvoider: {
+    flex: 1,
+  },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    backgroundColor: Colors.white,
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.md,
+  },
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.inputBorder,
+    marginBottom: Spacing.sm,
+  },
+  sheetTitle: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 20,
+    color: Colors.black,
+  },
+  sheetSubtitle: {
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    lineHeight: 20,
+    color: Colors.mutedText,
+  },
+  complaintInput: {
+    minHeight: 96,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.md,
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    color: Colors.black,
+    textAlignVertical: 'top',
   },
 });

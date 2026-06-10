@@ -1,9 +1,11 @@
-import { router, type Href } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { router, useFocusEffect, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { listSavedPlaces, type SavedPlace } from '@shedrives/api';
 import { DraggableSheet } from '@shedrives/ui/components/shared/draggable-sheet';
 import { PromoCard } from '@/components/home/promo-card';
 import { SafetyBanner } from '@/components/home/safety-banner';
@@ -12,13 +14,19 @@ import { SearchBar } from '@/components/home/search-bar';
 import { MapBackground } from '@shedrives/ui/components/map/map-background';
 import { LocationPermissionSheet } from '@shedrives/ui/components/shared/location-permission-sheet';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
-import { Spacing } from '@shedrives/ui/constants/theme';
-import { SAVED_PLACES_SEED, type SavedPlace } from '@/data/profile';
+import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { getCurrentLocation, hasLocationPermission } from '@/lib/location';
 
-const HOME_PINS = SAVED_PLACES_SEED.slice(0, 2);
+type SavedIcon = React.ComponentProps<typeof Ionicons>['name'];
 
-// Module-scoped so the first-run location prompt shows only once per session.
-let locationPromptShown = false;
+function iconForSaved(label: string): SavedIcon {
+  const l = label.trim().toLowerCase();
+  if (l === 'home') return 'home-outline';
+  if (l === 'work' || l === 'office') return 'briefcase-outline';
+  if (l === 'gym') return 'barbell-outline';
+  if (l === 'school' || l === 'university') return 'school-outline';
+  return 'bookmark-outline';
+}
 
 function bookPlace(place: SavedPlace) {
   router.push({
@@ -35,19 +43,43 @@ export default function HomeScreen() {
   const openSchedule = () => router.push('/schedule-ride');
 
   const [locationSheetVisible, setLocationSheetVisible] = useState(false);
+  const [savedPlaces, setSavedPlaces] = useState<SavedPlace[]>([]);
 
-  // Show the location permission sheet once on first load, like the driver app.
+  // Load saved places on focus so newly-added ones show up.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      listSavedPlaces()
+        .then((rows) => {
+          if (active) setSavedPlaces(rows.slice(0, 2));
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
+
+  // Only prompt when location isn't already granted. Once the OS grants it the
+  // status sticks, so the sheet won't reappear on later visits.
   useEffect(() => {
-    if (!locationPromptShown) {
-      locationPromptShown = true;
-      const timer = setTimeout(() => setLocationSheetVisible(true), 300);
-      return () => clearTimeout(timer);
-    }
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    hasLocationPermission().then((granted) => {
+      if (active && !granted) {
+        timer = setTimeout(() => setLocationSheetVisible(true), 300);
+      }
+    });
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, []);
 
   const handleLocationAllow = useCallback(() => {
     setLocationSheetVisible(false);
-    // TODO: request the real OS location permission here with expo-location.
+    // Trigger the real OS location prompt.
+    getCurrentLocation().catch(() => {});
   }, []);
 
   const handleLocationClose = useCallback(() => setLocationSheetVisible(false), []);
@@ -67,17 +99,27 @@ export default function HomeScreen() {
 
       <View style={styles.sheetWrap} pointerEvents="box-none">
         <DraggableSheet collapsedHeight={SHEET_COLLAPSED} expandedHeight={SHEET_EXPANDED}>
-          <View style={styles.placesRow}>
-            {HOME_PINS.map((place) => (
-              <SavedPlaceCard
-                key={place.id}
-                icon={place.icon}
-                title={place.label}
-                subtitle="Saved place"
-                onPress={() => bookPlace(place)}
-              />
-            ))}
-          </View>
+          {savedPlaces.length > 0 ? (
+            <View style={styles.placesRow}>
+              {savedPlaces.map((place) => (
+                <SavedPlaceCard
+                  key={place.id}
+                  icon={iconForSaved(place.label)}
+                  title={place.label}
+                  subtitle="Saved place"
+                  onPress={() => bookPlace(place)}
+                />
+              ))}
+            </View>
+          ) : (
+            <Pressable
+              style={styles.savedPrompt}
+              onPress={() => router.push('/profile/saved-places' as Href)}>
+              <Ionicons name="bookmark-outline" size={18} color={Colors.mutedText} />
+              <Text style={styles.savedPromptText}>Add your saved places to book with ease</Text>
+              <Ionicons name="chevron-forward" size={16} color={Colors.mutedText} />
+            </Pressable>
+          )}
 
           <SafetyBanner />
 
@@ -133,6 +175,22 @@ const styles = StyleSheet.create({
   placesRow: {
     flexDirection: 'row',
     gap: Spacing.md,
+  },
+  savedPrompt: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    backgroundColor: Colors.pillBackground,
+    borderRadius: Radius.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    opacity: 0.85,
+  },
+  savedPromptText: {
+    flex: 1,
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    color: Colors.mutedText,
   },
   promoRow: {
     gap: Spacing.md,

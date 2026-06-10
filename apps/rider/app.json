@@ -19,7 +19,12 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "ng.shedrives.rider"
+      "package": "ng.shedrives.rider",
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyCCBJI8vL1Gp_KypQyW9E7yL1tZ5S78XxU"
+        }
+      }
     },
     "web": {
       "output": "static",

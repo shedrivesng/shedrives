@@ -1,13 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { router, type Href } from 'expo-router';
+import { router, useFocusEffect, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { getMyProfile, removeAvatar, signOut, uploadAvatar } from '@shedrives/api';
+import { getMyProfile, getRiderStats, removeAvatar, signOut, uploadAvatar } from '@shedrives/api';
 import { MenuItem } from '@/components/profile/menu-item';
 import { StatCard } from '@/components/profile/stat-card';
 import { TabsHeader } from '@/components/shared/tabs-header';
@@ -16,13 +16,12 @@ import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 import { setTrustedContacts } from '@shedrives/ui/lib/trusted-contacts';
 import { PROFILE_MENU, USER_PROFILE } from '@/data/profile';
 
-const PLACEHOLDER_AVATAR = require('@/assets/images/placeholder.webp');
-
 export default function ProfileScreen() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [name, setName] = useState('');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const [stats, setStats] = useState({ totalRides: 0, totalReviews: 0 });
 
   useEffect(() => {
     let active = true;
@@ -40,6 +39,21 @@ export default function ProfileScreen() {
       active = false;
     };
   }, []);
+
+  // Refresh stats on focus so a just-completed/rated ride is reflected.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      getRiderStats()
+        .then((s) => {
+          if (active) setStats(s);
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
 
   const pickAndUpload = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -129,11 +143,13 @@ export default function ProfileScreen() {
         showsVerticalScrollIndicator={false}>
         <View style={styles.avatarBlock}>
           <Pressable style={styles.avatarRing} onPress={onAvatarPress}>
-            <Image
-              source={avatarUrl ? { uri: avatarUrl } : PLACEHOLDER_AVATAR}
-              style={styles.avatar}
-              contentFit="cover"
-            />
+            {avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} style={styles.avatar} contentFit="cover" />
+            ) : (
+              <View style={[styles.avatar, styles.avatarFallback]}>
+                <Ionicons name="person" size={44} color={Colors.primary} />
+              </View>
+            )}
             {avatarBusy ? (
               <View style={[styles.avatar, styles.avatarBusy]}>
                 <ActivityIndicator color={Colors.white} />
@@ -147,12 +163,11 @@ export default function ProfileScreen() {
           <Text style={styles.name}>{name || USER_PROFILE.name}</Text>
         </View>
 
-        {/* Stats are computed from trips/ratings in Phase 3. Until those tables
-            exist we show real zeros rather than fake seed numbers. TOTAL REVIEWS
-            = reviews this rider has GIVEN to drivers. */}
+        {/* TOTAL RIDES = completed rides; TOTAL REVIEWS = ratings this rider
+            has given. Both come from the backend (getRiderStats). */}
         <View style={styles.statsRow}>
-          <StatCard label="TOTAL RIDES" value={0} />
-          <StatCard label="TOTAL REVIEWS" value={0} />
+          <StatCard label="RIDES COMPLETED" value={stats.totalRides} />
+          <StatCard label="TOTAL REVIEWS" value={stats.totalReviews} />
         </View>
 
         <View style={styles.menuList}>
@@ -213,6 +228,11 @@ const styles = StyleSheet.create({
     width: AVATAR_SIZE,
     height: AVATAR_SIZE,
     borderRadius: AVATAR_SIZE / 2,
+  },
+  avatarFallback: {
+    backgroundColor: Colors.pillBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   avatarBusy: {
     position: 'absolute',

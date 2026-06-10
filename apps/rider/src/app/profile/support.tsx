@@ -25,6 +25,13 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
+// SheDrives support contacts. The WhatsApp/dial numbers are the same line in
+// international format (Nigeria +234, dropping the leading 0).
+const SUPPORT_PHONE_DISPLAY = '0904 842 3033';
+const SUPPORT_PHONE_DIAL = '+2349048423033';
+const SUPPORT_WHATSAPP = '2349048423033';
+const SUPPORT_EMAIL = 'shedrives10@gmail.com';
+
 type ContactOption = {
   id: string;
   icon: React.ComponentProps<typeof Ionicons>['name'];
@@ -91,24 +98,28 @@ export default function SupportScreen() {
   const contactOptions: ContactOption[] = [
     {
       id: 'chat',
-      icon: 'chatbubbles-outline',
-      title: 'Live chat',
-      subtitle: 'Chat with our team — usually replies in minutes',
-      onPress: () => { /* TODO: open in-app chat */ },
+      icon: 'logo-whatsapp',
+      title: 'Chat with us',
+      subtitle: 'Message us on WhatsApp — usually replies in minutes',
+      onPress: () => {
+        // wa.me needs the number in international format, digits only.
+        const message = encodeURIComponent("Hi SheDrives, I need help with my ride.");
+        Linking.openURL(`https://wa.me/${SUPPORT_WHATSAPP}?text=${message}`);
+      },
     },
     {
       id: 'email',
       icon: 'mail-outline',
       title: 'Email us',
-      subtitle: 'help@shedrives.ng',
-      onPress: () => Linking.openURL('mailto:help@shedrives.ng'),
+      subtitle: SUPPORT_EMAIL,
+      onPress: () => Linking.openURL(`mailto:${SUPPORT_EMAIL}`),
     },
     {
       id: 'call',
       icon: 'call-outline',
-      title: 'Call safety hotline',
-      subtitle: 'Available 24/7 for emergencies',
-      onPress: () => Linking.openURL('tel:+2348000000000'),
+      title: 'Call us',
+      subtitle: SUPPORT_PHONE_DISPLAY,
+      onPress: () => Linking.openURL(`tel:${SUPPORT_PHONE_DIAL}`),
     },
   ];
 

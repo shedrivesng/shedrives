@@ -1,31 +1,89 @@
-import { router, type Href } from 'expo-router';
+import { router, useFocusEffect, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Fragment, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Fragment, useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { listMyRides, type Ride as DbRide } from '@shedrives/api';
+import { EmptyState } from '@shedrives/ui/components/ui/empty-state';
 import { FilterChips, type RideFilter } from '@/components/rides/filter-chips';
-import { RideCard } from '@/components/rides/ride-card';
+import { RideCard, type Ride } from '@/components/rides/ride-card';
 import { TabsHeader } from '@/components/shared/tabs-header';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 import {
-  RIDE_HISTORY,
   SECTION_LABELS,
   SECTION_ORDER,
   type RideSection,
   type RideWithSection,
 } from '@/data/ride-history';
 
+// Which list bucket a trip falls into, by age.
+function sectionFor(createdAt: Date): RideSection {
+  const now = new Date();
+  const days = (now.getTime() - createdAt.getTime()) / 86_400_000;
+  if (days <= 7) return 'this-week';
+  if (createdAt.getMonth() === now.getMonth() && createdAt.getFullYear() === now.getFullYear()) {
+    return 'earlier-this-month';
+  }
+  return 'older';
+}
+
+function formatDateLabel(iso: string): string {
+  return new Date(iso).toLocaleString('en-NG', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+// Map a DB ride row to the RideCard view model + its section bucket.
+function toRideWithSection(r: DbRide): RideWithSection {
+  const ride: Ride = {
+    id: r.id,
+    status: r.status === 'cancelled' ? 'cancelled' : 'completed',
+    driverName: r.driver_name ?? undefined,
+    driverInitial: (r.driver_name ?? '').charAt(0).toUpperCase() || undefined,
+    driverVerified: r.driver_name ? true : undefined,
+    carModel: r.car_model ?? undefined,
+    priceNgn: r.status === 'cancelled' ? 0 : r.fare,
+    dateLabel: formatDateLabel(r.created_at),
+    pickup: r.pickup ?? '—',
+    destination: r.dropoff ?? '—',
+  };
+  return { ...ride, section: sectionFor(new Date(r.created_at)) };
+}
+
 export default function RidesScreen() {
   const [filter, setFilter] = useState<RideFilter>('all');
+  const [rides, setRides] = useState<RideWithSection[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Reload on focus so a ride just completed/cancelled shows up.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      listMyRides()
+        .then((rows) => {
+          if (active) setRides(rows.map(toRideWithSection));
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
 
   const filtered = useMemo(() => {
-    if (filter === 'all') return RIDE_HISTORY;
+    if (filter === 'all') return rides;
     if (filter === 'recent') {
-      return RIDE_HISTORY.filter((r) => r.section === 'this-week' && r.status === 'completed');
+      return rides.filter((r) => r.section === 'this-week' && r.status === 'completed');
     }
-    return RIDE_HISTORY.filter((r) => r.status === 'cancelled');
-  }, [filter]);
+    return rides.filter((r) => r.status === 'cancelled');
+  }, [filter, rides]);
 
   const grouped = useMemo(() => {
     const map = new Map<RideSection, RideWithSection[]>();
@@ -52,10 +110,20 @@ export default function RidesScreen() {
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
-        {grouped.length === 0 ? (
+        {loading ? (
           <View style={styles.empty}>
-            <Text style={styles.emptyText}>No rides to show.</Text>
+            <ActivityIndicator size="large" color={Colors.primary} />
           </View>
+        ) : grouped.length === 0 ? (
+          <EmptyState
+            icon="car-outline"
+            title="No rides yet"
+            body={
+              filter === 'cancelled'
+                ? "You haven't cancelled any rides."
+                : 'Your completed and cancelled rides will appear here.'
+            }
+          />
         ) : (
           grouped.map(({ section, rides }) => (
             <View key={section} style={styles.section}>

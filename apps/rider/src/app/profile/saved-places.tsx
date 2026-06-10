@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -11,16 +11,19 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { createSavedPlace, deleteSavedPlace, listSavedPlaces } from '@shedrives/api';
+import { EmptyState } from '@shedrives/ui/components/ui/empty-state';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { TabsHeader } from '@/components/shared/tabs-header';
 import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { searchPlaces, type PlaceSuggestion } from '@/lib/location';
 import { type SavedPlace } from '@/data/profile';
 
 function pickIcon(label: string): SavedPlace['icon'] {
@@ -41,9 +44,42 @@ export default function SavedPlacesScreen() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [draftLabel, setDraftLabel] = useState('');
-  const [draftAddress, setDraftAddress] = useState('');
+  // Address comes from LocationIQ autocomplete so we capture real coordinates.
+  const [addrQuery, setAddrQuery] = useState('');
+  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [picked, setPicked] = useState<PlaceSuggestion | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
-  const canSave = draftLabel.trim().length >= 2 && draftAddress.trim().length >= 4;
+  const canSave = draftLabel.trim().length >= 2 && picked !== null;
+
+  // Debounced address autocomplete. Skip while a suggestion is already chosen
+  // (and still shown in the field).
+  useEffect(() => {
+    const q = addrQuery.trim();
+    if (picked && picked.address === addrQuery) return;
+    if (q.length < 3) {
+      setSuggestions([]);
+      setSearching(false);
+      abortRef.current?.abort();
+      return;
+    }
+    setSearching(true);
+    const handle = setTimeout(async () => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      try {
+        const found = await searchPlaces(q, controller.signal);
+        setSuggestions(found);
+      } catch (e) {
+        if ((e as Error)?.name !== 'AbortError') setSuggestions([]);
+      } finally {
+        setSearching(false);
+      }
+    }, 300);
+    return () => clearTimeout(handle);
+  }, [addrQuery, picked]);
 
   // Load the user's saved places on mount. The stored rows have no icon column,
   // so we derive the icon from the label here.
@@ -67,16 +103,29 @@ export default function SavedPlacesScreen() {
   const closeModal = () => {
     setModalOpen(false);
     setDraftLabel('');
-    setDraftAddress('');
+    setAddrQuery('');
+    setSuggestions([]);
+    setPicked(null);
+  };
+
+  const pickSuggestion = (s: PlaceSuggestion) => {
+    setPicked(s);
+    setAddrQuery(s.address);
+    setSuggestions([]);
   };
 
   const handleAdd = async () => {
-    if (!canSave || saving) return;
+    if (!canSave || saving || !picked) return;
     const label = draftLabel.trim();
     setSaving(true);
     setError(null);
     try {
-      const created = await createSavedPlace({ label, address: draftAddress.trim() });
+      const created = await createSavedPlace({
+        label,
+        address: picked.address,
+        latitude: picked.latitude,
+        longitude: picked.longitude,
+      });
       setPlaces((prev) => [...prev, { ...created, icon: pickIcon(created.label) }]);
       closeModal();
     } catch (e) {
@@ -122,13 +171,11 @@ export default function SavedPlacesScreen() {
             <ActivityIndicator size="large" color={Colors.primary} />
           </View>
         ) : places.length === 0 ? (
-          <View style={styles.empty}>
-            <View style={styles.emptyIconCircle}>
-              <Ionicons name="location-outline" size={28} color={Colors.primary} />
-            </View>
-            <Text style={styles.emptyTitle}>No saved places yet</Text>
-            <Text style={styles.emptyBody}>Add Home, Work, or anywhere you ride often.</Text>
-          </View>
+          <EmptyState
+            icon="location-outline"
+            title="No saved places yet"
+            body="Add Home, Work, or anywhere you ride often."
+          />
         ) : (
           <View style={styles.list}>
             {places.map((place) => (
@@ -186,14 +233,48 @@ export default function SavedPlacesScreen() {
                   placeholder="e.g. Home"
                   autoCapitalize="words"
                 />
-                <TextField
-                  label="Address"
-                  value={draftAddress}
-                  onChangeText={setDraftAddress}
-                  placeholder="14B Aba Road, GRA Phase 2, Port Harcourt"
-                  multiline
-                  style={styles.multiline}
-                />
+
+                <View>
+                  <Text style={styles.fieldLabel}>Address</Text>
+                  <View style={styles.addrField}>
+                    <Ionicons name="search" size={18} color={Colors.primary} />
+                    <TextInput
+                      value={addrQuery}
+                      onChangeText={(t) => {
+                        setAddrQuery(t);
+                        if (picked) setPicked(null); // typing again clears the pick
+                      }}
+                      placeholder="Search an address"
+                      placeholderTextColor={Colors.mutedText}
+                      style={styles.addrInput}
+                    />
+                    {searching ? <ActivityIndicator size="small" color={Colors.primary} /> : null}
+                    {picked ? <Ionicons name="checkmark-circle" size={18} color={Colors.success} /> : null}
+                  </View>
+
+                  {suggestions.length > 0 ? (
+                    <View style={styles.suggestionBox}>
+                      <ScrollView keyboardShouldPersistTaps="handled" style={styles.suggestionScroll}>
+                        {suggestions.map((s) => (
+                          <Pressable
+                            key={s.id}
+                            style={styles.suggestionRow}
+                            onPress={() => pickSuggestion(s)}>
+                            <Ionicons name={s.icon} size={16} color={Colors.mutedText} />
+                            <View style={styles.suggestionText}>
+                              <Text style={styles.suggestionName} numberOfLines={1}>
+                                {s.name}
+                              </Text>
+                              <Text style={styles.suggestionAddr} numberOfLines={1}>
+                                {s.address}
+                              </Text>
+                            </View>
+                          </Pressable>
+                        ))}
+                      </ScrollView>
+                    </View>
+                  ) : null}
+                </View>
               </View>
 
               <View style={styles.modalActions}>
@@ -353,6 +434,61 @@ const styles = StyleSheet.create({
   modalForm: {
     gap: Spacing.md,
     paddingTop: Spacing.sm,
+  },
+  fieldLabel: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 14,
+    color: Colors.black,
+    marginBottom: Spacing.xs,
+  },
+  addrField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 12,
+    backgroundColor: Colors.lightGray,
+    borderRadius: Radius.md,
+  },
+  addrInput: {
+    flex: 1,
+    fontFamily: Fonts.regular,
+    fontSize: 15,
+    color: Colors.black,
+    padding: 0,
+  },
+  suggestionBox: {
+    marginTop: Spacing.sm,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+    borderRadius: Radius.md,
+    overflow: 'hidden',
+  },
+  suggestionScroll: {
+    maxHeight: 180,
+  },
+  suggestionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f3f0f1',
+  },
+  suggestionText: {
+    flex: 1,
+  },
+  suggestionName: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 14,
+    color: Colors.black,
+  },
+  suggestionAddr: {
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    color: Colors.mutedText,
+    marginTop: 2,
   },
   multiline: {
     minHeight: 64,

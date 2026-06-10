@@ -18,11 +18,15 @@ import {
 import MapView from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { getDemoDriver, listRideTypes } from '@shedrives/api';
+import { createRide, getDemoDriver, listRideTypes } from '@shedrives/api';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
-import { addScheduledRide } from '@/data/scheduled-rides';
+import {
+  addScheduledRide,
+  DEFAULT_DROPOFF_COORD,
+  DEFAULT_PICKUP_COORD,
+} from '@/data/scheduled-rides';
 import { estimateFare, estimateTripMinutes, haversineKm } from '@/lib/fare';
 import { getCurrentLocation, reverseGeocode, type LatLng } from '@/lib/location';
 import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
@@ -91,6 +95,8 @@ export default function BookingScreen() {
   const params = useLocalSearchParams<{
     destLabel?: string;
     destAddress?: string;
+    destLat?: string;
+    destLng?: string;
     scheduled?: string;
     windowLabel?: string;
     dayGroup?: string;
@@ -101,12 +107,16 @@ export default function BookingScreen() {
   const isScheduled = params.scheduled === '1';
   const windowLabel = params.windowLabel;
 
+  const dropoffCoord: LatLng | null =
+    params.destLat && params.destLng
+      ? { latitude: Number(params.destLat), longitude: Number(params.destLng) }
+      : null;
+
   const [step, setStep] = useState<Step>('confirm');
-  const [paymentId] = useState<string>(PAYMENT_METHODS[0].id);
   const [scheduling, setScheduling] = useState(false);
 
-  // Ride tiers from the backend.
-  const [rideTypes, setRideTypes] = useState<UiRideType[]>([]);
+  // Raw ride tiers from the backend; priced below once we know the trip length.
+  const [rideTypesRaw, setRideTypesRaw] = useState<RawRideType[]>([]);
   const [rideTypeId, setRideTypeId] = useState<string>('');
 
   // The matched driver (seeded demo driver until real matching exists).
@@ -114,20 +124,22 @@ export default function BookingScreen() {
 
   // Pickup defaults to the rider's current location; editable via the modal.
   const [pickup, setPickup] = useState('Locating you…');
+  const [pickupCoord, setPickupCoord] = useState<LatLng | null>(null);
   const [editingPickup, setEditingPickup] = useState(false);
 
   useEffect(() => {
     listRideTypes()
       .then((rows) => {
-        const mapped: UiRideType[] = rows.map((r) => ({
+        const mapped: RawRideType[] = rows.map((r) => ({
           id: r.id,
           name: r.name,
           description: r.description ?? '',
-          icon: (r.icon ?? 'car-outline') as UiRideType['icon'],
-          priceNgn: r.base_price,
+          icon: (r.icon ?? 'car-outline') as RawRideType['icon'],
+          basePrice: r.base_price,
+          surcharge: r.surcharge,
           waitMins: r.wait_mins ?? 0,
         }));
-        setRideTypes(mapped);
+        setRideTypesRaw(mapped);
         setRideTypeId((cur) => cur || mapped[0]?.id || '');
       })
       .catch(() => {});
@@ -154,13 +166,33 @@ export default function BookingScreen() {
         setPickup('Set pickup location');
         return;
       }
+      setPickupCoord(coord);
       const addr = await reverseGeocode(coord);
       setPickup(addr ?? 'Current location');
     });
   }, []);
 
+  // Estimated trip length drives the fare. Null when we lack either coordinate.
+  const tripMinutes = useMemo(
+    () => (pickupCoord && dropoffCoord ? estimateTripMinutes(pickupCoord, dropoffCoord) : null),
+    [pickupCoord, dropoffCoord],
+  );
+
+  // Price each tier: ₦350/min + surcharge, or the base_price fallback.
+  const rideTypes: UiRideType[] = useMemo(
+    () =>
+      rideTypesRaw.map((t) => ({
+        id: t.id,
+        name: t.name,
+        description: t.description,
+        icon: t.icon,
+        waitMins: t.waitMins,
+        priceNgn: tripMinutes != null ? estimateFare(tripMinutes, t.surcharge) : t.basePrice,
+      })),
+    [rideTypesRaw, tripMinutes],
+  );
+
   const selectedRideType = rideTypes.find((r) => r.id === rideTypeId);
-  const selectedPayment = PAYMENT_METHODS.find((p) => p.id === paymentId)!;
 
   const handleContinue = () => setStep('ride');
 
@@ -178,17 +210,21 @@ export default function BookingScreen() {
       if (scheduling) return;
       setScheduling(true);
       try {
+        const distanceKm =
+          pickupCoord && dropoffCoord
+            ? Math.round(haversineKm(pickupCoord, dropoffCoord) * 1.3 * 10) / 10
+            : 8.0;
         await addScheduledRide({
           price: selectedRideType.priceNgn,
           windowLabel: windowLabel ?? 'Scheduled',
           dayGroup: params.dayGroup ?? 'Scheduled',
-          distanceKm: 8.0,
-          durationMin: selectedRideType.waitMins,
+          distanceKm,
+          durationMin: tripMinutes ?? selectedRideType.waitMins,
           pickup,
           dropoff: destination,
           driverName: driver.name,
-          pickupCoord: DEFAULT_PICKUP_COORD,
-          dropoffCoord: DEFAULT_DROPOFF_COORD,
+          pickupCoord: pickupCoord ?? DEFAULT_PICKUP_COORD,
+          dropoffCoord: dropoffCoord ?? DEFAULT_DROPOFF_COORD,
         });
       } catch (e) {
         setScheduling(false);
@@ -207,13 +243,49 @@ export default function BookingScreen() {
       } as Href);
       return;
     }
+
+    // Immediate ride: create the trip record (in_progress), then track it. The
+    // ride id rides along so completion/cancellation can finalise it.
+    if (scheduling) return;
+    setScheduling(true);
+    let rideId: string;
+    try {
+      const distanceKm =
+        pickupCoord && dropoffCoord
+          ? Math.round(haversineKm(pickupCoord, dropoffCoord) * 1.3 * 10) / 10
+          : null;
+      const ride = await createRide({
+        driver_id: driver.id,
+        ride_type: selectedRideType.id,
+        pickup,
+        dropoff: destination,
+        pickup_lat: pickupCoord?.latitude ?? null,
+        pickup_lng: pickupCoord?.longitude ?? null,
+        dropoff_lat: dropoffCoord?.latitude ?? null,
+        dropoff_lng: dropoffCoord?.longitude ?? null,
+        fare: selectedRideType.priceNgn,
+        distance_km: distanceKm,
+        duration_min: tripMinutes,
+        driver_name: driver.name,
+        car_model: driver.carModel,
+      });
+      rideId = ride.id;
+    } catch (e) {
+      setScheduling(false);
+      Alert.alert('Could not start ride', e instanceof Error ? e.message : 'Please try again.');
+      return;
+    }
+    setScheduling(false);
     router.replace({
       pathname: '/ride-tracking',
       params: {
+        rideId,
         driverId: driver.id,
         rideTypeId: selectedRideType.id,
         pickup,
         destination,
+        fare: String(selectedRideType.priceNgn),
+        driverName: driver.name,
       },
     } as Href);
   };
@@ -248,8 +320,7 @@ export default function BookingScreen() {
               rideTypes={rideTypes}
               rideTypeId={rideTypeId}
               onChangeRideType={setRideTypeId}
-              paymentLabel={selectedPayment.label}
-              paymentIcon={selectedPayment.icon}
+              estimated={tripMinutes == null}
               onContinue={() => setStep('order')}
             />
           ) : step === 'order' && selectedRideType ? (
@@ -257,8 +328,6 @@ export default function BookingScreen() {
               pickup={pickup}
               destination={destination}
               rideType={selectedRideType}
-              paymentLabel={selectedPayment.label}
-              paymentIcon={selectedPayment.icon}
               onConfirm={() => setStep('suggested')}
             />
           ) : step === 'suggested' && selectedRideType && driver ? (
@@ -363,24 +432,21 @@ type RideStepProps = {
   rideTypes: UiRideType[];
   rideTypeId: string;
   onChangeRideType: (id: string) => void;
-  paymentLabel: string;
-  paymentIcon: React.ComponentProps<typeof Ionicons>['name'];
+  // True when we couldn't compute distance, so the shown fares are rough.
+  estimated: boolean;
   onContinue: () => void;
 };
 
-function RideStep({
-  rideTypes,
-  rideTypeId,
-  onChangeRideType,
-  paymentLabel,
-  paymentIcon,
-  onContinue,
-}: RideStepProps) {
+function RideStep({ rideTypes, rideTypeId, onChangeRideType, estimated, onContinue }: RideStepProps) {
   return (
     <View style={styles.stepContent}>
       <View style={styles.titleBlock}>
         <Text style={styles.title}>Choose a ride</Text>
-        <Text style={styles.subtitle}>Pick the ride that suits you, then review your order.</Text>
+        <Text style={styles.subtitle}>
+          {estimated
+            ? 'Fares are estimates — set your pickup for an exact quote.'
+            : 'Fares are based on the trip distance and time.'}
+        </Text>
       </View>
 
       <View style={styles.rideTypeList}>
@@ -394,27 +460,21 @@ function RideStep({
         ))}
       </View>
 
-      <View style={styles.utilityRow}>
-        <Pressable
-          onPress={() => { /* TODO: payment picker */ }}
-          hitSlop={6}
-          style={styles.utilityItem}>
-          <Ionicons name={paymentIcon} size={16} color={Colors.black} />
-          <Text style={styles.utilityText} numberOfLines={1}>
-            {paymentLabel}
-          </Text>
-          <Ionicons name="chevron-down" size={14} color={Colors.mutedText} />
-        </Pressable>
-        <Pressable
-          onPress={() => { /* TODO: promo */ }}
-          hitSlop={6}
-          style={styles.utilityItem}>
-          <Ionicons name="pricetag-outline" size={16} color={Colors.primary} />
-          <Text style={[styles.utilityText, { color: Colors.primary }]}>Add Promo</Text>
-        </Pressable>
-      </View>
+      <PayNote />
 
       <PrimaryButton label="Continue" onPress={onContinue} />
+    </View>
+  );
+}
+
+// SheDrives doesn't process payments — riders settle with the driver directly.
+function PayNote() {
+  return (
+    <View style={styles.payNote}>
+      <Ionicons name="cash-outline" size={18} color={Colors.primary} />
+      <Text style={styles.payNoteText}>
+        You pay your driver directly (cash or transfer) at the end of the trip.
+      </Text>
     </View>
   );
 }
@@ -455,20 +515,11 @@ type OrderStepProps = {
   pickup: string;
   destination: string;
   rideType: UiRideType;
-  paymentLabel: string;
-  paymentIcon: React.ComponentProps<typeof Ionicons>['name'];
   onConfirm: () => void;
 };
 
 // Step 3 — the rider re-confirms the whole order before a driver is matched.
-function OrderStep({
-  pickup,
-  destination,
-  rideType,
-  paymentLabel,
-  paymentIcon,
-  onConfirm,
-}: OrderStepProps) {
+function OrderStep({ pickup, destination, rideType, onConfirm }: OrderStepProps) {
   return (
     <View style={styles.stepContent}>
       <View style={styles.titleBlock}>
@@ -506,18 +557,12 @@ function OrderStep({
         </View>
         <View style={styles.orderDivider} />
         <View style={styles.orderRow}>
-          <View style={styles.orderRowLeft}>
-            <Ionicons name={paymentIcon} size={18} color={Colors.black} />
-            <Text style={styles.orderLabel}>{paymentLabel}</Text>
-          </View>
-          <Text style={styles.orderMuted}>Payment</Text>
-        </View>
-        <View style={styles.orderDivider} />
-        <View style={styles.orderRow}>
-          <Text style={styles.orderTotalLabel}>Total</Text>
+          <Text style={styles.orderTotalLabel}>Estimated fare</Text>
           <Text style={styles.orderTotalValue}>{formatNaira(rideType.priceNgn)}</Text>
         </View>
       </View>
+
+      <PayNote />
 
       <PrimaryButton label="Confirm order" onPress={onConfirm} />
     </View>
@@ -624,6 +669,22 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xxxl,
     alignItems: 'center',
   },
+  payNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.sm,
+    backgroundColor: Colors.pillBackground,
+    borderRadius: Radius.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
+  },
+  payNoteText: {
+    flex: 1,
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Colors.darkGray,
+  },
   pickupHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -632,6 +693,7 @@ const styles = StyleSheet.create({
   changeLink: {
     fontFamily: Fonts.bold,
     fontSize: 13,
+    marginBottom: 10,
     color: Colors.primary,
   },
   pickupModalAvoider: {
@@ -664,7 +726,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.md,
     fontFamily: Fonts.regular,
-    fontSize: 15,
+    fontSize: 13,
     color: Colors.black,
     textAlignVertical: 'top',
   },
@@ -809,7 +871,7 @@ const styles = StyleSheet.create({
   },
   routeValue: {
     fontFamily: Fonts.regular,
-    fontSize: 14,
+    fontSize: 12,
     color: Colors.black,
     lineHeight: 20,
   },

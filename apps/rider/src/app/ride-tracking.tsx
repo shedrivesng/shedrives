@@ -28,8 +28,11 @@ const PH_REGION = {
 
 export default function RideTrackingScreen() {
   const params = useLocalSearchParams<{
+    rideId?: string;
     driverId?: string;
     rideTypeId?: string;
+    fare?: string;
+    driverName?: string;
   }>();
 
   const driver =
@@ -51,7 +54,13 @@ export default function RideTrackingScreen() {
   const endRideForTesting = () =>
     router.replace({
       pathname: '/ride-summary',
-      params: { driverId: driver.id, rideTypeId: rideType.id },
+      params: {
+        rideId: params.rideId,
+        driverId: params.driverId,
+        rideTypeId: rideType.id,
+        fare: params.fare,
+        driverName: params.driverName,
+      },
     } as Href);
 
   const shareTrip = () =>
@@ -66,7 +75,7 @@ export default function RideTrackingScreen() {
 
   const confirmCancel = () => {
     setCancelVisible(false);
-    router.push('/cancel-ride' as Href);
+    router.push({ pathname: '/cancel-ride', params: { rideId: params.rideId } } as Href);
   };
 
   return (

@@ -60,6 +60,15 @@ function iconForPlace(klass?: string, type?: string): PlaceIcon {
 }
 
 /**
+ * Check whether foreground location is already granted WITHOUT prompting the
+ * user. Used to decide if we still need to show the permission sheet.
+ */
+export async function hasLocationPermission(): Promise<boolean> {
+  const { status } = await Location.getForegroundPermissionsAsync();
+  return status === 'granted';
+}
+
+/**
  * Ask for permission and return the device's current position, or null if the
  * user declines or it can't be read. Caller decides what to do with null.
  */

@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
 import {
@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { cancelRide } from '@shedrives/api';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
@@ -36,15 +37,17 @@ const CANCELLATION_REASONS: { id: CancellationReason; label: string }[] = [
 
 export default function CancelRideSurvey() {
   const toast = useToast();
+  const { rideId } = useLocalSearchParams<{ rideId?: string }>();
   const [selectedReason, setSelectedReason] = useState<CancellationReason | null>(null);
   const [otherReason, setOtherReason] = useState('');
 
   const handleCancel = useCallback(() => {
-    const reason = selectedReason === 'other' ? otherReason : selectedReason;
-    console.log('Ride cancelled. Reason:', reason);
+    const reason =
+      selectedReason === 'other' ? otherReason.trim() : (selectedReason ?? undefined);
+    if (rideId) cancelRide(rideId, reason || undefined).catch(() => {});
     router.replace('/(tabs)/home');
     toast.show({ message: 'Ride cancelled', tone: 'success' });
-  }, [selectedReason, otherReason, toast]);
+  }, [rideId, selectedReason, otherReason, toast]);
 
   const disabled =
     !selectedReason || (selectedReason === 'other' && !otherReason.trim());

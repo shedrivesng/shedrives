@@ -16,6 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { createTrustedContact, deleteTrustedContact, listTrustedContacts } from '@shedrives/api';
+import { EmptyState } from '@shedrives/ui/components/ui/empty-state';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { TabsHeader } from '@/components/shared/tabs-header';
 import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
@@ -113,7 +114,7 @@ export default function TrustedContactsScreen() {
         showsVerticalScrollIndicator={false}>
         <Text style={styles.intro}>
           Add up to 5 people who can be alerted in an emergency. They will receive your live trip
-          when you tap SOS or share a ride.
+          when you tap SOS.
         </Text>
 
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
@@ -123,15 +124,11 @@ export default function TrustedContactsScreen() {
             <ActivityIndicator size="large" color={Colors.primary} />
           </View>
         ) : contacts.length === 0 ? (
-          <View style={styles.empty}>
-            <View style={styles.emptyIconCircle}>
-              <Ionicons name="shield-checkmark-outline" size={28} color={Colors.primary} />
-            </View>
-            <Text style={styles.emptyTitle}>No trusted contacts yet</Text>
-            <Text style={styles.emptyBody}>
-              Tap the button below to add someone you trust.
-            </Text>
-          </View>
+          <EmptyState
+            icon="shield-checkmark-outline"
+            title="No trusted contacts yet"
+            body="Tap the button below to add someone you trust."
+          />
         ) : (
           <View style={styles.list}>
             {contacts.map((contact) => (
