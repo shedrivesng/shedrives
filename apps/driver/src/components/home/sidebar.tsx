@@ -14,7 +14,9 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { getMyProfile, signOut, type Profile } from "@shedrives/api";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
+import { useEmailVerification } from "@shedrives/ui/lib/email-verification";
 
 import {
   driverProfile,
@@ -23,7 +25,6 @@ import {
 } from "@/data/profile";
 import { driverSidebarStats } from "@/data/sidebar";
 
-const AVATAR_SOURCE = require("@/assets/images/placeholder.webp");
 const SIDEBAR_WIDTH = Math.min(Dimensions.get("window").width * 0.84, 360);
 
 type Props = {
@@ -56,8 +57,29 @@ export function Sidebar({ visible, onClose }: Props) {
     }
   };
 
-  const isVerified = driverProfile.verificationStatus === "verified";
+  // Load the real driver profile each time the sidebar opens so edits to the
+  // name/avatar on Personal Info show up here too.
+  const [profile, setProfile] = useState<Profile | null>(null);
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    getMyProfile()
+      .then((p) => {
+        if (active) setProfile(p);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [visible]);
+
+  const isVerified = profile?.verification_status === "verified";
+  const displayName = profile?.full_name || "Driver";
   const [rideInfoOpen, setRideInfoOpen] = useState(false);
+
+  // Reset the shared email-verification state on logout so the next account
+  // doesn't briefly inherit this driver's email/verified flag.
+  const { setEmail, setVerified } = useEmailVerification();
 
   const navigateTo = (route: string) => {
     onClose();
@@ -69,9 +91,18 @@ export function Sidebar({ visible, onClose }: Props) {
     setTimeout(() => router.push("/personal-info" as Href), 80);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     onClose();
-    // TODO: logout flow
+    try {
+      await signOut();
+    } catch {
+      // Even if the network call fails, the local session is cleared.
+    }
+    // Clear cached profile-derived state so the next sign-in starts fresh.
+    setProfile(null);
+    setEmail("");
+    setVerified(false);
+    router.replace("/welcome" as Href);
   };
 
   return (
@@ -92,13 +123,19 @@ export function Sidebar({ visible, onClose }: Props) {
             ]}
             showsVerticalScrollIndicator={false}>
             <Pressable style={styles.header} onPress={openProfile}>
-              <Image
-                source={AVATAR_SOURCE}
-                style={styles.avatar}
-                contentFit="cover"
-              />
+              {profile?.avatar_url ? (
+                <Image
+                  source={{ uri: profile.avatar_url }}
+                  style={styles.avatar}
+                  contentFit="cover"
+                />
+              ) : (
+                <View style={[styles.avatar, styles.avatarFallback]}>
+                  <Ionicons name="person" size={26} color={Colors.primary} />
+                </View>
+              )}
               <View style={styles.headerText}>
-                <Text style={styles.name}>{driverProfile.name}</Text>
+                <Text style={styles.name}>{displayName}</Text>
                 <View style={styles.rewardsRow}>
                   <Ionicons
                     name={isVerified ? "checkmark-circle" : "time-outline"}
@@ -141,7 +178,7 @@ export function Sidebar({ visible, onClose }: Props) {
                 style={styles.statCard}
                 onPress={() => navigateTo('/star-rating')}>
                 <Text style={styles.statValue}>
-                  {driverSidebarStats.starRating}
+                  {profile?.rating != null ? profile.rating.toFixed(1) : 'New'}
                 </Text>
                 <View style={styles.statLabelRow}>
                   <Text style={styles.statLabel}>Star rating</Text>
@@ -262,6 +299,11 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: 28,
     backgroundColor: Colors.lightGray,
+  },
+  avatarFallback: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Colors.pillBackground,
   },
   headerText: {
     flex: 1,

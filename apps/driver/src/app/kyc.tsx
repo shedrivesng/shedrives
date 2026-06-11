@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -16,6 +17,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { saveDriverKyc } from "@shedrives/api";
 import { TextField } from "@shedrives/ui/components/auth/text-field";
 import { PrimaryButton } from "@shedrives/ui/components/ui/primary-button";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
@@ -23,6 +25,7 @@ import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 import { FileUpload } from "@/components/auth/file-upload";
 import { MultiFileUpload } from "@/components/auth/multi-file-upload";
 import { Dropdown } from "@/components/shared/dropdown";
+import { readUpload, readUploads } from "@/lib/files";
 import { vehicleData, vehicleColors, vehicleYears } from "../data/onboarding";
 
 type ViewSheetData = {
@@ -50,6 +53,15 @@ function formatDob(text: string): string {
     return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4, 8)}`;
   if (digits.length >= 3) return `${digits.slice(0, 2)}/${digits.slice(2, 4)}`;
   return digits;
+}
+
+// Convert the DD/MM/YYYY input into the ISO date the DB stores, or null if the
+// field is blank/incomplete (DOB is optional in this form).
+function dobToISO(dob: string): string | null {
+  const m = dob.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!m) return null;
+  const [, dd, mm, yyyy] = m;
+  return `${yyyy}-${mm}-${dd}`;
 }
 
 export default function KycScreen() {
@@ -100,14 +112,54 @@ export default function KycScreen() {
   const handleNext = () => {
     if (step === 2) setStep(3);
     else if (step === 3) setStep(4);
-    else {
-      // Finish — show loading sheet briefly, then route to the verification
-      // wall (the account stays locked until an inspector approves it).
-      setSubmitting(true);
-      setTimeout(() => {
-        setSubmitting(false);
-        router.replace("/under-review");
-      }, 1600);
+    else handleSubmit();
+  };
+
+  // Finish — read every picked file into base64, persist the KYC + vehicle, then
+  // route to the verification wall (the account stays locked until an inspector
+  // approves it). Required files are guaranteed present by isStep3/4Valid.
+  const handleSubmit = async () => {
+    setSubmitting(true);
+    try {
+      const [photo, front, back, interior, exterior, vehicleLicense] =
+        await Promise.all([
+          readUpload(profilePhoto!),
+          readUpload(licenseFront!),
+          readUpload(licenseBack!),
+          readUploads(interiorPhotos),
+          readUploads(exteriorPhotos),
+          readUploads(vehicleLicenseDocs),
+        ]);
+
+      await saveDriverKyc({
+        joinAs,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        dateOfBirth: dobToISO(dob),
+        gender: gender || null,
+        licenseNumber: licenseNumber.trim(),
+        profilePhoto: photo,
+        licenseFront: front,
+        licenseBack: back,
+        vehicle: {
+          manufacturer,
+          model,
+          year: Number(year),
+          color,
+          plate: plate.trim(),
+          interior,
+          exterior,
+          vehicleLicense,
+        },
+      });
+
+      router.replace("/under-review");
+    } catch (e) {
+      setSubmitting(false);
+      Alert.alert(
+        "Could not submit",
+        e instanceof Error ? e.message : "Something went wrong. Please try again.",
+      );
     }
   };
 

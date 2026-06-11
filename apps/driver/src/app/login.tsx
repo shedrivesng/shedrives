@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -60,8 +60,12 @@ export default function LoginScreen() {
             <DividerWithText text="OR CONTINUE WITH" />
 
             <View style={styles.socialRow}>
-              <SocialButton provider="google" onPress={() => { /* TODO: Google auth */ }} />
-              <SocialButton provider="apple" onPress={() => { /* TODO: Apple auth */ }} />
+              <SocialButton
+                provider="google"
+                onPress={() =>
+                  Alert.alert('Coming soon', 'Google sign-in will be available shortly.')
+                }
+              />
             </View>
           </ScrollView>
 

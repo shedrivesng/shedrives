@@ -32,13 +32,21 @@ export {
   type TrustedContact,
 } from './src/contacts';
 export { uploadAvatar, removeAvatar, uploadSelfie } from './src/storage';
+export { saveDriverKyc, type DriverKycInput, type DocInput } from './src/driver-kyc';
 export { listRideTypes, type RideType } from './src/ride-types';
 export { getDemoDriver, type DemoDriver } from './src/drivers';
 export {
   createRide,
+  listAvailableRequests,
+  acceptRide,
+  markArrived,
+  startRide,
   completeRide,
   cancelRide,
+  getMyActiveRide,
+  getDriverActiveRide,
   listMyRides,
+  listDriverRides,
   getRide,
   type Ride,
   type NewRide,
@@ -48,7 +56,10 @@ export {
   createRating,
   createComplaint,
   getRiderStats,
+  getDriverRatingSummary,
   type RiderStats,
+  type DriverRatingSummary,
+  type DriverRatingReview,
 } from './src/reviews';
 export {
   listScheduledRides,

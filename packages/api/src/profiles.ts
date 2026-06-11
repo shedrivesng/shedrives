@@ -26,6 +26,13 @@ export type Profile = {
   next_of_kin_relationship: string | null;
   selfie_url: string | null;
   kyc_completed_at: string | null;
+  rating: number | null;
+  // Driver KYC (added in migration 0012)
+  join_as: string | null; // 'Car owner' | 'Dispatch rider'
+  license_number: string | null;
+  profile_photo_url: string | null; // private driver-docs path
+  license_front_url: string | null; // private driver-docs path
+  license_back_url: string | null; // private driver-docs path
   created_at: string;
   updated_at: string;
 };

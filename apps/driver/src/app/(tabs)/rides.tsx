@@ -1,65 +1,96 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { acceptRide, listAvailableRequests, type Ride } from '@shedrives/api';
 import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import { LocationPermissionSheet } from '@/components/home/location-permission-sheet';
 import { AcceptRideModal } from '@/components/rides/accept-ride-modal';
 import { DeclineRideModal } from '@/components/rides/decline-ride-modal';
-import { GenderFilterChip, type GenderFilter } from '@/components/rides/gender-filter-chip';
 import { RideRequestCard } from '@/components/rides/ride-request-card';
 import { RidesSkeleton } from '@/components/rides/rides-skeleton';
 import { SortFilterChip } from '@/components/rides/sort-filter-chip';
 import { Entrance } from '@/components/shared/entrance';
-import { rideRequests, type RideRequest } from '@/data/requests';
+import { type RideRequest } from '@/data/requests';
 
 type DistanceSort = 'asc' | 'desc' | null;
 
-// distanceMiles arrives as "2.4" — to a comparable number.
+// distanceMiles arrives as "2.4" — to a comparable number ('—' → NaN, sorts last).
 const numericDistance = (r: RideRequest) => Number(r.distanceMiles);
 
+// Map a real ride row to the card/modal view-model. Riders are all female in a
+// women-only app, and don't carry a rating yet, so those are fixed.
+function toRequest(r: Ride): RideRequest {
+  return {
+    id: r.id,
+    name: r.rider_name ?? 'Rider',
+    rating: 5.0,
+    price: `₦${(r.fare ?? 0).toLocaleString()}`,
+    distanceMiles: r.distance_km != null ? r.distance_km.toFixed(1) : '—',
+    etaMin: r.duration_min ?? 0,
+    pickup: r.pickup ?? '—',
+    dropoff: r.dropoff ?? '—',
+    payment: 'Cash',
+    gender: 'female',
+  };
+}
+
 export default function RequestsTab() {
+  const [requests, setRequests] = useState<RideRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedRequest, setSelectedRequest] = useState<RideRequest | null>(null);
   const [showAcceptModal, setShowAcceptModal] = useState(false);
   const [showDeclineModal, setShowDeclineModal] = useState(false);
-  const [gender, setGender] = useState<GenderFilter>('both');
   const [distanceSort, setDistanceSort] = useState<DistanceSort>(null);
   const [locationSheetVisible, setLocationSheetVisible] = useState(false);
   const { show } = useToast();
 
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 900);
-    return () => clearTimeout(t);
+  // Pull open requests; silent on refresh/poll (no skeleton flash).
+  const load = useCallback(async () => {
+    try {
+      const rows = await listAvailableRequests();
+      setRequests(rows.map(toRequest));
+    } catch {
+      // keep the current list on a transient error
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  // Load on focus and poll while the tab is open so new requests show up.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      load();
+      const t = setInterval(() => {
+        if (active) load();
+      }, 12000);
+      return () => {
+        active = false;
+        clearInterval(t);
+      };
+    }, [load]),
+  );
 
   // Off → nearest first (asc) → furthest first (desc) → back to nearest.
   const toggleDistance = useCallback(() => {
     setDistanceSort((d) => (d === null ? 'asc' : d === 'asc' ? 'desc' : 'asc'));
   }, []);
 
-  // Filter by rider gender, then optionally sort by distance.
   const visibleRequests = useMemo(() => {
-    const filtered =
-      gender === 'both' ? rideRequests : rideRequests.filter((r) => r.gender === gender);
-    if (!distanceSort) return filtered;
-    return [...filtered].sort((a, b) =>
+    if (!distanceSort) return requests;
+    return [...requests].sort((a, b) =>
       distanceSort === 'asc'
         ? numericDistance(a) - numericDistance(b)
-        : numericDistance(b) - numericDistance(a)
+        : numericDistance(b) - numericDistance(a),
     );
-  }, [gender, distanceSort]);
-
-  // const handleFilter = useCallback(() => {
-  //   Haptics.selectionAsync();
-  //   // TODO: open a filter sheet (vehicle type, payment, etc.)
-  // }, []);
+  }, [requests, distanceSort]);
 
   const openLocationSheet = useCallback(() => {
     Haptics.selectionAsync();
@@ -83,22 +114,37 @@ export default function RequestsTab() {
     setShowDeclineModal(true);
   }, []);
 
-  const confirmAccept = useCallback(() => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  // Claim the ride in the backend, then move into the chat / active-ride flow.
+  const confirmAccept = useCallback(async () => {
     const id = selectedRequest?.id;
     setShowAcceptModal(false);
-    setSelectedRequest(null);
-    if (id) router.push(`/chat/${id}`);
-  }, [selectedRequest]);
+    if (!id) return;
+    try {
+      await acceptRide(id);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setSelectedRequest(null);
+      router.push(`/chat/${id}`);
+    } catch (e) {
+      setSelectedRequest(null);
+      show({
+        message: e instanceof Error ? e.message : 'Could not accept this ride.',
+        tone: 'error',
+      });
+      load(); // it may have just been taken — refresh the list
+    }
+  }, [selectedRequest, show, load]);
 
+  // Decline just hides it locally (no backend "decline" concept yet).
   const confirmDecline = useCallback(() => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    const id = selectedRequest?.id;
     setShowDeclineModal(false);
     setSelectedRequest(null);
+    if (id) setRequests((rs) => rs.filter((r) => r.id !== id));
     show({ message: 'Ride declined', tone: 'error' });
-  }, [show]);
+  }, [selectedRequest, show]);
 
-  const hasRequests = rideRequests.length > 0;
+  const hasRequests = requests.length > 0;
 
   return (
     <View style={styles.root}>
@@ -129,7 +175,6 @@ export default function RequestsTab() {
               <Text style={styles.activeText}>{visibleRequests.length} Active</Text>
             </View>
             <View style={styles.filterChips}>
-              <GenderFilterChip value={gender} onChange={setGender} />
               <SortFilterChip
                 label="Distance"
                 active={distanceSort !== null}

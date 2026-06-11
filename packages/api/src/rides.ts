@@ -1,13 +1,21 @@
-// Trip records. A ride is created when the rider confirms (status
-// 'in_progress'), then completed or cancelled at the end. The Rides tab lists
-// the finished ones. RLS scopes everything to the signed-in rider.
+// Trip records and the ride lifecycle. A rider creates a 'requested' ride (no
+// driver); a driver claims it (accepted), marks arrival, starts it
+// (in_progress), then completes it. Either side can cancel. RLS scopes each
+// query to the rider who owns the row or the driver who claimed it.
 import { supabase } from './client';
 
-export type RideStatus = 'in_progress' | 'completed' | 'cancelled';
+export type RideStatus =
+  | 'requested'
+  | 'accepted'
+  | 'arrived'
+  | 'in_progress'
+  | 'completed'
+  | 'cancelled';
 
 export type Ride = {
   id: string;
   rider_id: string;
+  rider_name: string | null;
   driver_id: string | null;
   ride_type: string | null;
   status: RideStatus;
@@ -28,7 +36,6 @@ export type Ride = {
 };
 
 export type NewRide = {
-  driver_id?: string | null;
   ride_type?: string | null;
   pickup?: string | null;
   dropoff?: string | null;
@@ -39,22 +46,110 @@ export type NewRide = {
   fare: number;
   distance_km?: number | null;
   duration_min?: number | null;
-  driver_name?: string | null;
-  car_model?: string | null;
 };
 
-/** Create an in-progress ride and return its row. */
+// Active (not yet finished) statuses, shared by the "current ride" lookups.
+const ACTIVE_STATUSES: RideStatus[] = ['requested', 'accepted', 'arrived', 'in_progress'];
+
+/**
+ * Create an OPEN ride request (status 'requested', no driver yet). The rider's
+ * name is denormalized onto the row so the driver's request card can show it.
+ */
 export async function createRide(input: NewRide): Promise<Ride> {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) throw new Error('Not signed in.');
 
+  const { data: me } = await supabase
+    .from('profiles')
+    .select('full_name')
+    .eq('id', auth.user.id)
+    .single();
+
   const { data, error } = await supabase
     .from('rides')
-    .insert({ ...input, rider_id: auth.user.id, status: 'in_progress' })
+    .insert({
+      ride_type: input.ride_type ?? null,
+      pickup: input.pickup ?? null,
+      dropoff: input.dropoff ?? null,
+      pickup_lat: input.pickup_lat ?? null,
+      pickup_lng: input.pickup_lng ?? null,
+      dropoff_lat: input.dropoff_lat ?? null,
+      dropoff_lng: input.dropoff_lng ?? null,
+      fare: input.fare,
+      distance_km: input.distance_km ?? null,
+      duration_min: input.duration_min ?? null,
+      rider_id: auth.user.id,
+      rider_name: me?.full_name ?? null,
+      status: 'requested',
+      driver_id: null,
+    })
     .select('*')
     .single();
   if (error) throw error;
   return data as Ride;
+}
+
+/** Open ride requests a driver can accept (unclaimed), newest first. */
+export async function listAvailableRequests(): Promise<Ride[]> {
+  const { data, error } = await supabase
+    .from('rides')
+    .select('*')
+    .eq('status', 'requested')
+    .is('driver_id', null)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as Ride[];
+}
+
+/**
+ * Claim an open request as the signed-in driver. Denormalizes the driver's name
+ * and car so the rider sees who's coming. Guards against two drivers grabbing
+ * the same ride (the WHERE only matches an unclaimed 'requested' row).
+ */
+export async function acceptRide(id: string): Promise<Ride> {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error('Not signed in.');
+
+  const [{ data: prof }, { data: veh }] = await Promise.all([
+    supabase.from('profiles').select('full_name').eq('id', auth.user.id).single(),
+    supabase
+      .from('vehicles')
+      .select('manufacturer, model, color')
+      .eq('driver_id', auth.user.id)
+      .maybeSingle(),
+  ]);
+  const carModel = veh
+    ? [veh.color, veh.manufacturer, veh.model].filter(Boolean).join(' ') || null
+    : null;
+
+  const { data, error } = await supabase
+    .from('rides')
+    .update({
+      driver_id: auth.user.id,
+      status: 'accepted',
+      driver_name: prof?.full_name ?? null,
+      car_model: carModel,
+    })
+    .eq('id', id)
+    .eq('status', 'requested')
+    .is('driver_id', null)
+    .select('*')
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('This ride was just taken by another driver.');
+  return data as Ride;
+}
+
+/** Driver marks they've reached the pickup point. */
+export async function markArrived(id: string): Promise<void> {
+  const { error } = await supabase.from('rides').update({ status: 'arrived' }).eq('id', id);
+  if (error) throw error;
+}
+
+/** Driver starts the trip. */
+export async function startRide(id: string): Promise<void> {
+  const { error } = await supabase.from('rides').update({ status: 'in_progress' }).eq('id', id);
+  if (error) throw error;
 }
 
 /** Mark a ride completed. */
@@ -75,18 +170,67 @@ export async function cancelRide(id: string, reason?: string): Promise<void> {
   if (error) throw error;
 }
 
-/** Finished rides (completed + cancelled) for the Rides tab, newest first. */
-export async function listMyRides(): Promise<Ride[]> {
+/** The rider's current active ride (request/accepted/arrived/in_progress), if any. */
+export async function getMyActiveRide(): Promise<Ride | null> {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error('Not signed in.');
   const { data, error } = await supabase
     .from('rides')
     .select('*')
+    .eq('rider_id', auth.user.id)
+    .in('status', ACTIVE_STATUSES)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as Ride) ?? null;
+}
+
+/** The driver's current active ride (accepted/arrived/in_progress), if any. */
+export async function getDriverActiveRide(): Promise<Ride | null> {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error('Not signed in.');
+  const { data, error } = await supabase
+    .from('rides')
+    .select('*')
+    .eq('driver_id', auth.user.id)
+    .in('status', ['accepted', 'arrived', 'in_progress'])
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as Ride) ?? null;
+}
+
+/** Finished rides for the rider's Rides tab (completed + cancelled), newest first. */
+export async function listMyRides(): Promise<Ride[]> {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error('Not signed in.');
+  const { data, error } = await supabase
+    .from('rides')
+    .select('*')
+    .eq('rider_id', auth.user.id)
     .in('status', ['completed', 'cancelled'])
     .order('created_at', { ascending: false });
   if (error) throw error;
   return (data ?? []) as Ride[];
 }
 
-/** A single ride by id (for the detail screen). */
+/** Finished rides for the driver's Trip History (completed + cancelled), newest first. */
+export async function listDriverRides(): Promise<Ride[]> {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error('Not signed in.');
+  const { data, error } = await supabase
+    .from('rides')
+    .select('*')
+    .eq('driver_id', auth.user.id)
+    .in('status', ['completed', 'cancelled'])
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as Ride[];
+}
+
+/** A single ride by id (for detail / tracking screens). */
 export async function getRide(id: string): Promise<Ride | null> {
   const { data, error } = await supabase.from('rides').select('*').eq('id', id).maybeSingle();
   if (error) throw error;

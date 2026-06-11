@@ -254,8 +254,9 @@ export default function BookingScreen() {
         pickupCoord && dropoffCoord
           ? Math.round(haversineKm(pickupCoord, dropoffCoord) * 1.3 * 10) / 10
           : null;
+      // Create an OPEN request (no driver). A real driver claims it from their
+      // Requests tab; the tracking screen below resolves who accepted.
       const ride = await createRide({
-        driver_id: driver.id,
         ride_type: selectedRideType.id,
         pickup,
         dropoff: destination,
@@ -266,8 +267,6 @@ export default function BookingScreen() {
         fare: selectedRideType.priceNgn,
         distance_km: distanceKm,
         duration_min: tripMinutes,
-        driver_name: driver.name,
-        car_model: driver.carModel,
       });
       rideId = ride.id;
     } catch (e) {

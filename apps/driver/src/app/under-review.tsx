@@ -8,7 +8,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
 // Inspector WhatsApp line — replace with the real number when available.
-const INSPECTOR_WHATSAPP = "2348147388169";
+const INSPECTOR_WHATSAPP = "2349048423033";
 
 export default function UnderReviewScreen() {
   // Block the Android hardware back button — the driver can't leave this wall

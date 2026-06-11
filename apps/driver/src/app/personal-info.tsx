@@ -3,8 +3,10 @@ import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -17,6 +19,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import {
+  getMyProfile,
+  removeAvatar,
+  sendEmailVerification,
+  updateMyProfile,
+  uploadAvatar,
+  type Profile,
+} from '@shedrives/api';
 import { ImageUpload } from '@shedrives/ui/components/auth/image-upload';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
@@ -25,34 +35,88 @@ import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { useEmailVerification } from '@shedrives/ui/lib/email-verification';
 
-import { driverProfile } from '@/data/profile';
+import { readUpload } from '@/lib/files';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type SheetMode = 'confirm' | 'edit';
 
 export default function PersonalInfoScreen() {
-  const { email, setEmail, verified } = useEmailVerification();
+  const { email, setEmail, verified, setVerified } = useEmailVerification();
+
+  // The last-saved profile from the DB. Field state below is seeded from it and
+  // reset back to it on Cancel.
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [editing, setEditing] = useState(false);
-  const [photo, setPhoto] = useState<string | null>(driverProfile.photoUri);
-  const [name, setName] = useState(driverProfile.name);
-  const [emailDraft, setEmailDraft] = useState(email);
-  const [phone, setPhone] = useState(driverProfile.phone);
-  const [address, setAddress] = useState(driverProfile.address);
-  const [nin, setNin] = useState(driverProfile.nin);
-  const [kinName, setKinName] = useState(driverProfile.nextOfKin.name);
-  const [kinPhone, setKinPhone] = useState(driverProfile.nextOfKin.phone);
-  const [kinRelationship, setKinRelationship] = useState(driverProfile.nextOfKin.relationship);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [emailDraft, setEmailDraft] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
+  const [nin, setNin] = useState('');
+  const [kinName, setKinName] = useState('');
+  const [kinPhone, setKinPhone] = useState('');
+  const [kinRelationship, setKinRelationship] = useState('');
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetMode, setSheetMode] = useState<SheetMode>('confirm');
   const [sheetEmail, setSheetEmail] = useState(email);
 
+  // Copy a profile's values into the editable field state.
+  const applyProfile = useCallback(
+    (p: Profile) => {
+      setPhoto(p.avatar_url);
+      setName(p.full_name ?? '');
+      setPhone(p.phone ?? '');
+      setAddress(p.home_address ?? '');
+      setNin(p.nin ?? '');
+      setKinName(p.next_of_kin_name ?? '');
+      setKinPhone(p.next_of_kin_phone ?? '');
+      setKinRelationship(p.next_of_kin_relationship ?? '');
+      const e = p.email ?? '';
+      setEmailDraft(e);
+      if (e && e !== email) setEmail(e);
+      setVerified(p.email_verified);
+    },
+    [email, setEmail, setVerified],
+  );
+
+  // Load the signed-in driver's profile on mount.
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const p = await getMyProfile();
+        if (!active) return;
+        if (!p) {
+          setLoadError('We could not load your profile. Please sign in again.');
+          return;
+        }
+        setProfile(p);
+        applyProfile(p);
+      } catch (e) {
+        if (active) setLoadError(e instanceof Error ? e.message : 'Failed to load your profile.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Phone is the auth identity — changing it needs OTP re-verification, so it's
+  // read-only here and excluded from the save validation.
   const canSave =
     name.trim().length >= 2 &&
     EMAIL_RE.test(emailDraft.trim()) &&
-    phone.trim().length >= 5 &&
     address.trim().length >= 3 &&
     nin.trim().length === 11 &&
     kinName.trim().length >= 2 &&
@@ -60,28 +124,73 @@ export default function PersonalInfoScreen() {
     kinRelationship.trim().length >= 2;
 
   const startEdit = () => {
-    setEmailDraft(email);
+    setSaveError(null);
+    setEmailDraft(email || emailDraft);
     setEditing(true);
   };
 
-  const handleSave = () => {
-    if (!canSave) return;
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setEmail(emailDraft.trim());
-    // TODO: persist other fields
-    setEditing(false);
+  const handleSave = async () => {
+    if (!canSave || saving) return;
+    setSaveError(null);
+    setSaving(true);
+    const nextEmail = emailDraft.trim();
+    const emailChanged = nextEmail !== (profile?.email ?? '');
+    try {
+      // Avatar: upload a newly-picked photo, or clear a removed one. uploadAvatar
+      // / removeAvatar persist avatar_url themselves and return the new URL.
+      let nextAvatar = profile?.avatar_url ?? null;
+      if (photo !== (profile?.avatar_url ?? null)) {
+        if (!photo) {
+          await removeAvatar();
+          nextAvatar = null;
+        } else {
+          const file = await readUpload(photo);
+          nextAvatar = await uploadAvatar({ base64: file.base64, contentType: file.contentType });
+        }
+      }
+
+      await updateMyProfile({
+        full_name: name.trim(),
+        email: nextEmail,
+        home_address: address.trim(),
+        nin: nin.trim(),
+        next_of_kin_name: kinName.trim(),
+        next_of_kin_phone: kinPhone.trim(),
+        next_of_kin_relationship: kinRelationship.trim(),
+        ...(emailChanged ? { email_verified: false } : {}),
+      });
+
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              full_name: name.trim(),
+              email: nextEmail,
+              home_address: address.trim(),
+              nin: nin.trim(),
+              next_of_kin_name: kinName.trim(),
+              next_of_kin_phone: kinPhone.trim(),
+              next_of_kin_relationship: kinRelationship.trim(),
+              avatar_url: nextAvatar,
+              email_verified: emailChanged ? false : prev.email_verified,
+            }
+          : prev,
+      );
+      setPhoto(nextAvatar);
+      setEmail(nextEmail);
+      if (emailChanged) setVerified(false);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setEditing(false);
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : 'Could not save your changes. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleCancel = () => {
-    setPhoto(driverProfile.photoUri);
-    setName(driverProfile.name);
-    setEmailDraft(email);
-    setPhone(driverProfile.phone);
-    setAddress(driverProfile.address);
-    setNin(driverProfile.nin);
-    setKinName(driverProfile.nextOfKin.name);
-    setKinPhone(driverProfile.nextOfKin.phone);
-    setKinRelationship(driverProfile.nextOfKin.relationship);
+    if (profile) applyProfile(profile);
+    setSaveError(null);
     setEditing(false);
   };
 
@@ -95,9 +204,19 @@ export default function PersonalInfoScreen() {
 
   const closeSheet = () => setSheetOpen(false);
 
+  // Kick off the email-change OTP, then go to the code screen.
+  const startVerification = async (target: string) => {
+    try {
+      await sendEmailVerification(target);
+      setSheetOpen(false);
+      router.push('/verify-email');
+    } catch (e) {
+      Alert.alert('Could not send code', e instanceof Error ? e.message : 'Please try again.');
+    }
+  };
+
   const handleConfirmYes = () => {
-    setSheetOpen(false);
-    router.push('/verify-email');
+    startVerification(email);
   };
 
   const handleConfirmNo = () => {
@@ -110,159 +229,170 @@ export default function PersonalInfoScreen() {
     if (!EMAIL_RE.test(trimmed)) return;
     setEmail(trimmed);
     setEmailDraft(trimmed);
-    setSheetOpen(false);
-    router.push('/verify-email');
+    startVerification(trimmed);
   };
 
-  const headerRight = editing ? (
-    <View style={styles.headerActions}>
-      <Pressable onPress={handleCancel} hitSlop={8}>
-        <Text style={styles.cancelText}>Cancel</Text>
+  const headerRight =
+    loading || loadError ? null : editing ? (
+      <View style={styles.headerActions}>
+        <Pressable onPress={handleCancel} hitSlop={8} disabled={saving}>
+          <Text style={styles.cancelText}>Cancel</Text>
+        </Pressable>
+        <Pressable onPress={handleSave} hitSlop={8} disabled={!canSave || saving}>
+          <Text style={[styles.saveText, (!canSave || saving) && styles.saveDisabled]}>
+            {saving ? 'Saving…' : 'Save'}
+          </Text>
+        </Pressable>
+      </View>
+    ) : (
+      <Pressable onPress={startEdit} hitSlop={8}>
+        <Text style={styles.editText}>Edit</Text>
       </Pressable>
-      <Pressable onPress={handleSave} hitSlop={8} disabled={!canSave}>
-        <Text style={[styles.saveText, !canSave && styles.saveDisabled]}>Save</Text>
-      </Pressable>
-    </View>
-  ) : (
-    <Pressable onPress={startEdit} hitSlop={8}>
-      <Text style={styles.editText}>Edit</Text>
-    </Pressable>
-  );
+    );
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
-      <ScreenHeader
-        title="Personal Info"
-        onBack={() => router.back()}
-        rightSlot={headerRight}
-      />
+      <ScreenHeader title="Personal Info" onBack={() => router.back()} rightSlot={headerRight} />
 
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}>
+      {loading ? (
+        <View style={styles.centerFill}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+        </View>
+      ) : loadError ? (
+        <View style={styles.centerFill}>
+          <Text style={styles.loadErrorText}>{loadError}</Text>
+        </View>
+      ) : (
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView
+            contentContainerStyle={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}>
 
-          {/* Avatar */}
-          <View style={styles.avatarSection}>
-            {editing ? (
-              <ImageUpload
-                variant="avatar"
-                label="Tap to change photo"
-                value={photo}
-                onChange={setPhoto}
+            {saveError ? <Text style={styles.saveErrorText}>{saveError}</Text> : null}
+
+            {/* Avatar */}
+            <View style={styles.avatarSection}>
+              {editing ? (
+                <ImageUpload
+                  variant="avatar"
+                  label="Tap to change photo"
+                  value={photo}
+                  onChange={setPhoto}
+                />
+              ) : (
+                <View style={styles.staticAvatar}>
+                  {photo ? (
+                    <Image source={{ uri: photo }} style={styles.staticAvatarImage} contentFit="cover" />
+                  ) : (
+                    <Ionicons name="person" size={36} color={Colors.primary} />
+                  )}
+                </View>
+              )}
+            </View>
+
+            {/* Email verified switch */}
+            <View style={styles.verifyRow}>
+              <Text style={styles.verifyLabel}>Verified Email</Text>
+              <Switch
+                value={verified}
+                onValueChange={(next) => {
+                  if (next && !verified) openVerifySheet();
+                }}
+                trackColor={{ true: Colors.primary, false: '#dcd7da' }}
+                thumbColor={Colors.white}
+                ios_backgroundColor="#dcd7da"
               />
-            ) : (
-              <View style={styles.staticAvatar}>
-                {photo ? (
-                  <Image source={{ uri: photo }} style={styles.staticAvatarImage} contentFit="cover" />
-                ) : (
-                  <Ionicons name="person" size={36} color={Colors.primary} />
-                )}
-              </View>
-            )}
-          </View>
+            </View>
 
-          {/* Email verified switch */}
-          <View style={styles.verifyRow}>
-            <Text style={styles.verifyLabel}>Verified Email</Text>
-            <Switch
-              value={verified}
-              onValueChange={(next) => {
-                if (next && !verified) openVerifySheet();
-              }}
-              trackColor={{ true: Colors.primary, false: '#dcd7da' }}
-              thumbColor={Colors.white}
-              ios_backgroundColor="#dcd7da"
-            />
-          </View>
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Account details</Text>
 
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Account details</Text>
+              {editing ? (
+                <TextField label="Full Name" value={name} onChangeText={setName} autoCapitalize="words" />
+              ) : (
+                <InfoRow label="Full Name" value={name} />
+              )}
 
-            {editing ? (
-              <TextField label="Full Name" value={name} onChangeText={setName} autoCapitalize="words" />
-            ) : (
-              <InfoRow label="Full Name" value={name} />
-            )}
+              {editing ? (
+                <TextField
+                  label="Email"
+                  value={emailDraft}
+                  onChangeText={setEmailDraft}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                />
+              ) : (
+                <InfoRow label="Email" value={email} />
+              )}
 
-            {editing ? (
-              <TextField
-                label="Email"
-                value={emailDraft}
-                onChangeText={setEmailDraft}
-                keyboardType="email-address"
-                autoCapitalize="none"
-              />
-            ) : (
-              <InfoRow label="Email" value={email} />
-            )}
-
-            {editing ? (
-              <TextField label="Phone Number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-            ) : (
+              {/* Phone is the auth identity — read-only here (changing it needs a
+                  fresh OTP, a separate flow). */}
               <InfoRow label="Phone Number" value={phone} />
-            )}
+              {editing ? (
+                <Text style={styles.readOnlyHint}>To change your number, contact support.</Text>
+              ) : null}
 
-            {editing ? (
-              <TextField
-                label="Home Address"
-                value={address}
-                onChangeText={setAddress}
-                placeholder="Street, city, state"
-                autoCapitalize="words"
-                multiline
-                style={styles.addressInput}
-              />
-            ) : (
-              <InfoRow label="Home Address" value={address} />
-            )}
+              {editing ? (
+                <TextField
+                  label="Home Address"
+                  value={address}
+                  onChangeText={setAddress}
+                  placeholder="Street, city, state"
+                  autoCapitalize="words"
+                  multiline
+                  style={styles.addressInput}
+                />
+              ) : (
+                <InfoRow label="Home Address" value={address} />
+              )}
 
-            {editing ? (
-              <TextField
-                label="National Identification Number (NIN)"
-                value={nin}
-                onChangeText={setNin}
-                keyboardType="number-pad"
-                maxLength={11}
-              />
-            ) : (
-              <InfoRow label="NIN" value={nin} />
-            )}
-          </View>
+              {editing ? (
+                <TextField
+                  label="National Identification Number (NIN)"
+                  value={nin}
+                  onChangeText={setNin}
+                  keyboardType="number-pad"
+                  maxLength={11}
+                />
+              ) : (
+                <InfoRow label="NIN" value={nin} />
+              )}
+            </View>
 
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Next of kin</Text>
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Next of kin</Text>
 
-            {editing ? (
-              <TextField label="Full Name" value={kinName} onChangeText={setKinName} autoCapitalize="words" />
-            ) : (
-              <InfoRow label="Full Name" value={kinName} />
-            )}
+              {editing ? (
+                <TextField label="Full Name" value={kinName} onChangeText={setKinName} autoCapitalize="words" />
+              ) : (
+                <InfoRow label="Full Name" value={kinName} />
+              )}
 
-            {editing ? (
-              <TextField label="Phone Number" value={kinPhone} onChangeText={setKinPhone} keyboardType="phone-pad" />
-            ) : (
-              <InfoRow label="Phone Number" value={kinPhone} />
-            )}
+              {editing ? (
+                <TextField label="Phone Number" value={kinPhone} onChangeText={setKinPhone} keyboardType="phone-pad" />
+              ) : (
+                <InfoRow label="Phone Number" value={kinPhone} />
+              )}
 
-            {editing ? (
-              <TextField
-                label="Relationship"
-                value={kinRelationship}
-                onChangeText={setKinRelationship}
-                autoCapitalize="words"
-                placeholder="e.g. Sister, Mother, Friend"
-              />
-            ) : (
-              <InfoRow label="Relationship" value={kinRelationship} />
-            )}
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+              {editing ? (
+                <TextField
+                  label="Relationship"
+                  value={kinRelationship}
+                  onChangeText={setKinRelationship}
+                  autoCapitalize="words"
+                  placeholder="e.g. Sister, Mother, Friend"
+                />
+              ) : (
+                <InfoRow label="Relationship" value={kinRelationship} />
+              )}
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      )}
 
       {/* Verify sheet */}
       <Modal visible={sheetOpen} transparent animationType="slide" onRequestClose={closeSheet}>
@@ -329,6 +459,30 @@ const styles = StyleSheet.create({
   },
   flex: {
     flex: 1,
+  },
+  centerFill: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.xl,
+  },
+  loadErrorText: {
+    fontFamily: Fonts.regular,
+    fontSize: 15,
+    color: Colors.danger,
+    textAlign: 'center',
+  },
+  saveErrorText: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.danger,
+    textAlign: 'center',
+  },
+  readOnlyHint: {
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    color: Colors.mutedText,
+    marginTop: -Spacing.sm,
   },
   scroll: {
     paddingHorizontal: Spacing.xl,

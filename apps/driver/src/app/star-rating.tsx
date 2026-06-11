@@ -1,15 +1,24 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { getDriverRatingSummary, type DriverRatingReview, type DriverRatingSummary } from '@shedrives/api';
+import { EmptyState } from '@shedrives/ui/components/ui/empty-state';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
-import { starRating, type RatingReview } from '@/data/performance';
-
 const STAR_COLOR = '#f5a623';
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-NG', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
 
 function Stars({ value, size = 16 }: { value: number; size?: number }) {
   return (
@@ -23,63 +32,96 @@ function Stars({ value, size = 16 }: { value: number; size?: number }) {
 }
 
 export default function StarRatingScreen() {
-  const { average, totalRatings, distribution, reviews } = starRating;
+  const [summary, setSummary] = useState<DriverRatingSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    getDriverRatingSummary()
+      .then((s) => {
+        if (active) setSummary(s);
+      })
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : 'Failed to load your ratings.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
       <StatusBar style="dark" />
       <ScreenHeader title="Star rating" onBack={() => router.back()} />
 
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}>
-        {/* Average */}
-        <View style={styles.summaryBlock}>
-          <Text style={styles.average}>{average.toFixed(2)}</Text>
-          <Stars value={average} size={22} />
-          <Text style={styles.totalText}>Based on {totalRatings} rider ratings</Text>
+      {loading ? (
+        <View style={styles.centerFill}>
+          <ActivityIndicator size="large" color={Colors.primary} />
         </View>
-
-        {/* Distribution */}
-        <View style={styles.distCard}>
-          {distribution.map((row) => {
-            const pct = totalRatings ? (row.count / totalRatings) * 100 : 0;
-            return (
-              <View key={row.stars} style={styles.distRow}>
-                <Text style={styles.distStar}>{row.stars}</Text>
-                <Ionicons name="star" size={12} color={STAR_COLOR} />
-                <View style={styles.distTrack}>
-                  <View style={[styles.distFill, { width: `${pct}%` }]} />
-                </View>
-                <Text style={styles.distCount}>{row.count}</Text>
-              </View>
-            );
-          })}
+      ) : error ? (
+        <View style={styles.centerFill}>
+          <Text style={styles.errorText}>{error}</Text>
         </View>
-
-        {/* Reviews */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Recent feedback</Text>
-          <View style={styles.reviewList}>
-            {reviews.map((review) => (
-              <ReviewCard key={review.id} review={review} />
-            ))}
+      ) : !summary || summary.totalRatings === 0 ? (
+        <EmptyState
+          icon="star-outline"
+          title="No ratings yet"
+          body="Ratings from riders will appear here after you complete trips."
+        />
+      ) : (
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          {/* Average */}
+          <View style={styles.summaryBlock}>
+            <Text style={styles.average}>{summary.average.toFixed(2)}</Text>
+            <Stars value={summary.average} size={22} />
+            <Text style={styles.totalText}>Based on {summary.totalRatings} rider ratings</Text>
           </View>
-        </View>
-      </ScrollView>
+
+          {/* Distribution */}
+          <View style={styles.distCard}>
+            {summary.distribution.map((row) => {
+              const pct = summary.totalRatings ? (row.count / summary.totalRatings) * 100 : 0;
+              return (
+                <View key={row.stars} style={styles.distRow}>
+                  <Text style={styles.distStar}>{row.stars}</Text>
+                  <Ionicons name="star" size={12} color={STAR_COLOR} />
+                  <View style={styles.distTrack}>
+                    <View style={[styles.distFill, { width: `${pct}%` }]} />
+                  </View>
+                  <Text style={styles.distCount}>{row.count}</Text>
+                </View>
+              );
+            })}
+          </View>
+
+          {/* Reviews */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Recent feedback</Text>
+            <View style={styles.reviewList}>
+              {summary.reviews.map((review) => (
+                <ReviewCard key={review.id} review={review} />
+              ))}
+            </View>
+          </View>
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
 
-function ReviewCard({ review }: { review: RatingReview }) {
+function ReviewCard({ review }: { review: DriverRatingReview }) {
   return (
     <View style={styles.reviewCard}>
       <View style={styles.reviewHeader}>
-        <Text style={styles.reviewName}>{review.riderName}</Text>
-        <Text style={styles.reviewDate}>{review.dateLabel}</Text>
+        <Text style={styles.reviewName}>Rider</Text>
+        <Text style={styles.reviewDate}>{formatDate(review.created_at)}</Text>
       </View>
-      <Stars value={review.stars} size={13} />
-      <Text style={styles.reviewComment}>{review.comment}</Text>
+      <Stars value={review.rating} size={13} />
+      {review.message ? <Text style={styles.reviewComment}>{review.message}</Text> : null}
     </View>
   );
 }
@@ -88,6 +130,18 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: Colors.white,
+  },
+  centerFill: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.xl,
+  },
+  errorText: {
+    fontFamily: Fonts.regular,
+    fontSize: 15,
+    color: Colors.danger,
+    textAlign: 'center',
   },
   scroll: {
     paddingHorizontal: Spacing.xl,
