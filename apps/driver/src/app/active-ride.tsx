@@ -2,26 +2,34 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { completeRide, getRide, type Ride } from '@shedrives/api';
 import { MapBackground } from '@shedrives/ui/components/map/map-background';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import { EndRideModal } from '@/components/rides/end-ride-modal';
-import { rideRequests } from '@/data/requests';
 import { FARE_PER_MIN, fareForSeconds, formatClock } from '@/lib/fare';
 
 export default function ActiveRideScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const request = rideRequests.find((r) => r.id === id);
-  const pickup = request?.pickup ?? 'Pickup point';
-  const dropoff = request?.dropoff ?? 'Drop-off';
+  const [ride, setRide] = useState<Ride | null>(null);
+  const pickup = ride?.pickup ?? 'Pickup point';
+  const dropoff = ride?.dropoff ?? 'Drop-off';
 
   const [seconds, setSeconds] = useState(0);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [ending, setEnding] = useState(false);
   const startedAt = useRef(Date.now());
+
+  useEffect(() => {
+    if (!id) return;
+    getRide(id)
+      .then((r) => setRide(r))
+      .catch(() => {});
+  }, [id]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -30,7 +38,14 @@ export default function ActiveRideScreen() {
     return () => clearInterval(interval);
   }, []);
 
-  const confirmEndRide = () => {
+  const confirmEndRide = async () => {
+    if (!id || ending) return;
+    setEnding(true);
+    try {
+      await completeRide(id);
+    } catch {
+      // even if the network blips, move on — the summary is informational
+    }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setConfirmOpen(false);
     router.replace({ pathname: '/ride-summary', params: { id: id ?? '', seconds: String(seconds) } });
@@ -38,11 +53,30 @@ export default function ActiveRideScreen() {
 
   const fare = fareForSeconds(seconds);
 
+  // Glide the car from pickup toward drop-off over the estimated trip length.
+  // The car pin is screen-centered, so panning the map makes it "drive".
+  const carCoord = useMemo(() => {
+    if (
+      ride?.pickup_lat == null ||
+      ride?.pickup_lng == null ||
+      ride?.dropoff_lat == null ||
+      ride?.dropoff_lng == null
+    ) {
+      return null;
+    }
+    const total = Math.max((ride.duration_min ?? 10) * 60, 60);
+    const t = Math.min(seconds / total, 1);
+    return {
+      latitude: ride.pickup_lat + (ride.dropoff_lat - ride.pickup_lat) * t,
+      longitude: ride.pickup_lng + (ride.dropoff_lng - ride.pickup_lng) * t,
+    };
+  }, [ride, seconds]);
+
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
 
-      <MapBackground />
+      <MapBackground centerOn={carCoord} follow />
 
       {/* Vehicle marker pinned to the centre of the map */}
       <View style={styles.markerLayer} pointerEvents="none">

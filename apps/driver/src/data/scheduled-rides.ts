@@ -1,5 +1,12 @@
-// Mock scheduled-ride requests a driver can accept ahead of time (no backend yet).
-// Each entry carries map coords so the card can render a route preview.
+// Scheduled-ride requests a driver can browse ahead of time. Backed by Supabase
+// (@shedrives/api `scheduled-rides`); RLS lets drivers read every rider's rows
+// (migration 0016). This module maps the flat DB rows to the card's view model
+// (nested coords for the route preview).
+import {
+  claimScheduledRide as apiClaim,
+  listAllScheduledRides,
+  type ScheduledRideRow,
+} from '@shedrives/api';
 
 export type LatLng = {
   latitude: number;
@@ -22,56 +29,50 @@ export type ScheduledRide = {
   dropoffCoord: LatLng;
 };
 
-export const scheduledRides: ScheduledRide[] = [
-  {
-    id: 'sr1',
-    price: 4472.91,
-    windowLabel: 'Today, 04:20–04:30',
-    dayGroup: 'Today',
-    distanceKm: 10.4,
-    durationMin: 22,
-    pickup: 'Near Ade Akinsanya Avenue, Ikeja',
-    dropoff: 'Near Airport Service Road, Ikeja',
-    pickupCoord: { latitude: 6.5921, longitude: 3.3414 },
-    dropoffCoord: { latitude: 6.5774, longitude: 3.321 },
-  },
-  {
-    id: 'sr2',
-    price: 9805.38,
-    windowLabel: 'Today, 04:20–04:30',
-    dayGroup: 'Today',
-    distanceKm: 33,
-    durationMin: 48,
-    pickup: 'Near Obafemi-Owode, Obafemi-Owode',
-    dropoff: 'Near Ben Enzuenlen Road, Ikeja',
-    pickupCoord: { latitude: 6.7489, longitude: 3.4521 },
-    dropoffCoord: { latitude: 6.5921, longitude: 3.3414 },
-  },
-  {
-    id: 'sr3',
-    price: 2890.0,
-    windowLabel: 'Tomorrow, 07:00–07:15',
-    dayGroup: 'Tomorrow',
-    distanceKm: 6.2,
-    durationMin: 15,
-    pickup: 'Near Allen Avenue, Ikeja',
-    dropoff: 'Near Maryland Mall, Maryland',
-    pickupCoord: { latitude: 6.6018, longitude: 3.3515 },
-    dropoffCoord: { latitude: 6.5705, longitude: 3.3686 },
-  },
-  {
-    id: 'sr4',
-    price: 6120.5,
-    windowLabel: 'Tomorrow, 18:30–18:45',
-    dayGroup: 'Tomorrow',
-    distanceKm: 18.7,
-    durationMin: 35,
-    pickup: 'Near Lekki Phase 1 Gate, Lekki',
-    dropoff: 'Near Victoria Island, VI',
-    pickupCoord: { latitude: 6.4474, longitude: 3.4727 },
-    dropoffCoord: { latitude: 6.4281, longitude: 3.4219 },
-  },
-];
+// Fallback coords (Port Harcourt) when a row was saved without a route.
+const FALLBACK_PICKUP: LatLng = { latitude: 4.8156, longitude: 7.0498 };
+const FALLBACK_DROPOFF: LatLng = { latitude: 4.8472, longitude: 7.0336 };
+
+// Flat DB row → card view model.
+function fromRow(r: ScheduledRideRow): ScheduledRide {
+  return {
+    id: r.id,
+    price: r.price,
+    windowLabel: r.window_label,
+    dayGroup: r.day_group,
+    distanceKm: r.distance_km ?? 0,
+    durationMin: r.duration_min ?? 0,
+    pickup: r.pickup,
+    dropoff: r.dropoff,
+    pickupCoord: {
+      latitude: r.pickup_lat ?? FALLBACK_PICKUP.latitude,
+      longitude: r.pickup_lng ?? FALLBACK_PICKUP.longitude,
+    },
+    dropoffCoord: {
+      latitude: r.dropoff_lat ?? FALLBACK_DROPOFF.latitude,
+      longitude: r.dropoff_lng ?? FALLBACK_DROPOFF.longitude,
+    },
+  };
+}
+
+/**
+ * Open scheduled rides a driver can still claim — every rider's booking that no
+ * driver has taken yet, newest first (drivers only — RLS scoped). Once a driver
+ * claims one it drops out of this queue.
+ */
+export async function getScheduledRides(): Promise<ScheduledRide[]> {
+  const rows = await listAllScheduledRides();
+  return rows.filter((r) => !r.driver_id).map(fromRow);
+}
+
+/**
+ * Claim a scheduled ride for the signed-in driver. Returns true on success, or
+ * false if another driver grabbed it first (so the screen can tell the driver).
+ */
+export async function claimScheduledRide(id: string): Promise<boolean> {
+  const row = await apiClaim(id);
+  return row !== null;
+}
 
 export function formatNaira(amount: number): string {
   return `₦${amount.toLocaleString('en-NG', {

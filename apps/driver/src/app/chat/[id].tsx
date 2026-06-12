@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { startRide as startRideApi } from '@shedrives/api';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import { StartRideModal } from '@/components/rides/start-ride-modal';
@@ -36,9 +37,7 @@ export default function ChatScreen() {
   const riderName = request?.name ?? 'Rider';
   const firstName = riderName.split(' ')[0];
 
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    { id: nextId(), sender: 'rider', text: `Hi, I'm waiting at ${request?.pickup ?? 'the pickup point'}.` },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [startModalVisible, setStartModalVisible] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
@@ -56,10 +55,16 @@ export default function ChatScreen() {
     Linking.openURL('tel:+2348000000000');
   }, []);
 
-  const startRide = useCallback(() => {
+  const startRide = useCallback(async () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setStartModalVisible(false);
-    if (id) router.push({ pathname: '/active-ride', params: { id } });
+    if (!id) return;
+    try {
+      await startRideApi(id); // ride → in_progress
+    } catch {
+      // proceed to the live screen regardless; status can be retried
+    }
+    router.push({ pathname: '/active-ride', params: { id } });
   }, [id]);
 
   return (
@@ -99,20 +104,33 @@ export default function ChatScreen() {
           contentContainerStyle={styles.messages}
           showsVerticalScrollIndicator={false}
           onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}>
-          {messages.map((m) => {
-            const isDriver = m.sender === 'driver';
-            return (
-              <View
-                key={m.id}
-                style={[styles.bubbleRow, isDriver ? styles.bubbleRowRight : styles.bubbleRowLeft]}>
-                <View style={[styles.bubble, isDriver ? styles.bubbleDriver : styles.bubbleRider]}>
-                  <Text style={[styles.bubbleText, isDriver ? styles.bubbleTextDriver : styles.bubbleTextRider]}>
-                    {m.text}
-                  </Text>
-                </View>
+          {messages.length === 0 ? (
+            <View style={styles.emptyChat}>
+              <View style={styles.emptyIcon}>
+                <Ionicons name="chatbubbles-outline" size={30} color={Colors.primary} />
               </View>
-            );
-          })}
+              <Text style={styles.emptyTitle}>No messages yet</Text>
+              <Text style={styles.emptyBody}>
+                Send {firstName} a message to coordinate your pickup.
+              </Text>
+            </View>
+          ) : (
+            messages.map((m) => {
+              const isDriver = m.sender === 'driver';
+              return (
+                <View
+                  key={m.id}
+                  style={[styles.bubbleRow, isDriver ? styles.bubbleRowRight : styles.bubbleRowLeft]}>
+                  <View style={[styles.bubble, isDriver ? styles.bubbleDriver : styles.bubbleRider]}>
+                    <Text
+                      style={[styles.bubbleText, isDriver ? styles.bubbleTextDriver : styles.bubbleTextRider]}>
+                      {m.text}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })
+          )}
         </ScrollView>
 
         <View style={styles.inputBar}>
@@ -211,8 +229,38 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   messages: {
+    flexGrow: 1,
     padding: Spacing.lg,
     gap: Spacing.sm,
+  },
+  emptyChat: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.xxxl,
+    gap: Spacing.sm,
+  },
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: Colors.pillBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.sm,
+  },
+  emptyTitle: {
+    fontFamily: Fonts.bold,
+    fontSize: 16,
+    color: Colors.black,
+  },
+  emptyBody: {
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    lineHeight: 20,
+    color: Colors.mutedText,
+    textAlign: 'center',
   },
   bubbleRow: {
     flexDirection: 'row',

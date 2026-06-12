@@ -13,13 +13,14 @@ import { Colors, Fonts, Radius, Spacing } from '../../../../packages/ui/constant
 const OTP_LENGTH = 6;
 
 export default function VerifyOtpScreen() {
-  const { phone, flow, name, email, city } = useLocalSearchParams<{
+  const { phone, flow, name, email, city, referralCode } = useLocalSearchParams<{
     phone?: string;
     flow?: string;
     name?: string;
     email?: string;
     city?: string;
     method?: string;
+    referralCode?: string;
   }>();
   const [code, setCode] = useState('');
   const [timer, setTimer] = useState(30);
@@ -67,7 +68,7 @@ export default function VerifyOtpScreen() {
     setTimer(30);
     try {
       if (flow === 'login') await startPhoneLogin(phone);
-      else await startPhoneSignUp({ phone, email, city, role: 'driver' });
+      else await startPhoneSignUp({ phone, email, city, role: 'driver', referralCode });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not resend the code.');
     }

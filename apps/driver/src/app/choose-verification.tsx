@@ -10,7 +10,13 @@ import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 
 export default function ChooseVerificationScreen() {
-  const params = useLocalSearchParams<{ phone: string; email?: string; city?: string; flow?: string }>();
+  const params = useLocalSearchParams<{
+    phone: string;
+    email?: string;
+    city?: string;
+    flow?: string;
+    referralCode?: string;
+  }>();
   const phone = params.phone ?? '';
   const [sending, setSending] = useState(false);
 
@@ -25,7 +31,13 @@ export default function ChooseVerificationScreen() {
       if (params.flow === 'login') {
         await startPhoneLogin(phone);
       } else {
-        await startPhoneSignUp({ phone, email: params.email, city: params.city, role: 'driver' });
+        await startPhoneSignUp({
+          phone,
+          email: params.email,
+          city: params.city,
+          role: 'driver',
+          referralCode: params.referralCode,
+        });
       }
       router.push({ pathname: '/verify-otp', params: { ...params, method } });
     } catch (e) {

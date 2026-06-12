@@ -32,9 +32,7 @@ export default function ChatScreen() {
   const driver = NEARBY_DRIVERS.find((d) => d.id === id) ?? NEARBY_DRIVERS[0];
   const firstName = driver.name.split(' ')[0];
 
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    { id: nextId(), sender: 'driver', text: `Hi, I'm on my way. I'll be there in about ${driver.waitMins} mins.` },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const scrollRef = useRef<ScrollView>(null);
 
@@ -81,20 +79,33 @@ export default function ChatScreen() {
           contentContainerStyle={styles.messages}
           showsVerticalScrollIndicator={false}
           onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}>
-          {messages.map((m) => {
-            const isRider = m.sender === 'rider';
-            return (
-              <View
-                key={m.id}
-                style={[styles.bubbleRow, isRider ? styles.bubbleRowRight : styles.bubbleRowLeft]}>
-                <View style={[styles.bubble, isRider ? styles.bubbleRider : styles.bubbleDriver]}>
-                  <Text style={[styles.bubbleText, isRider ? styles.bubbleTextRider : styles.bubbleTextDriver]}>
-                    {m.text}
-                  </Text>
-                </View>
+          {messages.length === 0 ? (
+            <View style={styles.emptyChat}>
+              <View style={styles.emptyIcon}>
+                <Ionicons name="chatbubbles-outline" size={30} color={Colors.primary} />
               </View>
-            );
-          })}
+              <Text style={styles.emptyTitle}>No messages yet</Text>
+              <Text style={styles.emptyBody}>
+                Send {firstName} a message about your pickup or any details.
+              </Text>
+            </View>
+          ) : (
+            messages.map((m) => {
+              const isRider = m.sender === 'rider';
+              return (
+                <View
+                  key={m.id}
+                  style={[styles.bubbleRow, isRider ? styles.bubbleRowRight : styles.bubbleRowLeft]}>
+                  <View style={[styles.bubble, isRider ? styles.bubbleRider : styles.bubbleDriver]}>
+                    <Text
+                      style={[styles.bubbleText, isRider ? styles.bubbleTextRider : styles.bubbleTextDriver]}>
+                      {m.text}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })
+          )}
         </ScrollView>
 
         <View style={styles.inputBar}>
@@ -176,8 +187,38 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   messages: {
+    flexGrow: 1,
     padding: Spacing.lg,
     gap: Spacing.sm,
+  },
+  emptyChat: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.xxxl,
+    gap: Spacing.sm,
+  },
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: Colors.pillBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.sm,
+  },
+  emptyTitle: {
+    fontFamily: Fonts.bold,
+    fontSize: 16,
+    color: Colors.black,
+  },
+  emptyBody: {
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    lineHeight: 20,
+    color: Colors.mutedText,
+    textAlign: 'center',
   },
   bubbleRow: {
     flexDirection: 'row',

@@ -17,6 +17,7 @@ export type SignUpDetails = {
   email?: string;
   city?: string;
   role?: UserRole; // defaults to 'rider'
+  referralCode?: string; // a referring driver's code (driver sign-up only)
 };
 
 /**
@@ -30,12 +31,14 @@ export async function startPhoneSignUp({
   email,
   city,
   role = 'rider',
+  referralCode,
 }: SignUpDetails) {
   const { error } = await supabase.auth.signInWithOtp({
     phone,
     options: {
       shouldCreateUser: true,
-      data: { role, full_name: fullName, email, city, phone },
+      // referral_code is resolved to referred_by by the handle_new_user trigger.
+      data: { role, full_name: fullName, email, city, phone, referral_code: referralCode },
     },
   });
   if (error) throw error;
@@ -71,6 +74,18 @@ export async function verifyPhoneOtp(phone: string, token: string) {
 export async function signOut() {
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
+}
+
+/**
+ * Permanently delete the signed-in user's account via the `delete-account` edge
+ * function (cascades their profile + personal data; shared rides/reviews are
+ * kept but unlinked). Signs out locally afterwards.
+ */
+export async function deleteMyAccount(): Promise<void> {
+  const { data, error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error.message ?? 'Could not delete your account.');
+  await supabase.auth.signOut();
 }
 
 /**

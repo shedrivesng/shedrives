@@ -1,7 +1,8 @@
-// Driver lookups for the rider side. Until real matching exists (Phase 3), the
-// booking flow uses a single seeded "demo" driver — the first driver profile —
-// so the rider experience is complete end-to-end.
+// Driver lookups for the rider side. Real matching now exists, but a seeded
+// "demo" driver (first driver profile) is kept as a SOLO-demo fallback so a
+// rider with no live driver online can still complete a ride end-to-end.
 import { supabase } from './client';
+import type { Ride } from './rides';
 
 export type DemoDriver = {
   id: string;
@@ -43,4 +44,36 @@ export async function getDemoDriver(): Promise<DemoDriver | null> {
     avatar_url: driver.avatar_url,
     vehicle: vehicle ?? null,
   };
+}
+
+/**
+ * SOLO-DEMO FALLBACK: assign the demo driver to a still-unmatched request so a
+ * rider with no live driver can keep going. Only touches a ride that's still
+ * 'requested' (a real driver may have just claimed it). Returns the updated row,
+ * or null if it was already matched / no demo driver exists.
+ */
+export async function assignDemoDriver(rideId: string): Promise<Ride | null> {
+  const demo = await getDemoDriver();
+  if (!demo) return null;
+
+  const carModel = demo.vehicle
+    ? [demo.vehicle.color, demo.vehicle.manufacturer, demo.vehicle.model]
+        .filter(Boolean)
+        .join(' ') || null
+    : null;
+
+  const { data, error } = await supabase
+    .from('rides')
+    .update({
+      driver_id: demo.id,
+      driver_name: demo.name,
+      car_model: carModel,
+      status: 'accepted',
+    })
+    .eq('id', rideId)
+    .eq('status', 'requested')
+    .select('*')
+    .maybeSingle();
+  if (error) throw error;
+  return (data as Ride) ?? null;
 }

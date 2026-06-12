@@ -1,9 +1,11 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { deleteMyAccount, getDriverStats, type DriverStats } from '@shedrives/api';
+import { DeleteAccountSection } from '@shedrives/ui/components/shared/delete-account-section';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 
@@ -12,7 +14,6 @@ import { StatCard } from '@/components/profile/stat-card';
 import { Dropdown } from '@/components/shared/dropdown';
 import {
   accountToggles,
-  drivingStats,
   notificationToggles,
   preferenceToggles,
   type SettingToggle,
@@ -38,6 +39,21 @@ export default function SettingsScreen() {
   const [language, setLanguage] = useState<string>('English (UK)');
   const [toggles, setToggles] = useState<Record<string, boolean>>(() =>
     initialToggleState(accountToggles, notificationToggles, preferenceToggles)
+  );
+  const [stats, setStats] = useState<DriverStats | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      getDriverStats()
+        .then((s) => {
+          if (active) setStats(s);
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+      };
+    }, []),
   );
 
   const setToggle = (id: string) => (next: boolean) => {
@@ -103,11 +119,21 @@ export default function SettingsScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Driving Stats</Text>
           <View style={styles.statsRow}>
-            <StatCard label="COMPLETED" value={drivingStats.ridesCompleted} />
-            <StatCard label="CANCELED" value={drivingStats.ridesCanceled} />
-            <StatCard label="RATING" value={drivingStats.rating.toFixed(2)} />
+            <StatCard label="COMPLETED" value={String(stats?.completed ?? 0)} />
+            <StatCard label="CANCELED" value={String(stats?.cancelled ?? 0)} />
+            <StatCard
+              label="RATING"
+              value={(stats?.rating ?? 0).toFixed(2)}
+            />
           </View>
         </View>
+
+        <DeleteAccountSection
+          onDelete={async () => {
+            await deleteMyAccount();
+            router.replace('/welcome');
+          }}
+        />
       </ScrollView>
     </SafeAreaView>
   );
@@ -129,7 +155,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: Fonts.semiBold,
     fontSize: 14,
-    color: Colors.black,
+    color: Colors.darkGray,
   },
   statsRow: {
     flexDirection: 'row',

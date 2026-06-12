@@ -1,3 +1,4 @@
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 import { StyleSheet } from 'react-native';
 import MapView, { type Region } from 'react-native-maps';
 
@@ -8,15 +9,66 @@ export const PORT_HARCOURT_REGION: Region = {
   longitudeDelta: 0.05,
 };
 
+type Coord = { latitude: number; longitude: number };
+
+// How tight the camera zooms when we snap to the user (≈ street level).
+const FOCUS_DELTA = 0.01;
+
+export type MapBackgroundHandle = {
+  // Smoothly re-centre and zoom in on the user's live position.
+  recenter: () => void;
+};
+
 type Props = {
   region?: Region;
+  // The user's live position. By default the map centres on it *once* when the
+  // first fix arrives, then leaves the camera alone so the user can pan and zoom
+  // out freely (e.g. to see how far they've travelled). Call `recenter()` via
+  // the ref to snap back on demand.
+  centerOn?: Coord | null;
+  // When true, the camera keeps following `centerOn` on every update (used on
+  // the active-ride screen, where the car pin is fixed to the map centre).
+  follow?: boolean;
   children?: React.ReactNode;
 };
 
-export function MapBackground({ region = PORT_HARCOURT_REGION, children }: Props) {
+export const MapBackground = forwardRef<MapBackgroundHandle, Props>(function MapBackground(
+  { region = PORT_HARCOURT_REGION, centerOn, follow = false, children },
+  ref
+) {
+  const mapRef = useRef<MapView>(null);
+  // Latest live coord, read by recenter() without re-creating the handler.
+  const centerRef = useRef<Coord | null>(centerOn ?? null);
+  centerRef.current = centerOn ?? null;
+  // Whether we've already done the one-time auto-centre on first fix.
+  const didAutoCenter = useRef(false);
+
+  const recenter = useCallback(() => {
+    const c = centerRef.current;
+    if (!c) return;
+    mapRef.current?.animateToRegion(
+      { ...c, latitudeDelta: FOCUS_DELTA, longitudeDelta: FOCUS_DELTA },
+      600
+    );
+  }, []);
+
+  useImperativeHandle(ref, () => ({ recenter }), [recenter]);
+
+  // In `follow` mode, track every update. Otherwise auto-centre exactly once,
+  // when the first fix lands, then leave the camera to the user.
+  useEffect(() => {
+    if (!centerOn) return;
+    if (!follow && didAutoCenter.current) return;
+    didAutoCenter.current = true;
+    mapRef.current?.animateToRegion(
+      { ...centerOn, latitudeDelta: FOCUS_DELTA, longitudeDelta: FOCUS_DELTA },
+      follow ? 500 : 700
+    );
+  }, [centerOn?.latitude, centerOn?.longitude, follow]);
+
   return (
-    <MapView style={StyleSheet.absoluteFillObject} initialRegion={region}>
+    <MapView ref={mapRef} style={StyleSheet.absoluteFillObject} initialRegion={region}>
       {children}
     </MapView>
   );
-}
+});

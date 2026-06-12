@@ -236,3 +236,46 @@ export async function getRide(id: string): Promise<Ride | null> {
   if (error) throw error;
   return (data as Ride) ?? null;
 }
+
+export type DriverStats = {
+  completed: number;
+  cancelled: number;
+  rating: number | null; // average of rider ratings, or null if none yet
+};
+
+/** Headline driving stats for the driver's Settings screen. */
+export async function getDriverStats(): Promise<DriverStats> {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error('Not signed in.');
+  const uid = auth.user.id;
+
+  const [completed, cancelled, ratings] = await Promise.all([
+    supabase
+      .from('rides')
+      .select('id', { count: 'exact', head: true })
+      .eq('driver_id', uid)
+      .eq('status', 'completed'),
+    supabase
+      .from('rides')
+      .select('id', { count: 'exact', head: true })
+      .eq('driver_id', uid)
+      .eq('status', 'cancelled'),
+    supabase
+      .from('reviews')
+      .select('rating')
+      .eq('driver_id', uid)
+      .eq('kind', 'rating')
+      .not('rating', 'is', null),
+  ]);
+
+  const ratingRows = ratings.data ?? [];
+  const rating = ratingRows.length
+    ? ratingRows.reduce((acc, r) => acc + (r.rating ?? 0), 0) / ratingRows.length
+    : null;
+
+  return {
+    completed: completed.count ?? 0,
+    cancelled: cancelled.count ?? 0,
+    rating,
+  };
+}

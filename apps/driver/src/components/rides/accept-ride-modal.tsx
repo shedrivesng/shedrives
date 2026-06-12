@@ -11,11 +11,12 @@ type Props = {
   request: RideRequest | null;
   onClose: () => void;
   onConfirm: () => void;
+  // Top-right X — opens the decline confirmation sheet.
+  onDecline: () => void;
 };
 
-export function AcceptRideModal({ visible, request, onClose, onConfirm }: Props) {
+export function AcceptRideModal({ visible, request, onClose, onConfirm, onDecline }: Props) {
   const confirmPress = useAnimatedPress();
-  const cancelPress = useAnimatedPress();
   const insets = useSafeAreaInsets();
 
   if (!request) return null;
@@ -30,17 +31,17 @@ export function AcceptRideModal({ visible, request, onClose, onConfirm }: Props)
         <Pressable style={styles.backdrop} onPress={onClose} />
         <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom + 20, 40) }]}>
           <View style={styles.handle} />
-          
+
+          <Pressable style={styles.closeBtn} onPress={onDecline} hitSlop={8}>
+            <Text style={styles.decline}>Decline</Text>
+          </Pressable>
+
           <View style={styles.header}>
             <View style={styles.avatar}>
               <Ionicons name="person" size={24} color={Colors.primary} />
             </View>
             <View style={styles.headerText}>
               <Text style={styles.name}>{request.name}</Text>
-              <View style={styles.ratingRow}>
-                <Ionicons name="star" size={14} color="#f5a623" />
-                <Text style={styles.rating}>{request.rating.toFixed(1)}</Text>
-              </View>
             </View>
             <View style={styles.priceContainer}>
               <Text style={styles.price}>{request.price}</Text>
@@ -70,16 +71,7 @@ export function AcceptRideModal({ visible, request, onClose, onConfirm }: Props)
           </View>
 
           <View style={styles.buttons}>
-            <Animated.View style={[styles.buttonWrap, cancelPress.style]}>
-              <Pressable
-                style={styles.cancel}
-                onPress={onClose}
-                onPressIn={cancelPress.onPressIn}
-                onPressOut={cancelPress.onPressOut}>
-                <Text style={styles.cancelText}>Cancel</Text>
-              </Pressable>
-            </Animated.View>
-            <Animated.View style={[styles.buttonWrap, confirmPress.style, styles.confirmWrap]}>
+            <Animated.View style={[styles.buttonWrap, confirmPress.style]}>
               <Pressable
                 style={styles.confirm}
                 onPress={onConfirm}
@@ -123,6 +115,17 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
     marginBottom: Spacing.lg,
     alignSelf: 'center',
+  },
+  closeBtn: {
+    position: 'absolute',
+    top: Spacing.lg,
+    right: Spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  decline: {
+    color: Colors.danger,
+    fontSize: 14,
   },
   header: {
     flexDirection: 'row',
@@ -211,8 +214,8 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   locationValue: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 16,
+    // fontFamily: Fonts.light,
+    fontSize: 14,
     color: Colors.black,
   },
   buttons: {

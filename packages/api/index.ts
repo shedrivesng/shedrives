@@ -5,6 +5,7 @@ export {
   startPhoneLogin,
   verifyPhoneOtp,
   signOut,
+  deleteMyAccount,
   getSession,
   sendEmailVerification,
   confirmEmailVerification,
@@ -15,8 +16,11 @@ export {
   getMyProfile,
   updateMyProfile,
   saveRiderKyc,
+  getPayoutAccount,
+  savePayoutAccount,
   type Profile,
   type RiderKycInput,
+  type PayoutAccount,
 } from './src/profiles';
 export {
   listSavedPlaces,
@@ -34,7 +38,7 @@ export {
 export { uploadAvatar, removeAvatar, uploadSelfie } from './src/storage';
 export { saveDriverKyc, type DriverKycInput, type DocInput } from './src/driver-kyc';
 export { listRideTypes, type RideType } from './src/ride-types';
-export { getDemoDriver, type DemoDriver } from './src/drivers';
+export { getDemoDriver, assignDemoDriver, type DemoDriver } from './src/drivers';
 export {
   createRide,
   listAvailableRequests,
@@ -48,9 +52,11 @@ export {
   listMyRides,
   listDriverRides,
   getRide,
+  getDriverStats,
   type Ride,
   type NewRide,
   type RideStatus,
+  type DriverStats,
 } from './src/rides';
 export {
   createRating,
@@ -61,9 +67,29 @@ export {
   type DriverRatingSummary,
   type DriverRatingReview,
 } from './src/reviews';
+export { reportRider } from './src/reports';
+export {
+  getMyReferral,
+  listMyReferrals,
+  type MyReferral,
+  type ReferredDriver,
+} from './src/referrals';
+export {
+  getDriverEarnings,
+  type EarningsRange,
+  type DriverEarnings,
+  type EarningsBreakdown,
+} from './src/earnings';
+export {
+  getDriverScore,
+  type DriverScore,
+  type ScoreFactor,
+} from './src/driver-score';
 export {
   listScheduledRides,
+  listAllScheduledRides,
   createScheduledRide,
+  claimScheduledRide,
   deleteScheduledRide,
   type ScheduledRideRow,
   type NewScheduledRide,

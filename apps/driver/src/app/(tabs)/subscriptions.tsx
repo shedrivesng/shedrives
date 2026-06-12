@@ -304,7 +304,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: Fonts.bold,
     fontSize: 16,
-    color: Colors.black,
+    color: Colors.darkGray,
     marginTop: Spacing.sm,
   },
   planList: {

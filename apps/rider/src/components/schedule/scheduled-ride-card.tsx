@@ -31,11 +31,14 @@ export function ScheduledRideCard({ ride, onPress }: Props) {
           <Ionicons name="chevron-forward" size={20} color={Colors.mutedText} />
         </View>
 
-        {/* Meta: driver + distance */}
+        {/* Meta: match status + distance. No driver is assigned to a future
+            booking yet — one is matched closer to the pickup window. */}
         <View style={styles.metaRow}>
           <View style={styles.metaItem}>
             <Ionicons name="person-circle-outline" size={15} color={Colors.primary} />
-            <Text style={styles.metaText}>{ride.driverName}</Text>
+            <Text style={styles.metaText}>
+              {ride.driverName || 'Driver matched at pickup'}
+            </Text>
           </View>
           <View style={styles.metaDivider} />
           <View style={styles.metaItem}>

@@ -2,21 +2,30 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ComponentProps } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { acceptRide, listAvailableRequests, type Ride } from '@shedrives/api';
+import {
+  acceptRide,
+  getDriverActiveRide,
+  listAvailableRequests,
+  supabase,
+  type Ride,
+} from '@shedrives/api';
 import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
+import { useDriverStatus } from '@/lib/driver-status';
 import { LocationPermissionSheet } from '@/components/home/location-permission-sheet';
 import { AcceptRideModal } from '@/components/rides/accept-ride-modal';
+import { ActiveRideCard } from '@/components/rides/active-ride-card';
 import { DeclineRideModal } from '@/components/rides/decline-ride-modal';
 import { RideRequestCard } from '@/components/rides/ride-request-card';
 import { RidesSkeleton } from '@/components/rides/rides-skeleton';
 import { SortFilterChip } from '@/components/rides/sort-filter-chip';
 import { Entrance } from '@/components/shared/entrance';
+import { getCurrentLocation, hasLocationPermission } from '@/lib/location';
 import { type RideRequest } from '@/data/requests';
 
 type DistanceSort = 'asc' | 'desc' | null;
@@ -43,37 +52,63 @@ function toRequest(r: Ride): RideRequest {
 
 export default function RequestsTab() {
   const [requests, setRequests] = useState<RideRequest[]>([]);
+  const [activeRide, setActiveRide] = useState<Ride | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedRequest, setSelectedRequest] = useState<RideRequest | null>(null);
   const [showAcceptModal, setShowAcceptModal] = useState(false);
   const [showDeclineModal, setShowDeclineModal] = useState(false);
   const [distanceSort, setDistanceSort] = useState<DistanceSort>(null);
   const [locationSheetVisible, setLocationSheetVisible] = useState(false);
+  const [locationEnabled, setLocationEnabled] = useState(false);
+  const { online, onBreak } = useDriverStatus();
   const { show } = useToast();
 
-  // Pull open requests; silent on refresh/poll (no skeleton flash).
+  // Pull the driver's active ride (if any) + open requests; silent on poll.
+  // While a ride is active the tab shows only that ride — a driver handles one
+  // ride at a time, so the available list is hidden.
   const load = useCallback(async () => {
     try {
-      const rows = await listAvailableRequests();
-      setRequests(rows.map(toRequest));
+      const active = await getDriverActiveRide();
+      setActiveRide(active);
+      // An active ride always shows. Otherwise new requests are suppressed while
+      // the driver is offline or on a break — mirroring the Home controls.
+      if (active || !online || onBreak) {
+        setRequests([]);
+      } else {
+        const rows = await listAvailableRequests();
+        setRequests(rows.map(toRequest));
+      }
     } catch {
-      // keep the current list on a transient error
+      // keep current state on a transient error
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [online, onBreak]);
 
   // Load on focus and poll while the tab is open so new requests show up.
   useFocusEffect(
     useCallback(() => {
       let active = true;
       load();
+      // Hide the "enable location" tip if it's already granted.
+      hasLocationPermission().then((granted) => {
+        if (active) setLocationEnabled(granted);
+      });
+      // Realtime: any ride change (new request, claim, completion) → refetch.
+      const channel = supabase
+        .channel('driver-requests')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'rides' }, () => {
+          if (active) load();
+        })
+        .subscribe();
+      // Safety refetch in case a realtime event is ever missed.
       const t = setInterval(() => {
         if (active) load();
-      }, 12000);
+      }, 20000);
       return () => {
         active = false;
         clearInterval(t);
+        supabase.removeChannel(channel);
       };
     }, [load]),
   );
@@ -97,9 +132,10 @@ export default function RequestsTab() {
     setLocationSheetVisible(true);
   }, []);
 
-  const handleLocationAllow = useCallback(() => {
+  const handleLocationAllow = useCallback(async () => {
     setLocationSheetVisible(false);
-    // TODO: request actual location permission via expo-location
+    const pos = await getCurrentLocation();
+    if (pos) setLocationEnabled(true);
   }, []);
 
   const handleAccept = useCallback((request: RideRequest) => {
@@ -108,21 +144,16 @@ export default function RequestsTab() {
     setShowAcceptModal(true);
   }, []);
 
-  const handleDecline = useCallback((request: RideRequest) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setSelectedRequest(request);
-    setShowDeclineModal(true);
-  }, []);
-
   // Claim the ride in the backend, then move into the chat / active-ride flow.
   const confirmAccept = useCallback(async () => {
     const id = selectedRequest?.id;
     setShowAcceptModal(false);
     if (!id) return;
     try {
-      await acceptRide(id);
+      const ride = await acceptRide(id);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setSelectedRequest(null);
+      setActiveRide(ride); // surfaces it as the tab's "Active" ride
       router.push(`/chat/${id}`);
     } catch (e) {
       setSelectedRequest(null);
@@ -144,7 +175,49 @@ export default function RequestsTab() {
     show({ message: 'Ride declined', tone: 'error' });
   }, [selectedRequest, show]);
 
+  // Resume the active ride: in_progress → the live trip screen, otherwise back
+  // to chat to coordinate / start it.
+  const continueActiveRide = useCallback(() => {
+    if (!activeRide) return;
+    Haptics.selectionAsync();
+    if (activeRide.status === 'in_progress') {
+      router.push({ pathname: '/active-ride', params: { id: activeRide.id } });
+    } else {
+      router.push(`/chat/${activeRide.id}`);
+    }
+  }, [activeRide]);
+
+  const activeStatusLabel =
+    activeRide?.status === 'in_progress'
+      ? 'Trip in progress'
+      : activeRide?.status === 'arrived'
+        ? 'At pickup'
+        : 'Heading to pickup';
+
   const hasRequests = requests.length > 0;
+
+  // Why the request list is empty — drives the empty-state copy/icon.
+  const emptyState: {
+    icon: ComponentProps<typeof Ionicons>['name'];
+    title: string;
+    body: string;
+  } = onBreak
+    ? {
+        icon: 'hand-left-outline',
+        title: "You're on a break",
+        body: "You won't receive new requests until you end your break from the Home tab.",
+      }
+    : !online
+      ? {
+          icon: 'power-outline',
+          title: "You're offline",
+          body: 'Go online from the Home tab to start receiving ride requests.',
+        }
+      : {
+          icon: 'car-outline',
+          title: 'No available rides',
+          body: 'New ride requests from riders will appear here.',
+        };
 
   return (
     <View style={styles.root}>
@@ -153,18 +226,32 @@ export default function RequestsTab() {
       <SafeAreaView edges={['top']}>
         <View style={styles.header}>
           <View style={styles.headerText}>
-            <Text style={styles.title}>Active Requests</Text>
-            <Text style={styles.subtitle}>Respond to requests from riders</Text>
+            <Text style={styles.title}>{activeRide ? 'Active' : 'Available'}</Text>
+            <Text style={styles.subtitle}>
+              {activeRide ? 'Your current ride' : 'Respond to requests from riders'}
+            </Text>
           </View>
-          {/* <Pressable style={styles.filterButton} onPress={handleFilter} hitSlop={6}>
-            <Ionicons name="options-outline" size={16} color={Colors.primary} />
-            <Text style={styles.filterText}>Filter</Text>
-          </Pressable> */}
         </View>
       </SafeAreaView>
 
       {loading ? (
         <RidesSkeleton />
+      ) : activeRide ? (
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          <Entrance delay={0}>
+            <ActiveRideCard
+              riderName={activeRide.rider_name ?? 'Rider'}
+              pickup={activeRide.pickup ?? '—'}
+              dropoff={activeRide.dropoff ?? '—'}
+              price={`₦${(activeRide.fare ?? 0).toLocaleString()}`}
+              statusLabel={activeStatusLabel}
+              onContinue={continueActiveRide}
+            />
+          </Entrance>
+          <Text style={styles.oneRideNote}>
+            You can take a new request once this ride is finished.
+          </Text>
+        </ScrollView>
       ) : hasRequests ? (
         <ScrollView
           contentContainerStyle={styles.scroll}
@@ -172,7 +259,7 @@ export default function RequestsTab() {
           <Entrance delay={0} style={styles.sectionRow}>
             <View style={styles.activePill}>
               <View style={styles.activeDot} />
-              <Text style={styles.activeText}>{visibleRequests.length} Active</Text>
+              <Text style={styles.activeText}>{visibleRequests.length} Available</Text>
             </View>
             <View style={styles.filterChips}>
               <SortFilterChip
@@ -194,15 +281,13 @@ export default function RequestsTab() {
               <Entrance key={request.id} delay={80 + index * 60}>
                 <RideRequestCard
                   name={request.name}
-                  rating={request.rating}
                   price={request.price}
                   distanceMiles={request.distanceMiles}
                   etaMin={request.etaMin}
                   pickup={request.pickup}
                   dropoff={request.dropoff}
                   payment={request.payment}
-                  onAccept={() => handleAccept(request)}
-                  onDecline={() => handleDecline(request)}
+                  onPress={() => handleAccept(request)}
                 />
               </Entrance>
             ))
@@ -211,17 +296,15 @@ export default function RequestsTab() {
       ) : (
         <View style={styles.emptyWrap}>
           <View style={styles.emptyIconCircle}>
-            <Ionicons name="car-outline" size={36} color={Colors.primary} />
+            <Ionicons name={emptyState.icon} size={36} color={Colors.primary} />
           </View>
-          <Text style={styles.emptyTitle}>No active requests</Text>
-          <Text style={styles.emptyBody}>
-            Go online from the Home tab to start receiving ride requests.
-          </Text>
+          <Text style={styles.emptyTitle}>{emptyState.title}</Text>
+          <Text style={styles.emptyBody}>{emptyState.body}</Text>
         </View>
       )}
 
-      {/* Location tip */}
-      {!loading && hasRequests ? (
+      {/* Location tip — only while no active ride and location isn't enabled */}
+      {!loading && !activeRide && hasRequests && !locationEnabled ? (
         <View style={styles.tip}>
           <View style={styles.tipIcon}>
             <Ionicons name="bulb-outline" size={16} color={Colors.primary} />
@@ -242,6 +325,10 @@ export default function RequestsTab() {
         request={selectedRequest}
         onClose={() => setShowAcceptModal(false)}
         onConfirm={confirmAccept}
+        onDecline={() => {
+          setShowAcceptModal(false);
+          setShowDeclineModal(true);
+        }}
       />
 
       <DeclineRideModal
@@ -302,6 +389,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xxl,
     gap: Spacing.lg,
+  },
+  oneRideNote: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.mutedText,
+    textAlign: 'center',
+    paddingHorizontal: Spacing.md,
   },
   sectionRow: {
     flexDirection: 'row',

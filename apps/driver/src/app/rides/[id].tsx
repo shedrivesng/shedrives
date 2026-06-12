@@ -1,34 +1,56 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { getRide, type Ride } from '@shedrives/api';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
-
-import { recentTrips, type PaymentMethod } from '@/data/rides';
-
-const AVATAR = require('@/assets/images/placeholder.webp');
 
 function formatNaira(amount: number): string {
   return `₦${amount.toLocaleString('en-NG')}`;
 }
 
-function methodMeta(method: PaymentMethod): {
-  label: string;
-  icon: 'cash-outline' | 'card-outline';
-} {
-  if (method === 'cash') return { label: 'Paid in cash', icon: 'cash-outline' };
-  return { label: 'Paid via bank transfer', icon: 'card-outline' };
+function timeLabel(iso: string | null): string {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' });
+}
+
+function dateLabel(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 export default function RideDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const trip = recentTrips.find((t) => t.id === id);
+  const [ride, setRide] = useState<Ride | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  if (!trip) {
+  useEffect(() => {
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+    getRide(id)
+      .then((r) => setRide(r))
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+        <StatusBar style="dark" />
+        <ScreenHeader title="Ride Details" onBack={() => router.back()} />
+        <View style={styles.notFound}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!ride) {
     return (
       <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
@@ -44,7 +66,8 @@ export default function RideDetailsScreen() {
     );
   }
 
-  const method = methodMeta(trip.payment.method);
+  const riderName = ride.rider_name ?? 'Rider';
+  const cancelled = ride.status === 'cancelled';
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
@@ -57,25 +80,17 @@ export default function RideDetailsScreen() {
 
         {/* Customer */}
         <View style={styles.customerCard}>
-          <View style={styles.avatarWrap}>
-            <Image source={AVATAR} style={styles.avatar} contentFit="cover" />
-            {trip.riderVerified ? (
-              <View style={styles.verifiedBadge}>
-                <Ionicons name="checkmark" size={11} color={Colors.white} />
-              </View>
-            ) : null}
+          <View style={styles.avatarFallback}>
+            <Ionicons name="person" size={26} color={Colors.primary} />
           </View>
           <View style={styles.customerInfo}>
-            <Text style={styles.customerName}>{trip.riderName}</Text>
-            <View style={styles.ratingRow}>
-              <Ionicons name="star" size={13} color="#f5a623" />
-              <Text style={styles.ratingText}>{trip.rating.toFixed(1)}</Text>
-            </View>
-            <Text style={styles.dateText}>{trip.dateLabel}</Text>
+            <Text style={styles.customerName}>{riderName}</Text>
+            <Text style={styles.dateText}>{dateLabel(ride.created_at)}</Text>
+            {cancelled ? <Text style={styles.cancelledTag}>Cancelled</Text> : null}
           </View>
         </View>
 
-        {/* Route + ticked times */}
+        {/* Route + times */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Route</Text>
           <View style={styles.routeCard}>
@@ -92,22 +107,16 @@ export default function RideDetailsScreen() {
               <View style={styles.routeBlock}>
                 <View style={styles.routeRow}>
                   <Text style={styles.routeLabel}>PICKUP</Text>
-                  <View style={styles.tickedRow}>
-                    <Ionicons name="checkmark-circle" size={14} color={Colors.success} />
-                    <Text style={styles.tickedTime}>{trip.pickedUpAt}</Text>
-                  </View>
+                  <Text style={styles.tickedTime}>{timeLabel(ride.created_at)}</Text>
                 </View>
-                <Text style={styles.routeValue}>{trip.pickup}</Text>
+                <Text style={styles.routeValue}>{ride.pickup ?? '—'}</Text>
               </View>
               <View style={styles.routeBlock}>
                 <View style={styles.routeRow}>
                   <Text style={styles.routeLabel}>DROP OFF</Text>
-                  <View style={styles.tickedRow}>
-                    <Ionicons name="checkmark-circle" size={14} color={Colors.success} />
-                    <Text style={styles.tickedTime}>{trip.droppedOffAt}</Text>
-                  </View>
+                  <Text style={styles.tickedTime}>{timeLabel(ride.ended_at)}</Text>
                 </View>
-                <Text style={styles.routeValue}>{trip.dropoff}</Text>
+                <Text style={styles.routeValue}>{ride.dropoff ?? '—'}</Text>
               </View>
             </View>
           </View>
@@ -119,58 +128,44 @@ export default function RideDetailsScreen() {
             <Ionicons name="time-outline" size={18} color={Colors.primary} />
             <View style={styles.statText}>
               <Text style={styles.statLabel}>Duration</Text>
-              <Text style={styles.statValue}>{trip.durationMin} min</Text>
+              <Text style={styles.statValue}>{ride.duration_min ?? '—'} min</Text>
             </View>
           </View>
           <View style={styles.statCard}>
             <Ionicons name="navigate-outline" size={18} color={Colors.primary} />
             <View style={styles.statText}>
               <Text style={styles.statLabel}>Distance</Text>
-              <Text style={styles.statValue}>{trip.distanceMiles} miles</Text>
+              <Text style={styles.statValue}>
+                {ride.distance_km != null ? `${ride.distance_km.toFixed(1)} km` : '—'}
+              </Text>
             </View>
           </View>
         </View>
 
-        {/* Payment breakdown */}
+        {/* Earnings — riders pay the driver directly in cash */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Payment Breakdown</Text>
+          <Text style={styles.sectionTitle}>Earnings</Text>
           <View style={styles.paymentCard}>
-            <PaymentRow label="Base fare" value={formatNaira(trip.payment.baseFare)} />
             <PaymentRow
-              label="Distance charge"
-              value={formatNaira(trip.payment.distanceCharge)}
-            />
-            <PaymentRow label="Service fee" value={formatNaira(trip.payment.serviceFee)} />
-            <View style={styles.paymentDivider} />
-            <PaymentRow
-              label="You earned"
-              value={formatNaira(trip.payment.total)}
+              label={cancelled ? 'Fare (cancelled)' : 'You earned'}
+              value={formatNaira(ride.fare ?? 0)}
               emphasis
             />
             <View style={styles.methodRow}>
               <View style={styles.methodIconWrap}>
-                <Ionicons name={method.icon} size={16} color={Colors.primary} />
+                <Ionicons name="cash-outline" size={16} color={Colors.primary} />
               </View>
-              <Text style={styles.methodText}>{method.label}</Text>
+              <Text style={styles.methodText}>Paid in cash</Text>
             </View>
           </View>
         </View>
-
-        {/* Help */}
-        <Pressable
-          onPress={() => { /* TODO: open help for this ride */ }}
-          hitSlop={6}
-          style={styles.helpLink}>
-          <Ionicons name="help-buoy-outline" size={16} color={Colors.primary} />
-          <Text style={styles.helpLinkText}>Get help with this ride</Text>
-        </Pressable>
 
         {/* Report */}
         <Pressable
           onPress={() =>
             router.push({
               pathname: '/report-rider',
-              params: { riderName: trip.riderName },
+              params: { riderName, rideId: ride.id, riderId: ride.rider_id ?? '' },
             })
           }
           style={({ pressed }) => [styles.reportBtn, pressed && styles.reportBtnPressed]}>
@@ -250,6 +245,20 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: 28,
   },
+  avatarFallback: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelledTag: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 12,
+    color: Colors.danger,
+    marginTop: 2,
+  },
   verifiedBadge: {
     position: 'absolute',
     right: -2,
@@ -296,7 +305,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: Fonts.bold,
     fontSize: 12,
-    color: Colors.primary,
+    color: Colors.darkGray,
     letterSpacing: 0.8,
     textTransform: 'uppercase',
   },

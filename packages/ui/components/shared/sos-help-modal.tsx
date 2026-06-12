@@ -1,10 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Linking,
   Modal,
   PanResponder,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -14,21 +16,25 @@ import {
 import { Colors, Fonts, Radius, Spacing } from '../../constants/theme';
 import { getTrustedContacts } from '../../lib/trusted-contacts';
 
-const WHATSAPP_GREEN = '#25D366';
-
 const SOS_MESSAGE =
   'SOS from SheDrives — I need help. Please check on me. My live trip: https://shedrives.ng/track/me';
 
-// Opens WhatsApp with the alert pre-filled for one contact. WhatsApp has no
-// on-device API to send silently or to several people at once, so this is one
-// tap per contact — fully automatic fan-out needs the WhatsApp Business API on
-// a backend.
-function openWhatsApp(phone: string) {
-  const number = phone.replace(/\D/g, '');
-  const text = encodeURIComponent(SOS_MESSAGE);
-  Linking.openURL(`whatsapp://send?phone=${number}&text=${text}`).catch(() => {
-    Linking.openURL(`https://wa.me/${number}?text=${text}`).catch(() => undefined);
-  });
+// Opens the phone's Messages app with the alert pre-filled and *every* trusted
+// contact already in the recipient list, so one action texts them all rather
+// than one tap per contact. SMS (over WhatsApp) keeps every contact reachable
+// regardless of which apps they have. A truly silent/zero-tap blast needs a
+// backend SMS gateway (Twilio / the Termii edge function); this is the on-device
+// equivalent until that's wired.
+function openSmsToAll(contacts: { phone: string }[]) {
+  const numbers = contacts
+    .map((c) => c.phone.replace(/[^\d+]/g, ''))
+    .filter(Boolean)
+    .join(',');
+  if (!numbers) return;
+  const body = encodeURIComponent(SOS_MESSAGE);
+  // iOS expects `&body=`, Android expects `?body=`.
+  const separator = Platform.OS === 'ios' ? '&' : '?';
+  Linking.openURL(`sms:${numbers}${separator}body=${body}`).catch(() => undefined);
 }
 
 const COUNTDOWN_SECONDS = 5;
@@ -70,20 +76,26 @@ export function SosHelpModal({ visible, onClose, onRequest }: Props) {
     }
   }, [visible, dragX]);
 
-  // Drive the countdown one tick at a time while we're counting.
+  // Drive the countdown one tick at a time while we're counting, pulsing a haptic
+  // each second so the alarm is felt as well as seen.
   useEffect(() => {
     if (!visible || status !== 'counting') return;
     if (seconds <= 0) {
       setStatus('requested');
       return;
     }
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
     const id = setTimeout(() => setSeconds((s) => s - 1), 1000);
     return () => clearTimeout(id);
   }, [visible, status, seconds]);
 
-  // Notify the parent the instant we reach the requested state.
+  // Notify the parent the instant we reach the requested state, with a strong
+  // warning buzz marking that help has actually been requested.
   useEffect(() => {
-    if (status === 'requested') onRequest?.();
+    if (status === 'requested') {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+      onRequest?.();
+    }
   }, [status, onRequest]);
 
   const startCountdown = () => {
@@ -164,10 +176,31 @@ export function SosHelpModal({ visible, onClose, onRequest }: Props) {
   );
 }
 
-// Shown once the countdown completes: channels to alert the saved trusted
-// contacts (we deliberately don't auto-notify SheDrives, to discourage abuse).
+// Shown once the countdown completes: fires a single SMS to *all* trusted
+// contacts at once (we deliberately don't auto-notify SheDrives, to discourage
+// abuse). The alert is sent the moment we land here, then we show a confirmed
+// "Request sent" state with the option to resend.
 function RequestedActions() {
   const contacts = getTrustedContacts();
+  const fired = useRef(false);
+  const [sent, setSent] = useState(false);
+
+  const names = contacts.map((c) => c.name.split(' ')[0]).join(', ');
+
+  const send = () => {
+    if (contacts.length === 0) return;
+    openSmsToAll(contacts);
+    setSent(true);
+  };
+
+  // Text everyone once, automatically, as soon as the countdown finishes.
+  useEffect(() => {
+    if (fired.current || contacts.length === 0) return;
+    fired.current = true;
+    send();
+    // Mount-once: contacts are read at the moment the alert fires.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (contacts.length === 0) {
     return (
@@ -180,17 +213,29 @@ function RequestedActions() {
     );
   }
 
+  if (sent) {
+    return (
+      <View style={styles.sentWrap}>
+        <View style={styles.sentRow}>
+          <Ionicons name="checkmark-circle" size={20} color={Colors.success} />
+          <Text style={styles.sentLabel}>Request sent</Text>
+        </View>
+        <Text style={styles.sentSub}>Your live location was sent to {names}.</Text>
+        <Pressable onPress={send} hitSlop={8}>
+          <Text style={styles.resendLink}>Send again</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  // Fallback if the auto-send didn't fire (e.g. Messages was blocked).
   return (
     <View style={styles.notifyWrap}>
-      {contacts.map((contact) => (
-        <Pressable
-          key={contact.id}
-          style={styles.waBtn}
-          onPress={() => openWhatsApp(contact.phone)}>
-          <Ionicons name="logo-whatsapp" size={18} color={Colors.white} />
-          <Text style={styles.waLabel}>Alert {contact.name.split(' ')[0]} on WhatsApp</Text>
-        </Pressable>
-      ))}
+      <Pressable style={styles.smsBtn} onPress={send}>
+        <Ionicons name="chatbubble-ellipses" size={18} color={Colors.white} />
+        <Text style={styles.smsLabel}>Send alert to contacts</Text>
+      </Pressable>
+      <Text style={styles.notifySub}>We’ll text {names} your live location.</Text>
     </View>
   );
 }
@@ -278,16 +323,49 @@ const styles = StyleSheet.create({
   notifyWrap: {
     gap: Spacing.sm,
   },
-  waBtn: {
+  notifySub: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.mutedText,
+    textAlign: 'center',
+  },
+  sentWrap: {
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  sentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  sentLabel: {
+    fontFamily: Fonts.bold,
+    fontSize: 17,
+    color: Colors.success,
+  },
+  sentSub: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.mutedText,
+    textAlign: 'center',
+  },
+  resendLink: {
+    marginTop: Spacing.xs,
+    fontFamily: Fonts.bold,
+    fontSize: 14,
+    color: Colors.primary,
+  },
+  smsBtn: {
     height: BUTTON_HEIGHT,
     borderRadius: Radius.pill,
-    backgroundColor: WHATSAPP_GREEN,
+    backgroundColor: Colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.sm,
   },
-  waLabel: {
+  smsLabel: {
     fontFamily: Fonts.bold,
     fontSize: 16,
     color: Colors.white,

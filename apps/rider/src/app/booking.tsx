@@ -18,7 +18,7 @@ import {
 import MapView from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { createRide, getDemoDriver, listRideTypes } from '@shedrives/api';
+import { createRide, listRideTypes } from '@shedrives/api';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
@@ -85,7 +85,7 @@ const PH_REGION = {
 // NOTE: the old flow let the rider pick a driver from a list — that was wrong.
 // Keep the driver as a SUGGESTION here; real assignment happens server-side.
 // ─────────────────────────────────────────────────────────────────────────────
-type Step = 'confirm' | 'ride' | 'order' | 'suggested';
+type Step = 'confirm' | 'ride' | 'order';
 
 function formatNaira(amount: number): string {
   return `₦${amount.toLocaleString('en-NG')}`;
@@ -119,9 +119,6 @@ export default function BookingScreen() {
   const [rideTypesRaw, setRideTypesRaw] = useState<RawRideType[]>([]);
   const [rideTypeId, setRideTypeId] = useState<string>('');
 
-  // The matched driver (seeded demo driver until real matching exists).
-  const [driver, setDriver] = useState<UiDriver | null>(null);
-
   // Pickup defaults to the rider's current location; editable via the modal.
   const [pickup, setPickup] = useState('Locating you…');
   const [pickupCoord, setPickupCoord] = useState<LatLng | null>(null);
@@ -141,23 +138,6 @@ export default function BookingScreen() {
         }));
         setRideTypesRaw(mapped);
         setRideTypeId((cur) => cur || mapped[0]?.id || '');
-      })
-      .catch(() => {});
-
-    getDemoDriver()
-      .then((d) => {
-        if (!d) return;
-        const carModel =
-          [d.vehicle?.manufacturer, d.vehicle?.model].filter(Boolean).join(' ') || 'Vehicle';
-        setDriver({
-          id: d.id,
-          name: d.name,
-          initial: d.name.charAt(0).toUpperCase() || 'D',
-          rating: d.rating ?? 5,
-          waitMins: 4,
-          carModel,
-          topRated: (d.rating ?? 0) >= 4.8,
-        });
       })
       .catch(() => {});
 
@@ -198,14 +178,13 @@ export default function BookingScreen() {
 
   // Step back through the sheet stages; leave the screen from the first stage.
   const handleBack = () => {
-    if (step === 'suggested') setStep('order');
-    else if (step === 'order') setStep('ride');
+    if (step === 'order') setStep('ride');
     else if (step === 'ride') setStep('confirm');
     else router.back();
   };
 
   const handleConfirmRide = async () => {
-    if (!selectedRideType || !driver) return;
+    if (!selectedRideType) return;
     if (isScheduled) {
       if (scheduling) return;
       setScheduling(true);
@@ -222,7 +201,7 @@ export default function BookingScreen() {
           durationMin: tripMinutes ?? selectedRideType.waitMins,
           pickup,
           dropoff: destination,
-          driverName: driver.name,
+          driverName: '',
           pickupCoord: pickupCoord ?? DEFAULT_PICKUP_COORD,
           dropoffCoord: dropoffCoord ?? DEFAULT_DROPOFF_COORD,
         });
@@ -237,7 +216,6 @@ export default function BookingScreen() {
         params: {
           windowLabel: windowLabel ?? 'Scheduled',
           destination,
-          driverName: driver.name,
           fare: String(selectedRideType.priceNgn),
         },
       } as Href);
@@ -279,12 +257,10 @@ export default function BookingScreen() {
       pathname: '/ride-tracking',
       params: {
         rideId,
-        driverId: driver.id,
         rideTypeId: selectedRideType.id,
         pickup,
         destination,
         fare: String(selectedRideType.priceNgn),
-        driverName: driver.name,
       },
     } as Href);
   };
@@ -327,12 +303,6 @@ export default function BookingScreen() {
               pickup={pickup}
               destination={destination}
               rideType={selectedRideType}
-              onConfirm={() => setStep('suggested')}
-            />
-          ) : step === 'suggested' && selectedRideType && driver ? (
-            <SuggestedDriverStep
-              driver={driver}
-              confirmLabel={isScheduled ? 'Schedule ride' : 'Meet your driver'}
               onConfirm={handleConfirmRide}
             />
           ) : (
@@ -416,7 +386,7 @@ function ConfirmStep({
             <Text style={styles.routeValue}>{pickup}</Text>
           </View>
           <View style={styles.routeBlock}>
-            <Text style={styles.routeLabel}>Drop-off{destinationLabel ? ` · ${destinationLabel}` : ''}</Text>
+            <Text style={styles.routeLabel}>Drop-off</Text>
             <Text style={styles.routeValue}>{destination}</Text>
           </View>
         </View>
@@ -864,7 +834,7 @@ const styles = StyleSheet.create({
   routeLabel: {
     fontFamily: Fonts.semiBold,
     fontSize: 11,
-    color: Colors.mutedText,
+    color: Colors.primary,
     letterSpacing: 0.5,
     textTransform: 'uppercase',
   },

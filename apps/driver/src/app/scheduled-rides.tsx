@@ -1,18 +1,19 @@
-import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
+import { useToast } from '@shedrives/ui/components/shared/toast';
+import { EmptyState } from '@shedrives/ui/components/ui/empty-state';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 
 import { ConfirmRideSheet } from '@/components/rides/confirm-ride-sheet';
 import { ScheduledRideCard } from '@/components/rides/scheduled-ride-card';
 import { SortFilterChip } from '@/components/rides/sort-filter-chip';
-import { scheduledRides, type ScheduledRide } from '@/data/scheduled-rides';
+import { claimScheduledRide, getScheduledRides, type ScheduledRide } from '@/data/scheduled-rides';
 
 type SortKey = 'price' | 'distance';
 type SortDir = 'asc' | 'desc';
@@ -21,6 +22,27 @@ export default function ScheduledRidesScreen() {
   const [selected, setSelected] = useState<ScheduledRide | null>(null);
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<SortDir>('asc');
+  const [rides, setRides] = useState<ScheduledRide[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const { show } = useToast();
+
+  useEffect(() => {
+    let active = true;
+    getScheduledRides()
+      .then((data) => {
+        if (active) setRides(data);
+      })
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : 'Could not load scheduled rides.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Tap an inactive chip to sort ascending; tap the active one to flip direction.
   const toggleSort = (key: SortKey) => {
@@ -36,7 +58,7 @@ export default function ScheduledRidesScreen() {
   // within each group when a filter is active.
   const groups = useMemo(() => {
     const map = new Map<string, ScheduledRide[]>();
-    for (const ride of scheduledRides) {
+    for (const ride of rides) {
       const bucket = map.get(ride.dayGroup) ?? [];
       bucket.push(ride);
       map.set(ride.dayGroup, bucket);
@@ -50,18 +72,31 @@ export default function ScheduledRidesScreen() {
       }
     }
     return Array.from(map.entries());
-  }, [sortKey, sortDir]);
+  }, [rides, sortKey, sortDir]);
 
   const openRide = (ride: ScheduledRide) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setSelected(ride);
   };
 
-  const confirmRide = (ride: ScheduledRide) => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  const confirmRide = async (ride: ScheduledRide) => {
     setSelected(null);
-    // TODO: persist accepted ride to the backend once wired up.
-    console.log('Confirmed scheduled ride', ride.id);
+    // Optimistically drop it from the open queue; restore if the claim fails.
+    setRides((prev) => prev.filter((r) => r.id !== ride.id));
+    try {
+      const claimed = await claimScheduledRide(ride.id);
+      if (claimed) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        show({ message: 'Ride confirmed — the rider will see your name.', tone: 'success' });
+      } else {
+        // Lost the race: another driver took it just before us.
+        setRides((prev) => (prev.some((r) => r.id === ride.id) ? prev : [...prev, ride]));
+        show({ message: 'Another driver just took this ride.', tone: 'info' });
+      }
+    } catch {
+      setRides((prev) => (prev.some((r) => r.id === ride.id) ? prev : [...prev, ride]));
+      show({ message: 'Could not confirm the ride. Please try again.', tone: 'error' });
+    }
   };
 
   return (
@@ -89,22 +124,26 @@ export default function ScheduledRidesScreen() {
         />
       </ScrollView>
 
-      {scheduledRides.length === 0 ? (
+      {loading ? (
         <View style={styles.empty}>
-          <Ionicons name="timer-outline" size={48} color={Colors.mutedText} />
-          <Text style={styles.emptyTitle}>No scheduled rides</Text>
-          <Text style={styles.emptyBody}>
-            Ride requests booked ahead of time will show up here.
-          </Text>
+          <ActivityIndicator size="large" color={Colors.primary} />
         </View>
+      ) : error ? (
+        <EmptyState icon="cloud-offline-outline" title="Couldn't load rides" body={error} />
+      ) : rides.length === 0 ? (
+        <EmptyState
+          icon="timer-outline"
+          title="No scheduled rides"
+          body="Ride requests booked ahead of time will show up here."
+        />
       ) : (
         <ScrollView
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}>
-          {groups.map(([day, rides]) => (
+          {groups.map(([day, dayRides]) => (
             <View key={day} style={styles.group}>
               <Text style={styles.groupTitle}>{day}</Text>
-              {rides.map((ride) => (
+              {dayRides.map((ride) => (
                 <ScheduledRideCard
                   key={ride.id}
                   ride={ride}
@@ -159,17 +198,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: Spacing.xl,
     gap: Spacing.sm,
-  },
-  emptyTitle: {
-    fontFamily: Fonts.bold,
-    fontSize: 18,
-    color: Colors.black,
-    marginTop: Spacing.md,
-  },
-  emptyBody: {
-    fontFamily: Fonts.regular,
-    fontSize: 14,
-    color: Colors.mutedText,
-    textAlign: 'center',
   },
 });

@@ -14,7 +14,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { getMyProfile, signOut, type Profile } from "@shedrives/api";
+import { getDriverScore, getMyProfile, signOut, type Profile } from "@shedrives/api";
+import { setTrustedContacts } from "@shedrives/ui/lib/trusted-contacts";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 import { useEmailVerification } from "@shedrives/ui/lib/email-verification";
 
@@ -23,7 +24,6 @@ import {
   profileMenu,
   type ProfileMenuEntry,
 } from "@/data/profile";
-import { driverSidebarStats } from "@/data/sidebar";
 
 const SIDEBAR_WIDTH = Math.min(Dimensions.get("window").width * 0.84, 360);
 
@@ -57,9 +57,12 @@ export function Sidebar({ visible, onClose }: Props) {
     }
   };
 
-  // Load the real driver profile each time the sidebar opens so edits to the
-  // name/avatar on Personal Info show up here too.
+  // Load the real driver profile + score each time the sidebar opens so edits to
+  // the name/avatar on Personal Info show up here too, and the score card matches
+  // the Driver Score detail screen instead of showing demo data.
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [scoreValue, setScoreValue] = useState<number | null>(null);
+  const [completionRate, setCompletionRate] = useState<number | null>(null);
   useEffect(() => {
     if (!visible) return;
     let active = true;
@@ -68,6 +71,17 @@ export function Sidebar({ visible, onClose }: Props) {
         if (active) setProfile(p);
       })
       .catch(() => {});
+    getDriverScore()
+      .then((s) => {
+        if (!active) return;
+        setScoreValue(s.value);
+        setCompletionRate(s.factors.find((f) => f.id === "completion")?.percent ?? 0);
+      })
+      .catch(() => {
+        if (!active) return;
+        setScoreValue(0);
+        setCompletionRate(0);
+      });
     return () => {
       active = false;
     };
@@ -102,6 +116,7 @@ export function Sidebar({ visible, onClose }: Props) {
     setProfile(null);
     setEmail("");
     setVerified(false);
+    setTrustedContacts([]); // don't leak this driver's SOS contacts into the next session
     router.replace("/welcome" as Href);
   };
 
@@ -163,7 +178,7 @@ export function Sidebar({ visible, onClose }: Props) {
                 style={styles.statCard}
                 onPress={() => navigateTo('/driver-score')}>
                 <Text style={styles.statValueDanger}>
-                  {driverSidebarStats.driverScore.value}
+                  {scoreValue == null ? "0" : `${scoreValue}%`}
                 </Text>
                 <View style={styles.statLabelRow}>
                   <Text style={styles.statLabel}>Driver score</Text>
@@ -178,7 +193,7 @@ export function Sidebar({ visible, onClose }: Props) {
                 style={styles.statCard}
                 onPress={() => navigateTo('/star-rating')}>
                 <Text style={styles.statValue}>
-                  {profile?.rating != null ? profile.rating.toFixed(1) : 'New'}
+                  {(profile?.rating ?? 0).toFixed(1)}
                 </Text>
                 <View style={styles.statLabelRow}>
                   <Text style={styles.statLabel}>Star rating</Text>
@@ -191,17 +206,19 @@ export function Sidebar({ visible, onClose }: Props) {
               </Pressable>
             </View>
 
-            <Pressable style={styles.statCardWide}>
+            <Pressable
+              style={styles.statCardWide}
+              onPress={() => navigateTo('/driver-score')}>
               <Text style={styles.statValue}>
-                {driverSidebarStats.acceptanceRate}
+                {completionRate == null ? "0%" : `${completionRate}%`}
               </Text>
               <View style={styles.statLabelRow}>
-                <Text style={styles.statLabel}>Acceptance rate</Text>
-                {/* <Ionicons
+                <Text style={styles.statLabel}>Completion rate</Text>
+                <Ionicons
                   name="chevron-forward"
                   size={14}
                   color={Colors.mutedText}
-                /> */}
+                />
               </View>
             </Pressable>
 
@@ -397,7 +414,7 @@ const styles = StyleSheet.create({
   },
   menuTitle: {
     flex: 1,
-    fontFamily: Fonts.bold,
+    // fontFamily: Fonts.semiBold,
     fontSize: 16,
     color: Colors.black,
   },

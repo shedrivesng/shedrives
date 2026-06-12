@@ -1,7 +1,16 @@
+import {
+  getDriverEarnings,
+  getPayoutAccount,
+  savePayoutAccount,
+  type EarningsRange,
+  type PayoutAccount,
+} from "@shedrives/api";
+import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -21,7 +30,6 @@ import {
   type FilterChipOption,
 } from "@/components/payments/filter-chip";
 import { PayoutAccountSheet } from "@/components/payments/payout-account-sheet";
-import { paymentSummary } from "@/data/payment";
 
 function formatNaira(amount: number): string {
   return `₦${amount.toLocaleString("en-NG", {
@@ -39,40 +47,72 @@ const FILTER_OPTIONS: FilterChipOption[] = [
   { id: "last6Months", label: "Last 6 months" },
 ];
 
-// Mock data for pie chart
-const EARNINGS_DATA = [
-  { label: "Completed Rides", value: 18850, color: "#ff1493" },
-  { label: "Bonuses", value: 4000, color: "#ff69b4" },
-  { label: "Tips", value: 2000, color: "#ffb3d9" },
-];
-
-// Dummy payout account data
-const DUMMY_PAYOUT_ACCOUNT = {
-  bankName: "GTBank",
-  accountNumber: "0123456789",
-  accountName: "Mary Okafor",
-};
+// Slice colours for the earnings-by-ride-type pie, cycled in order.
+const SLICE_COLORS = ["#ff1493", "#ff69b4", "#ffb3d9", "#c71585", "#ff85c2"];
 
 export default function PaymentScreen() {
-  const [selectedFilter, setSelectedFilter] = useState("today");
+  const [selectedFilter, setSelectedFilter] = useState<EarningsRange>("today");
   const [sheetVisible, setSheetVisible] = useState(false);
-  const [payoutAccount, setPayoutAccount] = useState(DUMMY_PAYOUT_ACCOUNT);
+  // null = not yet loaded or no account on file (drivers add one below).
+  const [payoutAccount, setPayoutAccount] = useState<PayoutAccount | null>(null);
+  const [earnings, setEarnings] = useState<{
+    total: number;
+    completedRides: number;
+    pie: { label: string; value: number; color: string }[];
+  } | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const handleSavePayoutAccount = useCallback(
-    (data: {
-      bankName: string;
-      accountNumber: string;
-      accountName: string;
-    }) => {
-      setPayoutAccount(data);
-    },
-    [],
-  );
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    getDriverEarnings(selectedFilter)
+      .then((data) => {
+        if (cancelled) return;
+        setEarnings({
+          total: data.total,
+          completedRides: data.completedRides,
+          pie: data.byType.map((slice, i) => ({
+            ...slice,
+            color: SLICE_COLORS[i % SLICE_COLORS.length],
+          })),
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setEarnings({ total: 0, completedRides: 0, pie: [] });
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedFilter]);
 
-  const totalEarnings = EARNINGS_DATA.reduce(
-    (sum, item) => sum + item.value,
-    0,
-  );
+  // Load the driver's saved payout account (null until they add one).
+  useEffect(() => {
+    let cancelled = false;
+    getPayoutAccount()
+      .then((acc) => {
+        if (!cancelled) setPayoutAccount(acc);
+      })
+      .catch(() => {
+        /* non-fatal: treat as "no account yet" so the add prompt shows */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleSavePayoutAccount = useCallback((data: PayoutAccount) => {
+    // Optimistic: reflect immediately, then persist.
+    setPayoutAccount(data);
+    savePayoutAccount(data).catch(() => {
+      /* the sheet already closed; a failed write surfaces on next reload */
+    });
+  }, []);
+
+  const totalEarnings = earnings?.total ?? 0;
+  const hasBreakdown = (earnings?.pie.length ?? 0) > 0;
 
   return (
     <SafeAreaView style={styles.root} edges={["top", "bottom"]}>
@@ -90,14 +130,18 @@ export default function PaymentScreen() {
           <FilterChip
             options={FILTER_OPTIONS}
             selectedId={selectedFilter}
-            onSelect={setSelectedFilter}
+            onSelect={(id) => setSelectedFilter(id as EarningsRange)}
           />
 
           {/* Earnings Summary Card */}
           <View style={styles.summaryCard}>
             <Text style={styles.summaryLabel}>TOTAL EARNINGS</Text>
+            <Text style={styles.summaryAmount}>
+              {loading ? "—" : formatNaira(totalEarnings)}
+            </Text>
             <Text style={styles.summaryDetail}>
-              Based on {paymentSummary.completedRides} completed rides. Riders
+              Based on {earnings?.completedRides ?? 0} completed{" "}
+              {(earnings?.completedRides ?? 0) === 1 ? "ride" : "rides"}. Riders
               pay you directly — SheDrives does not hold this money.
             </Text>
           </View>
@@ -105,42 +149,74 @@ export default function PaymentScreen() {
           {/* Pie Chart Analytics */}
           <View style={styles.analyticsSection}>
             <Text style={styles.sectionTitle}>Earnings Breakdown</Text>
-            <EarningsPieChart
-              data={EARNINGS_DATA}
-              centerAmount={formatNaira(totalEarnings)}
-              size={200}
-            />
+            {loading ? (
+              <ActivityIndicator color={Colors.primary} style={styles.loader} />
+            ) : hasBreakdown ? (
+              <EarningsPieChart
+                data={earnings!.pie}
+                centerAmount={formatNaira(totalEarnings)}
+                size={200}
+              />
+            ) : (
+              <Text style={styles.emptyText}>
+                No completed rides in this period yet.
+              </Text>
+            )}
           </View>
 
           {/* Payout Account Section */}
           <View style={styles.payoutSection}>
             <View style={styles.payoutHeader}>
               <Text style={styles.sectionTitle}>Payout Account</Text>
-              <Pressable
-                onPress={() => setSheetVisible(true)}
-                style={styles.changeButton}>
-                <Text style={styles.changeButtonText}>Change</Text>
-              </Pressable>
+              {payoutAccount ? (
+                <Pressable
+                  onPress={() => setSheetVisible(true)}
+                  style={styles.changeButton}>
+                  <Text style={styles.changeButtonText}>Change</Text>
+                </Pressable>
+              ) : null}
             </View>
 
-            <View style={styles.payoutDetails}>
-              <View style={styles.payoutRow}>
-                <Text style={styles.payoutLabel}>Bank</Text>
-                <Text style={styles.payoutValue}>{payoutAccount.bankName}</Text>
+            {payoutAccount ? (
+              <View style={styles.payoutDetails}>
+                <View style={styles.payoutRow}>
+                  <Text style={styles.payoutLabel}>Bank</Text>
+                  <Text style={styles.payoutValue}>{payoutAccount.bankName}</Text>
+                </View>
+                <View style={styles.payoutRow}>
+                  <Text style={styles.payoutLabel}>Account Number</Text>
+                  <Text style={styles.payoutValue}>
+                    {payoutAccount.accountNumber}
+                  </Text>
+                </View>
+                <View style={styles.payoutRow}>
+                  <Text style={styles.payoutLabel}>Account Name</Text>
+                  <Text style={styles.payoutValue}>
+                    {payoutAccount.accountName}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.payoutRow}>
-                <Text style={styles.payoutLabel}>Account Number</Text>
-                <Text style={styles.payoutValue}>
-                  {payoutAccount.accountNumber}
-                </Text>
-              </View>
-              <View style={styles.payoutRow}>
-                <Text style={styles.payoutLabel}>Account Name</Text>
-                <Text style={styles.payoutValue}>
-                  {payoutAccount.accountName}
-                </Text>
-              </View>
-            </View>
+            ) : (
+              <Pressable
+                style={styles.addAccountCard}
+                onPress={() => setSheetVisible(true)}>
+                <View style={styles.addAccountIcon}>
+                  <Ionicons name="add" size={22} color={Colors.primary} />
+                </View>
+                <View style={styles.addAccountText}>
+                  <Text style={styles.addAccountTitle}>Add a payout account</Text>
+                  <Text style={styles.addAccountBody}>
+                    Tell riders where to pay you. Add your bank account to get
+                    started.
+                  </Text>
+                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={20}
+                  color={Colors.mutedText}
+                />
+              </Pressable>
+            )}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -149,9 +225,9 @@ export default function PaymentScreen() {
       <PayoutAccountSheet
         visible={sheetVisible}
         onClose={() => setSheetVisible(false)}
-        initialBankName={payoutAccount.bankName}
-        initialAccountNumber={payoutAccount.accountNumber}
-        initialAccountName={payoutAccount.accountName}
+        initialBankName={payoutAccount?.bankName ?? ""}
+        initialAccountNumber={payoutAccount?.accountNumber ?? ""}
+        initialAccountName={payoutAccount?.accountName ?? ""}
         onSave={handleSavePayoutAccount}
       />
     </SafeAreaView>
@@ -183,12 +259,27 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     color: Colors.mutedText,
   },
+  summaryAmount: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 32,
+    color: Colors.black,
+    marginTop: 2,
+  },
   summaryDetail: {
     fontFamily: Fonts.regular,
     fontSize: 13,
     lineHeight: 19,
     color: Colors.mutedText,
     marginTop: 6,
+  },
+  loader: {
+    paddingVertical: Spacing.xl,
+  },
+  emptyText: {
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    color: Colors.mutedText,
+    paddingVertical: Spacing.lg,
   },
   analyticsSection: {
     paddingHorizontal: Spacing.xl,
@@ -197,7 +288,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: Fonts.bold,
     fontSize: 18,
-    color: Colors.black,
+    color: Colors.darkGray,
   },
   payoutSection: {
     paddingHorizontal: Spacing.xl,
@@ -237,5 +328,36 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.semiBold,
     fontSize: 13,
     color: Colors.black,
+  },
+  addAccountCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    backgroundColor: Colors.pillBackground,
+    borderRadius: Radius.lg,
+    padding: Spacing.lg,
+  },
+  addAccountIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.white,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  addAccountText: {
+    flex: 1,
+    gap: 2,
+  },
+  addAccountTitle: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 15,
+    color: Colors.black,
+  },
+  addAccountBody: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Colors.mutedText,
   },
 });

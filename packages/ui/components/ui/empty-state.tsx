@@ -17,7 +17,7 @@ export function EmptyState({ icon, title, body, actionLabel, onAction }: Props) 
   return (
     <View style={styles.root}>
       <View style={styles.iconCircle}>
-        <Ionicons name={icon} size={30} color={Colors.primary} />
+        <Ionicons name={icon} size={40} color={Colors.primary} />
       </View>
       <Text style={styles.title}>{title}</Text>
       {body ? <Text style={styles.body}>{body}</Text> : null}
@@ -43,7 +43,7 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: Colors.pillBackground,
+    // backgroundColor: Colors.pillBackground,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Spacing.sm,

@@ -3,7 +3,8 @@ import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
@@ -11,163 +12,206 @@ import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import {
+  displayStatus,
+  formatJoined,
   formatNaira,
+  getMyReferral,
+  listMyReferrals,
   referralProgram,
-  referredDrivers,
   subscribedCount,
+  type MyReferral,
   type ReferredDriver,
 } from '@/data/referrals';
 
 const STEPS = [
   'Share your code with drivers you know.',
   'They sign up to drive and subscribe to a plan.',
-  `Once ${referralProgram.required} referrals subscribe, your bonus unlocks.`,
+  `Unlock bonus after ${referralProgram.required} subscribed referrals`,
 ];
+
+// Visual treatment per referee status.
+const STATUS_META = {
+  subscribed: { label: 'Subscribed', color: Colors.success, bg: '#E7F6EC', icon: 'checkmark-circle' },
+  approved: { label: 'Approved', color: Colors.primary, bg: Colors.pillBackground, icon: 'shield-checkmark' },
+  pending: { label: 'Under review', color: Colors.mutedText, bg: Colors.lightGray, icon: 'time-outline' },
+  rejected: { label: 'Rejected', color: Colors.danger, bg: '#FDECEC', icon: 'close-circle' },
+} as const;
 
 export default function ReferDriversScreen() {
   const toast = useToast();
-  const done = subscribedCount();
+  const [referral, setReferral] = useState<MyReferral | null>(null);
+  const [drivers, setDrivers] = useState<ReferredDriver[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([getMyReferral(), listMyReferrals()])
+      .then(([ref, list]) => {
+        if (!active) return;
+        setReferral(ref);
+        setDrivers(list);
+      })
+      .catch(() => {
+        /* leave empty; the screen renders its no-code / no-referrals states */
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const done = subscribedCount(drivers);
   const goal = referralProgram.required;
   const progress = Math.min(1, done / goal);
 
   const copyCode = async () => {
-    await Clipboard.setStringAsync(referralProgram.code);
+    if (!referral) return;
+    await Clipboard.setStringAsync(referral.code);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     toast.show({ message: 'Referral code copied', tone: 'success' });
   };
 
   const shareInvite = () => {
+    if (!referral) return;
     Share.share({
       message:
         `Drive with SheDrives and earn on your own schedule. ` +
-        `Use my code ${referralProgram.code} when you sign up: ${referralProgram.inviteLink}`,
+        `Use my code ${referral.code} when you sign up: ${referral.inviteLink}`,
     });
   };
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
       <StatusBar style="dark" />
-      <ScreenHeader title="Invite & earn" onBack={() => router.back()} />
+      <ScreenHeader title="Invite & Earn" onBack={() => router.back()} />
 
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}>
-        {/* Hero */}
-        <View style={styles.hero}>
-          <View style={styles.heroIcon}>
-            <Ionicons name="gift" size={28} color={Colors.primary} />
-          </View>
-          <Text style={styles.heroAmount}>{formatNaira(referralProgram.bonusAmount)}</Text>
-          <Text style={styles.heroSubtitle}>
-            Refer {goal} drivers who subscribe and earn a bonus.
-          </Text>
+      {loading ? (
+        <View style={styles.loadingBox}>
+          <ActivityIndicator size="large" color={Colors.primary} />
         </View>
-
-        {/* Progress */}
-        <View style={styles.progressCard}>
-          <View style={styles.progressTop}>
-            <Text style={styles.progressLabel}>Your progress</Text>
-            <Text style={styles.progressCount}>
-              {done} of {goal}
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}>
+          {/* Hero */}
+          <View style={styles.hero}>
+            <View style={styles.heroIcon}>
+              <Ionicons name="gift" size={28} color={Colors.primary} />
+            </View>
+            <Text style={styles.heroAmount}>{formatNaira(referralProgram.bonusAmount)}</Text>
+            <Text style={styles.heroSubtitle}>
+              Refer {goal} drivers who subscribe and earn a bonus.
             </Text>
           </View>
-          <View style={styles.track}>
-            <View style={[styles.fill, { width: `${progress * 100}%` }]} />
-          </View>
-          <Text style={styles.progressHint}>
-            {done >= goal
-              ? 'You hit the goal — your bonus is on the way!'
-              : `${goal - done} more subscribed ${goal - done === 1 ? 'referral' : 'referrals'} to go.`}
-          </Text>
-        </View>
 
-        {/* How it works */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>How it works</Text>
-          <View style={styles.stepsCard}>
-            {STEPS.map((step, i) => (
-              <View key={step} style={[styles.stepRow, i > 0 && styles.stepRowBorder]}>
-                <View style={styles.stepNum}>
-                  <Text style={styles.stepNumText}>{i + 1}</Text>
-                </View>
-                <Text style={styles.stepText}>{step}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-
-        {/* Referral code */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Your referral code</Text>
-          <View style={styles.codeCard}>
-            <View style={styles.codeRow}>
-              <Text style={styles.codeText}>{referralProgram.code}</Text>
-              <Pressable
-                onPress={copyCode}
-                hitSlop={8}
-                style={({ pressed }) => [styles.copyBtn, pressed && styles.pressed]}>
-                <Ionicons name="copy-outline" size={16} color={Colors.primary} />
-                <Text style={styles.copyText}>Copy</Text>
-              </Pressable>
-            </View>
-            <Pressable
-              onPress={shareInvite}
-              style={({ pressed }) => [styles.shareBtn, pressed && styles.pressed]}>
-              <Ionicons name="share-social-outline" size={18} color={Colors.white} />
-              <Text style={styles.shareText}>Share invite link</Text>
-            </Pressable>
-          </View>
-        </View>
-
-        {/* Referred list */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            People you&apos;ve referred ({referredDrivers.length})
-          </Text>
-          {referredDrivers.length === 0 ? (
-            <View style={styles.empty}>
-              <View style={styles.emptyIcon}>
-                <Ionicons name="people-outline" size={28} color={Colors.mutedText} />
-              </View>
-              <Text style={styles.emptyTitle}>No referrals yet</Text>
-              <Text style={styles.emptyBody}>
-                Share your code to start inviting drivers. They&apos;ll show up
-                here once they sign up.
+          {/* Progress */}
+          <View style={styles.progressCard}>
+            <View style={styles.progressTop}>
+              <Text style={styles.progressLabel}>Your progress</Text>
+              <Text style={styles.progressCount}>
+                {done} of {goal}
               </Text>
             </View>
-          ) : (
-            <View style={styles.referList}>
-              {referredDrivers.map((driver) => (
-                <ReferredRow key={driver.id} driver={driver} />
+            <View style={styles.track}>
+              <View style={[styles.fill, { width: `${progress * 100}%` }]} />
+            </View>
+            <Text style={styles.progressHint}>
+              {done >= goal
+                ? 'You hit the goal — your bonus is on the way!'
+                : `${goal - done} more subscribed ${goal - done === 1 ? 'referral' : 'referrals'} to go.`}
+            </Text>
+          </View>
+
+          {/* How it works */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>How it works</Text>
+            <View style={styles.stepsCard}>
+              {STEPS.map((step, i) => (
+                <View key={step} style={[styles.stepRow, i > 0 && styles.stepRowBorder]}>
+                  <View style={styles.stepNum}>
+                    <Text style={styles.stepNumText}>{i + 1}</Text>
+                  </View>
+                  <Text style={styles.stepText}>{step}</Text>
+                </View>
               ))}
             </View>
-          )}
-        </View>
-      </ScrollView>
+          </View>
+
+          {/* Referral code */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Your referral code</Text>
+            {referral ? (
+              <View style={styles.codeCard}>
+                <View style={styles.codeRow}>
+                  <Text style={styles.codeText}>{referral.code}</Text>
+                  <Pressable
+                    onPress={copyCode}
+                    hitSlop={8}
+                    style={({ pressed }) => [styles.copyBtn, pressed && styles.pressed]}>
+                    <Ionicons name="copy-outline" size={16} color={Colors.primary} />
+                    <Text style={styles.copyText}>Copy</Text>
+                  </Pressable>
+                </View>
+                <Pressable
+                  onPress={shareInvite}
+                  style={({ pressed }) => [styles.shareBtn, pressed && styles.pressed]}>
+                  <Ionicons name="share-social-outline" size={18} color={Colors.white} />
+                  <Text style={styles.shareText}>Share invite link</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={styles.codeCard}>
+                <Text style={styles.noCodeText}>
+                  Your referral code will appear here once your driver account is set up.
+                </Text>
+              </View>
+            )}
+          </View>
+
+          {/* Referred list */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>People you&apos;ve referred ({drivers.length})</Text>
+            {drivers.length === 0 ? (
+              <View style={styles.empty}>
+                <View style={styles.emptyIcon}>
+                  <Ionicons name="people-outline" size={28} color={Colors.mutedText} />
+                </View>
+                <Text style={styles.emptyTitle}>No referrals yet</Text>
+                <Text style={styles.emptyBody}>
+                  Share your code to start inviting drivers. They&apos;ll show up here once they
+                  sign up.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.referList}>
+                {drivers.map((driver) => (
+                  <ReferredRow key={driver.id} driver={driver} />
+                ))}
+              </View>
+            )}
+          </View>
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
 
 function ReferredRow({ driver }: { driver: ReferredDriver }) {
-  const subscribed = driver.status === 'subscribed';
+  const meta = STATUS_META[displayStatus(driver)];
   return (
     <View style={styles.referRow}>
       <View style={styles.referAvatar}>
-        <Text style={styles.referInitial}>{driver.name.charAt(0)}</Text>
+        <Text style={styles.referInitial}>{driver.fullName.charAt(0)}</Text>
       </View>
       <View style={styles.referInfo}>
-        <Text style={styles.referName}>{driver.name}</Text>
-        <Text style={styles.referJoined}>{driver.joinedLabel}</Text>
+        <Text style={styles.referName}>{driver.fullName}</Text>
+        <Text style={styles.referJoined}>{formatJoined(driver.createdAt)}</Text>
       </View>
-      <View style={[styles.statusPill, subscribed ? styles.statusSubscribed : styles.statusPending]}>
-        <Ionicons
-          name={subscribed ? 'checkmark-circle' : 'time-outline'}
-          size={13}
-          color={subscribed ? Colors.success : Colors.mutedText}
-        />
-        <Text style={[styles.statusText, { color: subscribed ? Colors.success : Colors.mutedText }]}>
-          {subscribed ? 'Subscribed' : 'Pending'}
-        </Text>
+      <View style={[styles.statusPill, { backgroundColor: meta.bg }]}>
+        <Ionicons name={meta.icon} size={13} color={meta.color} />
+        <Text style={[styles.statusText, { color: meta.color }]}>{meta.label}</Text>
       </View>
     </View>
   );
@@ -177,6 +221,11 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: Colors.white,
+  },
+  loadingBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scroll: {
     paddingHorizontal: Spacing.xl,
@@ -255,7 +304,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: Fonts.bold,
     fontSize: 12,
-    color: Colors.primary,
+    color: Colors.darkGray,
     letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
@@ -311,6 +360,12 @@ const styles = StyleSheet.create({
     fontSize: 24,
     letterSpacing: 3,
     color: Colors.black,
+  },
+  noCodeText: {
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    lineHeight: 20,
+    color: Colors.mutedText,
   },
   copyBtn: {
     flexDirection: 'row',
@@ -389,12 +444,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.sm,
     paddingVertical: 6,
     borderRadius: Radius.pill,
-  },
-  statusSubscribed: {
-    backgroundColor: '#E7F6EC',
-  },
-  statusPending: {
-    backgroundColor: Colors.lightGray,
   },
   statusText: {
     fontFamily: Fonts.bold,

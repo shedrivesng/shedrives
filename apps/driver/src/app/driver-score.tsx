@@ -1,16 +1,56 @@
+import { getDriverScore, type DriverScore, type ScoreFactor } from '@shedrives/api';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
-import { driverScore, type ScoreFactor } from '@/data/performance';
-
 export default function DriverScoreScreen() {
-  const isWarning = driverScore.status === 'warning';
+  const [score, setScore] = useState<DriverScore | null>(null);
+
+  // Fetch the live score on mount; fall back to a zeroed score on error so the
+  // screen still renders something coherent.
+  useEffect(() => {
+    let cancelled = false;
+    getDriverScore()
+      .then((data) => {
+        if (!cancelled) setScore(data);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setScore({
+            value: 0,
+            status: 'warning',
+            statusLabel: 'Getting started',
+            summary:
+              'Your driver score reflects how reliably you complete rides and how riders rate you.',
+            factors: [],
+            tips: [],
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!score) {
+    return (
+      <SafeAreaView style={styles.root} edges={['top']}>
+        <StatusBar style="dark" />
+        <ScreenHeader title="Driver score" onBack={() => router.back()} />
+        <View style={styles.loading}>
+          <ActivityIndicator color={Colors.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const isWarning = score.status === 'warning';
   const accent = isWarning ? Colors.danger : Colors.success;
 
   return (
@@ -24,7 +64,7 @@ export default function DriverScoreScreen() {
         {/* Score gauge */}
         <View style={styles.gaugeBlock}>
           <View style={[styles.ring, { borderColor: accent }]}>
-            <Text style={[styles.ringValue, { color: accent }]}>{driverScore.value}</Text>
+            <Text style={[styles.ringValue, { color: accent }]}>{score.value}</Text>
             <Text style={styles.ringOutOf}>out of 100</Text>
           </View>
           <View style={[styles.statusPill, { backgroundColor: isWarning ? '#FDECEC' : '#E7F6EC' }]}>
@@ -33,17 +73,17 @@ export default function DriverScoreScreen() {
               size={15}
               color={accent}
             />
-            <Text style={[styles.statusText, { color: accent }]}>{driverScore.statusLabel}</Text>
+            <Text style={[styles.statusText, { color: accent }]}>{score.statusLabel}</Text>
           </View>
         </View>
 
-        <Text style={styles.summary}>{driverScore.summary}</Text>
+        <Text style={styles.summary}>{score.summary}</Text>
 
         {/* Factor breakdown */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>What makes up your score</Text>
           <View style={styles.factorList}>
-            {driverScore.factors.map((factor) => (
+            {score.factors.map((factor) => (
               <FactorRow key={factor.id} factor={factor} />
             ))}
           </View>
@@ -53,7 +93,7 @@ export default function DriverScoreScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>How to improve</Text>
           <View style={styles.tipsCard}>
-            {driverScore.tips.map((tip, i) => (
+            {score.tips.map((tip, i) => (
               <View key={tip} style={[styles.tipRow, i > 0 && styles.tipRowBorder]}>
                 <View style={styles.tipBullet}>
                   <Ionicons name="arrow-up" size={13} color={Colors.primary} />
@@ -90,6 +130,11 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: Colors.white,
+  },
+  loading: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scroll: {
     paddingHorizontal: Spacing.xl,
@@ -144,7 +189,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: Fonts.bold,
     fontSize: 12,
-    color: Colors.primary,
+    color: Colors.darkGray,
     letterSpacing: 0.8,
     textTransform: 'uppercase',
   },

@@ -6,7 +6,6 @@ import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
 
 type Props = {
   name: string;
-  rating: number;
   price: string;
   distanceMiles: string;
   etaMin: number;
@@ -15,13 +14,12 @@ type Props = {
   payment: string;
   // Short tag in the top-left of the card (e.g. "Nearest").
   tag?: string;
-  onAccept: () => void;
-  onDecline: () => void;
+  // Tapping the card opens the accept sheet (where accept/decline happen).
+  onPress: () => void;
 };
 
 export function RideRequestCard({
   name,
-  rating,
   price,
   distanceMiles,
   etaMin,
@@ -29,99 +27,76 @@ export function RideRequestCard({
   dropoff,
   payment,
   tag = 'Nearest',
-  onAccept,
-  onDecline,
+  onPress,
 }: Props) {
-  const acceptPress = useAnimatedPress();
-  const declinePress = useAnimatedPress();
+  const press = useAnimatedPress(0.98);
 
   return (
-    <View style={styles.card}>
-      {/* Tags */}
-      <View style={styles.tagRow}>
-        <View style={styles.tagPill}>
-          <Ionicons name="location" size={12} color={Colors.primary} />
-          <Text style={styles.tagText}>{tag}</Text>
-        </View>
-        <View style={styles.paymentPill}>
-          <Text style={styles.paymentText}>{payment}</Text>
-        </View>
-      </View>
-
-      {/* Rider + price */}
-      <View style={styles.headRow}>
-        <View style={styles.person}>
-          <View style={styles.avatar}>
-            <Ionicons name="person" size={20} color={Colors.primary} />
+    <Animated.View style={press.style}>
+      <Pressable
+        style={styles.card}
+        onPress={onPress}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}>
+        {/* Tags */}
+        <View style={styles.tagRow}>
+          <View style={styles.tagPill}>
+            <Ionicons name="location" size={12} color={Colors.primary} />
+            <Text style={styles.tagText}>{tag}</Text>
           </View>
-          <View style={styles.personText}>
-            <Text style={styles.name}>{name}</Text>
-            <View style={styles.ratingRow}>
-              <Ionicons name="star" size={12} color="#f5a623" />
-              <Text style={styles.rating}>{rating.toFixed(1)}</Text>
+          <View style={styles.paymentPill}>
+            <Text style={styles.paymentText}>{payment}</Text>
+          </View>
+        </View>
+
+        {/* Rider + price */}
+        <View style={styles.headRow}>
+          <View style={styles.person}>
+            <View style={styles.avatar}>
+              <Ionicons name="person" size={20} color={Colors.primary} />
+            </View>
+            <View style={styles.personText}>
+              <Text style={styles.name}>{name}</Text>
             </View>
           </View>
+          <Text style={styles.price}>{price}</Text>
         </View>
-        <Text style={styles.price}>{price}</Text>
-      </View>
 
-      {/* Route */}
-      <View style={styles.route}>
-        <View style={styles.routeItem}>
-          <Ionicons name="ellipse" size={10} color={Colors.primary} />
-          <Text style={styles.routeText} numberOfLines={1}>
-            {pickup}
-          </Text>
-        </View>
-        <View style={styles.routeItem}>
-          <Ionicons name="ellipse" size={10} color={Colors.mutedText} />
-          <Text style={styles.routeText} numberOfLines={1}>
-            {dropoff}
-          </Text>
-        </View>
-      </View>
-
-      {/* Meta + actions */}
-      <View style={styles.footer}>
-        <View style={styles.meta}>
-          <View style={styles.metaItem}>
-            <Ionicons name="navigate-outline" size={14} color={Colors.primary} />
-            <Text style={styles.metaDistance}>{distanceMiles}km away</Text>
+        {/* Route */}
+        <View style={styles.route}>
+          <View style={styles.routeItem}>
+            <Ionicons name="ellipse" size={10} color={Colors.primary} />
+            <Text style={styles.routeText} numberOfLines={1}>
+              {pickup}
+            </Text>
           </View>
-          <View style={styles.metaItem}>
-            <Ionicons name="time-outline" size={14} color={Colors.mutedText} />
-            <Text style={styles.metaTime}>{etaMin} min</Text>
+          <View style={styles.routeItem}>
+            <Ionicons name="ellipse" size={10} color={Colors.mutedText} />
+            <Text style={styles.routeText} numberOfLines={1}>
+              {dropoff}
+            </Text>
           </View>
         </View>
 
-        <View style={styles.actions}>
-          <View style={styles.action}>
-            <Animated.View style={acceptPress.style}>
-              <Pressable
-                style={styles.accept}
-                onPress={onAccept}
-                onPressIn={acceptPress.onPressIn}
-                onPressOut={acceptPress.onPressOut}>
-                <Ionicons name="checkmark" size={20} color={Colors.white} />
-              </Pressable>
-            </Animated.View>
-            <Text style={styles.actionLabel}>Accept</Text>
+        {/* Meta */}
+        <View style={styles.footer}>
+          <View style={styles.meta}>
+            <View style={styles.metaItem}>
+              <Ionicons name="navigate-outline" size={14} color={Colors.primary} />
+              <Text style={styles.metaDistance}>{distanceMiles}km away</Text>
+            </View>
+            <View style={styles.metaItem}>
+              <Ionicons name="time-outline" size={14} color={Colors.mutedText} />
+              <Text style={styles.metaTime}>{etaMin} min</Text>
+            </View>
           </View>
-          <View style={styles.action}>
-            <Animated.View style={declinePress.style}>
-              <Pressable
-                style={styles.decline}
-                onPress={onDecline}
-                onPressIn={declinePress.onPressIn}
-                onPressOut={declinePress.onPressOut}>
-                <Ionicons name="close" size={20} color={Colors.darkGray} />
-              </Pressable>
-            </Animated.View>
-            <Text style={styles.actionLabel}>Decline</Text>
+          <View style={styles.tapHint}>
+            <Text style={styles.tapHintText}>Tap to respond</Text>
+            <Ionicons name="chevron-forward" size={14} color={Colors.primary} />
           </View>
         </View>
-      </View>
-    </View>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -250,6 +225,16 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.medium,
     fontSize: 13,
     color: Colors.mutedText,
+  },
+  tapHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  tapHintText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 12,
+    color: Colors.primary,
   },
   actions: {
     flexDirection: 'row',

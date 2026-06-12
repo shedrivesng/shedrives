@@ -1,10 +1,11 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { supabase, type ScheduledRideRow } from '@shedrives/api';
+import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 
 import { EmptyState } from '@shedrives/ui/components/ui/empty-state';
@@ -16,6 +17,14 @@ import { getScheduledRides, type ScheduledRide } from '@/data/scheduled-rides';
 export default function ScheduledRidesScreen() {
   const [rides, setRides] = useState<ScheduledRide[]>([]);
   const [selected, setSelected] = useState<ScheduledRide | null>(null);
+  const { show } = useToast();
+
+  // Mirror the list in a ref so the realtime handler can read the current rides
+  // without re-subscribing on every change.
+  const ridesRef = useRef<ScheduledRide[]>([]);
+  useEffect(() => {
+    ridesRef.current = rides;
+  }, [rides]);
 
   // Pull the latest list whenever the screen regains focus, so a ride just
   // scheduled from the booking flow shows up here.
@@ -34,6 +43,31 @@ export default function ScheduledRidesScreen() {
       };
     }, [])
   );
+
+  // Live banner: when a driver claims one of these bookings, driver_name fills
+  // in on the rider's row. Realtime enforces RLS, so we only ever hear about our
+  // own rides. We alert once — the first time a previously-open ride gets a name.
+  useEffect(() => {
+    const channel = supabase
+      .channel('my-scheduled-rides')
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'scheduled_rides' },
+        (payload) => {
+          const row = payload.new as ScheduledRideRow;
+          const existing = ridesRef.current.find((r) => r.id === row.id);
+          if (!row.driver_name || !existing || existing.driverName) return;
+          show({ message: `${row.driver_name} will be your driver.`, tone: 'success' });
+          setRides((prev) =>
+            prev.map((r) => (r.id === row.id ? { ...r, driverName: row.driver_name! } : r))
+          );
+        }
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [show]);
 
   const groups = useMemo(() => {
     const map = new Map<string, ScheduledRide[]>();

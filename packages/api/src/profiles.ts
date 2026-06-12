@@ -33,9 +33,45 @@ export type Profile = {
   profile_photo_url: string | null; // private driver-docs path
   license_front_url: string | null; // private driver-docs path
   license_back_url: string | null; // private driver-docs path
+  // Driver payout account (added in migration 0018). SheDrives holds no money —
+  // this is just where the driver is paid directly.
+  payout_bank_name: string | null;
+  payout_account_number: string | null;
+  payout_account_name: string | null;
+  // Referrals (added in migration 0020). referral_code is the driver's own
+  // shareable code; referred_by is who referred them (drivers only).
+  referral_code: string | null;
+  referred_by: string | null;
+  subscription_status: string; // 'inactive' | 'active'
   created_at: string;
   updated_at: string;
 };
+
+export type PayoutAccount = {
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+};
+
+/** The signed-in driver's payout account, or null if they haven't added one. */
+export async function getPayoutAccount(): Promise<PayoutAccount | null> {
+  const profile = await getMyProfile();
+  if (!profile?.payout_account_number) return null;
+  return {
+    bankName: profile.payout_bank_name ?? '',
+    accountNumber: profile.payout_account_number,
+    accountName: profile.payout_account_name ?? '',
+  };
+}
+
+/** Save (or replace) the signed-in driver's payout account. */
+export async function savePayoutAccount(account: PayoutAccount): Promise<void> {
+  await updateMyProfile({
+    payout_bank_name: account.bankName,
+    payout_account_number: account.accountNumber,
+    payout_account_name: account.accountName,
+  });
+}
 
 /** Fetch the signed-in user's profile, or null if not signed in. */
 export async function getMyProfile(): Promise<Profile | null> {

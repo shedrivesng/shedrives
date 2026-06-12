@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { reportRider } from '@shedrives/api';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
@@ -37,23 +38,48 @@ const REPORT_REASONS: { id: ReportReason; label: string }[] = [
 
 export default function ReportRiderScreen() {
   const toast = useToast();
-  const { riderName } = useLocalSearchParams<{ riderName?: string }>();
+  const { riderName, rideId, riderId } = useLocalSearchParams<{
+    riderName?: string;
+    rideId?: string;
+    riderId?: string;
+  }>();
   const [selectedReason, setSelectedReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const disabled =
-    !selectedReason || (selectedReason === 'other' && !details.trim());
+    submitting || !selectedReason || (selectedReason === 'other' && !details.trim());
 
-  const submit = useCallback(() => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    const reason = selectedReason === 'other' ? details : selectedReason;
-    console.log('Rider reported:', { riderName, reason, details });
-    router.back();
-    toast.show({
-      message: 'Report submitted. Our team will review it.',
-      tone: 'success',
-    });
-  }, [selectedReason, details, riderName, toast]);
+  const submit = useCallback(async () => {
+    if (!selectedReason) return;
+    setSubmitting(true);
+    // Use the human-readable label as the stored reason (the picked option's
+    // text), keeping the raw note separate in `details`.
+    const reasonLabel =
+      REPORT_REASONS.find((r) => r.id === selectedReason)?.label ?? selectedReason;
+    try {
+      await reportRider({
+        rideId: rideId || null,
+        riderId: riderId || null,
+        riderName: riderName ?? null,
+        reason: reasonLabel,
+        details,
+      });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.back();
+      toast.show({
+        message: 'Report submitted. Our team will review it.',
+        tone: 'success',
+      });
+    } catch (e) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      toast.show({
+        message: e instanceof Error ? e.message : 'Could not submit report.',
+        tone: 'error',
+      });
+      setSubmitting(false);
+    }
+  }, [selectedReason, details, rideId, riderId, riderName, toast]);
 
   return (
     <View style={styles.root}>
@@ -119,7 +145,9 @@ export default function ReportRiderScreen() {
             style={[styles.submitBtn, disabled && styles.submitBtnDisabled]}
             onPress={submit}
             disabled={disabled}>
-            <Text style={styles.submitBtnText}>Submit report</Text>
+            <Text style={styles.submitBtnText}>
+              {submitting ? 'Submitting…' : 'Submit report'}
+            </Text>
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>

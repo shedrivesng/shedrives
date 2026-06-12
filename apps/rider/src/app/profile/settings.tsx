@@ -4,6 +4,8 @@ import { StatusBar } from 'expo-status-bar';
 import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { deleteMyAccount } from '@shedrives/api';
+import { DeleteAccountSection } from '@shedrives/ui/components/shared/delete-account-section';
 import { TabsHeader } from '@/components/shared/tabs-header';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { SETTING_TOGGLES, type SettingToggle } from '@/data/profile';
@@ -92,6 +94,13 @@ export default function SettingsScreen() {
             })}
           </View>
         </View>
+
+        <DeleteAccountSection
+          onDelete={async () => {
+            await deleteMyAccount();
+            router.replace('/onboarding');
+          }}
+        />
       </ScrollView>
     </SafeAreaView>
   );
@@ -119,7 +128,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: Fonts.bold,
     fontSize: 12,
-    color: Colors.primary,
+    color: Colors.darkGray,
     letterSpacing: 0.8,
     textTransform: 'uppercase',
   },

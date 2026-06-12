@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -14,25 +15,53 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { createTrustedContact, deleteTrustedContact, listTrustedContacts } from '@shedrives/api';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
+import { EmptyState } from '@shedrives/ui/components/ui/empty-state';
 import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import {
-  addTrustedContact,
   getTrustedContacts,
-  removeTrustedContact,
+  setTrustedContacts,
   type TrustedContact,
 } from '@shedrives/ui/lib/trusted-contacts';
 
 export default function TrustedContactsScreen() {
+  // Seed from the SOS cache (may already be warm), then refresh from Supabase.
   const [contacts, setContacts] = useState<TrustedContact[]>(() => [...getTrustedContacts()]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftPhone, setDraftPhone] = useState('');
 
   const canSave = draftName.trim().length >= 2 && draftPhone.trim().length >= 7;
+
+  // Keep both local state and the shared SOS cache in sync.
+  const sync = (next: TrustedContact[]) => {
+    setContacts(next);
+    setTrustedContacts(next);
+  };
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const rows = await listTrustedContacts();
+        if (active) sync(rows.map((r) => ({ id: r.id, name: r.name, phone: r.phone })));
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : 'Failed to load your contacts.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const closeModal = () => {
     setModalOpen(false);
@@ -40,19 +69,33 @@ export default function TrustedContactsScreen() {
     setDraftPhone('');
   };
 
-  const handleAdd = () => {
-    if (!canSave) return;
-    addTrustedContact({
-      name: draftName.trim(),
-      phone: draftPhone.trim(),
-    });
-    setContacts([...getTrustedContacts()]);
-    closeModal();
+  const handleAdd = async () => {
+    if (!canSave || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const created = await createTrustedContact({
+        name: draftName.trim(),
+        phone: draftPhone.trim(),
+      });
+      sync([...contacts, { id: created.id, name: created.name, phone: created.phone }]);
+      closeModal();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not add this contact. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleRemove = (id: string) => {
-    removeTrustedContact(id);
-    setContacts([...getTrustedContacts()]);
+  const handleRemove = async (id: string) => {
+    const previous = contacts;
+    sync(contacts.filter((c) => c.id !== id));
+    try {
+      await deleteTrustedContact(id);
+    } catch (e) {
+      sync(previous);
+      setError(e instanceof Error ? e.message : 'Could not remove this contact.');
+    }
   };
 
   return (
@@ -63,17 +106,21 @@ export default function TrustedContactsScreen() {
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <Text style={styles.intro}>
           Add people who can be alerted in an emergency. When you tap SOS, we’ll
-          share your live trip with them on WhatsApp.
+          text them your live trip.
         </Text>
 
-        {contacts.length === 0 ? (
-          <View style={styles.empty}>
-            <View style={styles.emptyIconCircle}>
-              <Ionicons name="shield-checkmark-outline" size={28} color={Colors.primary} />
-            </View>
-            <Text style={styles.emptyTitle}>No trusted contacts yet</Text>
-            <Text style={styles.emptyBody}>Tap the button below to add someone you trust.</Text>
+        {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+        {loading ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color={Colors.primary} />
           </View>
+        ) : contacts.length === 0 ? (
+          <EmptyState
+            icon="shield-checkmark-outline"
+            title="No trusted contacts yet"
+            body="Tap the button below to add someone you trust."
+          />
         ) : (
           <View style={styles.list}>
             {contacts.map((contact) => (
@@ -136,7 +183,11 @@ export default function TrustedContactsScreen() {
               <View style={styles.modalActions}>
                 <OutlineButton label="Cancel" onPress={closeModal} fullWidth />
                 <View style={styles.modalSaveWrap}>
-                  <PrimaryButton label="Save" onPress={handleAdd} disabled={!canSave} />
+                  <PrimaryButton
+                    label={saving ? 'Saving…' : 'Save'}
+                    onPress={handleAdd}
+                    disabled={!canSave || saving}
+                  />
                 </View>
               </View>
             </View>
@@ -163,30 +214,14 @@ const styles = StyleSheet.create({
     color: Colors.mutedText,
     lineHeight: 20,
   },
-  empty: {
-    alignItems: 'center',
-    paddingVertical: Spacing.xxl,
-    gap: Spacing.sm,
-  },
-  emptyIconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: Colors.pillBackground,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.sm,
-  },
-  emptyTitle: {
-    fontFamily: Fonts.bold,
-    fontSize: 16,
-    color: Colors.black,
-  },
-  emptyBody: {
+  errorText: {
     fontFamily: Fonts.regular,
     fontSize: 13,
-    color: Colors.mutedText,
-    textAlign: 'center',
+    color: Colors.danger,
+  },
+  loadingBox: {
+    paddingVertical: Spacing.xxl,
+    alignItems: 'center',
   },
   list: {
     gap: Spacing.md,

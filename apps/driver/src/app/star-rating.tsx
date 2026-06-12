@@ -210,7 +210,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: Fonts.bold,
     fontSize: 12,
-    color: Colors.primary,
+    color: Colors.darkGray,
     letterSpacing: 0.8,
     textTransform: 'uppercase',
   },

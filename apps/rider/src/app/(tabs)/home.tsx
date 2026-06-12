@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -11,11 +11,13 @@ import { PromoCard } from '@/components/home/promo-card';
 import { SafetyBanner } from '@/components/home/safety-banner';
 import { SavedPlaceCard } from '@/components/home/saved-place-card';
 import { SearchBar } from '@/components/home/search-bar';
-import { MapBackground } from '@shedrives/ui/components/map/map-background';
+import { MapBackground, type MapBackgroundHandle } from '@shedrives/ui/components/map/map-background';
+import { PulseMarker } from '@shedrives/ui/components/map/pulse-marker';
 import { LocationPermissionSheet } from '@shedrives/ui/components/shared/location-permission-sheet';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { getCurrentLocation, hasLocationPermission } from '@/lib/location';
+import { useLiveLocation } from '@/lib/use-live-location';
 
 type SavedIcon = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -44,6 +46,8 @@ export default function HomeScreen() {
 
   const [locationSheetVisible, setLocationSheetVisible] = useState(false);
   const [savedPlaces, setSavedPlaces] = useState<SavedPlace[]>([]);
+  const live = useLiveLocation();
+  const mapRef = useRef<MapBackgroundHandle>(null);
 
   // Load saved places on focus so newly-added ones show up.
   useFocusEffect(
@@ -88,7 +92,16 @@ export default function HomeScreen() {
     <View style={styles.root}>
       <StatusBar style="dark" />
 
-      <MapBackground />
+      <MapBackground ref={mapRef} centerOn={live}>
+        {live ? <PulseMarker coordinate={live} /> : null}
+      </MapBackground>
+
+      <Pressable
+        style={styles.locateBtn}
+        onPress={() => mapRef.current?.recenter()}
+        hitSlop={8}>
+        <Ionicons name="locate" size={20} color={Colors.primary} />
+      </Pressable>
 
       <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.topOverlay}>
         <View style={styles.sosRow} pointerEvents="box-none">
@@ -171,6 +184,23 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+  },
+  // Floating recenter button, parked just above the collapsed sheet.
+  locateBtn: {
+    position: 'absolute',
+    right: Spacing.xl,
+    bottom: SHEET_COLLAPSED + Spacing.md,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
   placesRow: {
     flexDirection: 'row',

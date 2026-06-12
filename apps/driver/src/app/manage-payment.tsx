@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ScreenHeader } from "@shedrives/ui/components/shared/screen-header";
+import { EmptyState } from "@shedrives/ui/components/ui/empty-state";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
 import { AddCardSheet } from "@/components/payments/add-card-sheet";
@@ -77,13 +78,11 @@ export default function ManagePaymentScreen() {
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
         {cards.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Ionicons name="card-outline" size={48} color={Colors.mutedText} />
-            <Text style={styles.emptyTitle}>No cards saved</Text>
-            <Text style={styles.emptySubtitle}>
-              Add a card to keep your subscription active.
-            </Text>
-          </View>
+          <EmptyState
+            icon="card-outline"
+            title="No cards saved"
+            body="Add a card to keep your subscription active."
+          />
         ) : (
           cards.map((card) => (
             <View key={card.id} style={styles.card}>
@@ -222,25 +221,6 @@ const styles = StyleSheet.create({
   },
   deleteBtn: {
     padding: Spacing.sm,
-  },
-
-  /* Empty */
-  emptyState: {
-    alignItems: "center",
-    gap: Spacing.sm,
-    paddingVertical: Spacing.xxxl,
-  },
-  emptyTitle: {
-    fontFamily: Fonts.bold,
-    fontSize: 16,
-    color: Colors.black,
-  },
-  emptySubtitle: {
-    fontFamily: Fonts.regular,
-    fontSize: 13,
-    color: Colors.mutedText,
-    textAlign: "center",
-    maxWidth: 240,
   },
 
   /* Add link */

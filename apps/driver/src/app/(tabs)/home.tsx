@@ -1,46 +1,96 @@
+import { getDriverEarnings } from "@shedrives/api";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Circle } from "react-native-maps";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { MapBackground } from "@shedrives/ui/components/map/map-background";
+import {
+  MapBackground,
+  PORT_HARCOURT_REGION,
+  type MapBackgroundHandle,
+} from "@shedrives/ui/components/map/map-background";
+import { PulseMarker } from "@shedrives/ui/components/map/pulse-marker";
 import { DraggableSheet } from "@shedrives/ui/components/shared/draggable-sheet";
 import { MapSosButton } from "@shedrives/ui/components/shared/map-sos-button";
+import { useToast } from "@shedrives/ui/components/shared/toast";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
 import { AlertCard } from "@/components/home/alert-card";
 import { DriverMetricCard } from "@/components/home/driver-metric-card";
 import { LocationPermissionSheet } from "@/components/home/location-permission-sheet";
+import { useLiveLocation } from "@/lib/use-live-location";
+import { setOnline, setOnBreak, useDriverStatus } from "@/lib/driver-status";
 import { RangeFilterSheet } from "@/components/home/range-filter-sheet";
 import { RangePinButton } from "@/components/home/range-pin-button";
 import { Sidebar } from "@/components/home/sidebar";
 import { TakeBreakModal } from "@/components/home/take-break-modal";
-import { referralProgram, subscribedCount } from "@/data/referrals";
+import { listMyReferrals, referralProgram, subscribedCount } from "@/data/referrals";
 
 const SHEET_COLLAPSED = 100;
 const SHEET_EXPANDED = 360;
 
-const TODAY_EARNINGS = "₦0.00";
+function formatNaira(amount: number): string {
+  return `₦${amount.toLocaleString("en-NG", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
 
 // Module-scoped so the first-run location prompt shows only once per app
 // session — it can also be triggered from the Rides screen if access is denied.
 let locationPromptShown = false;
 
 export default function DriverHomeTab() {
-  const [online, setOnline] = useState(false);
-  const [onBreak, setOnBreak] = useState(false);
+  const live = useLiveLocation();
+  const mapRef = useRef<MapBackgroundHandle>(null);
+  const { online, onBreak } = useDriverStatus();
+  const { show } = useToast();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [breakModalOpen, setBreakModalOpen] = useState(false);
+  const [breakModalOpen, setBreakModalOpen] = useState(false)
   const [locationSheetVisible, setLocationSheetVisible] = useState(false);
   const [rangeKm, setRangeKm] = useState(2);
   const [rangeSheetVisible, setRangeSheetVisible] = useState(false);
   const [rewardsOpen, setRewardsOpen] = useState(false);
+  const [todayEarnings, setTodayEarnings] = useState<number | null>(null);
+  const [referralSubs, setReferralSubs] = useState(0);
 
-  // Rewards unlock once the referral goal is met (see /refer-drivers).
-  const rewardsComplete = subscribedCount() >= referralProgram.required;
+  // Rewards unlock once enough referred drivers subscribe (see /refer-drivers).
+  const rewardsComplete = referralSubs >= referralProgram.required;
+
+  // Today's earnings for the header badge — refreshed each time Home mounts so
+  // it reflects rides completed since last visit.
+  useEffect(() => {
+    let cancelled = false;
+    getDriverEarnings("today")
+      .then((data) => {
+        if (!cancelled) setTodayEarnings(data.total);
+      })
+      .catch(() => {
+        if (!cancelled) setTodayEarnings(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // How many referred drivers have subscribed — drives the rewards card state.
+  useEffect(() => {
+    let cancelled = false;
+    listMyReferrals()
+      .then((list) => {
+        if (!cancelled) setReferralSubs(subscribedCount(list));
+      })
+      .catch(() => {
+        if (!cancelled) setReferralSubs(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     // Show the location permission sheet once on first load after onboarding.
@@ -55,8 +105,8 @@ export default function DriverHomeTab() {
 
   const toggleOnline = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setOnline((v) => !v);
-  }, []);
+    setOnline(!online);
+  }, [online]);
 
   const openSidebar = useCallback(() => {
     Haptics.selectionAsync();
@@ -69,9 +119,15 @@ export default function DriverHomeTab() {
   }, []);
 
   const openBreakModal = useCallback(() => {
+    // A break only suppresses incoming requests, which only arrive while online.
+    if (!online) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      show({ message: "You can take a break after going online.", tone: "error" });
+      return;
+    }
     Haptics.selectionAsync();
     setBreakModalOpen(true);
-  }, []);
+  }, [online, show]);
 
   const startBreak = useCallback(() => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -108,7 +164,24 @@ export default function DriverHomeTab() {
     <View style={styles.root}>
       <StatusBar style="dark" />
 
-      <MapBackground />
+      <MapBackground ref={mapRef} centerOn={live}>
+        {/* Reach circle — how far out riders can reach this driver, set via the
+            range button. Centred on the live car position (falls back to the
+            default region before a fix), radius in metres. */}
+        <Circle
+          center={
+            live ?? {
+              latitude: PORT_HARCOURT_REGION.latitude,
+              longitude: PORT_HARCOURT_REGION.longitude,
+            }
+          }
+          radius={rangeKm * 1000}
+          strokeColor={Colors.primary}
+          strokeWidth={2}
+          fillColor="rgba(255,20,147,0.12)"
+        />
+        {live ? <PulseMarker coordinate={live} variant="pin" /> : null}
+      </MapBackground>
 
       <SafeAreaView
         edges={["top"]}
@@ -124,7 +197,11 @@ export default function DriverHomeTab() {
             </Pressable>
             <Pressable
               onPress={onBreak ? endBreak : openBreakModal}
-              style={[styles.iconCircle, onBreak && styles.iconCircleActive]}
+              style={[
+                styles.iconCircle,
+                onBreak && styles.iconCircleActive,
+                !online && !onBreak && styles.iconCircleDisabled,
+              ]}
               hitSlop={8}>
               <Ionicons
                 name="hand-left-outline"
@@ -137,13 +214,21 @@ export default function DriverHomeTab() {
           <Pressable
             style={styles.earningsBadge}
             onPress={() => router.push("/payment")}>
-            <Text style={styles.earningsValue}>{TODAY_EARNINGS}</Text>
+            <Text style={styles.earningsValue}>
+              {todayEarnings == null ? "—" : formatNaira(todayEarnings)}
+            </Text>
             <Text style={styles.earningsLabel}>Today</Text>
           </Pressable>
 
           <View style={styles.rightStack}>
             <MapSosButton />
             <RangePinButton rangeKm={rangeKm} onPress={openRangeSheet} />
+            <Pressable
+              onPress={() => mapRef.current?.recenter()}
+              style={styles.iconCircle}
+              hitSlop={8}>
+              <Ionicons name="locate" size={20} color={Colors.primary} />
+            </Pressable>
           </View>
         </View>
       </SafeAreaView>
@@ -284,6 +369,9 @@ const styles = StyleSheet.create({
   },
   iconCircleActive: {
     backgroundColor: Colors.primary,
+  },
+  iconCircleDisabled: {
+    opacity: 0.45,
   },
   earningsBadge: {
     flexDirection: "row",

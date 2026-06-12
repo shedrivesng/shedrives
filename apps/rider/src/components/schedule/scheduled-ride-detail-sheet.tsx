@@ -53,7 +53,9 @@ export function ScheduledRideDetailSheet({ ride, onClose, onDeschedule }: Props)
             <View style={styles.infoRow}>
               <View style={styles.infoItem}>
                 <Text style={styles.infoLabel}>Driver</Text>
-                <Text style={styles.infoValue}>{ride.driverName}</Text>
+                <Text style={styles.infoValue}>
+                  {ride.driverName || 'Not yet assigned'}
+                </Text>
               </View>
               <View style={styles.infoItem}>
                 <Text style={styles.infoLabel}>Fare</Text>

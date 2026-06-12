@@ -58,6 +58,7 @@ export default function SignUpStepOne() {
   const [email, setEmail] = useState('');
   const [city, setCity] = useState('');
   const [phoneDigits, setPhoneDigits] = useState('');
+  const [referralCode, setReferralCode] = useState('');
   const [accepted, setAccepted] = useState(false);
 
   // PhoneInput reports digits only once they form a valid number.
@@ -75,7 +76,13 @@ export default function SignUpStepOne() {
     routedRef.current = true;
     router.push({
       pathname: '/choose-verification', // We'll create this intermediate screen
-      params: { phone: `+234${phoneDigits}`, flow: 'sign-up', email: email.trim(), city: city.trim() },
+      params: {
+        phone: `+234${phoneDigits}`,
+        flow: 'sign-up',
+        email: email.trim(),
+        city: city.trim(),
+        referralCode: referralCode.trim().toUpperCase(),
+      },
     });
   };
 
@@ -131,6 +138,15 @@ export default function SignUpStepOne() {
                 placeholder="Select city"
               />
             </View>
+
+            <TextField
+              label="Referral code (optional)"
+              value={referralCode}
+              onChangeText={(t) => setReferralCode(t.replace(/\s/g, '').toUpperCase())}
+              placeholder="Enter a driver's code"
+              autoCapitalize="characters"
+              autoCorrect={false}
+            />
 
             <TermsAcceptance doc={driverTerms} accepted={accepted} onToggle={setAccepted} />
 

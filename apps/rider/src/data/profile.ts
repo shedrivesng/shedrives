@@ -170,35 +170,5 @@ export const SETTING_TOGGLES: SettingToggle[] = [
   },
 ];
 
-export type FaqItem = {
-  id: string;
-  question: string;
-  answer: string;
-};
-
-export const FAQ_ITEMS: FaqItem[] = [
-  {
-    id: 'safety',
-    question: 'How does SheDrives keep me safe?',
-    answer:
-      'Every driver on SheDrives is a verified woman who has passed our background, ID, and vehicle checks. You can share your live trip with trusted contacts and tap the SOS button at any time to alert our safety team.',
-  },
-  {
-    id: 'payment',
-    question: 'What payment methods are accepted?',
-    answer:
-      'You can pay with your SheDrives Wallet, debit/credit cards, or bank transfer. Cash is not accepted on rides.',
-  },
-  {
-    id: 'cancel',
-    question: 'Can I cancel a ride?',
-    answer:
-      'Yes — you can cancel before the driver arrives without a fee. Cancellation after pickup may incur a small charge to compensate your driver.',
-  },
-  {
-    id: 'driver-issue',
-    question: 'What if I have a problem with my driver?',
-    answer:
-      'Open the Help Center after the ride and select "Report an issue", or chat with our 24/7 safety team. We take every report seriously.',
-  },
-];
+// Help & Support content (contact info + FAQs) now lives in @shedrives/ui
+// (data/support.ts + HelpSupportContent), shared by both apps.

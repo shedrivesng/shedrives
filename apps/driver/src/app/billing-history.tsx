@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ScreenHeader } from "@shedrives/ui/components/shared/screen-header";
+import { EmptyState } from "@shedrives/ui/components/ui/empty-state";
 import { Colors, Fonts, Spacing } from "@shedrives/ui/constants/theme";
 
 import { billingHistory, type BillingEntry } from "@/data/payments";
@@ -34,9 +35,11 @@ export default function BillingHistoryScreen() {
             </Fragment>
           ))
         ) : (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyText}>No billing history yet</Text>
-          </View>
+          <EmptyState
+            icon="receipt-outline"
+            title="No billing history yet"
+            body="Your subscription payments will appear here."
+          />
         )}
       </ScrollView>
     </View>
@@ -100,15 +103,5 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     backgroundColor: "#f0f0f0",
-  },
-  emptyState: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: Spacing.xxxl,
-  },
-  emptyText: {
-    fontFamily: Fonts.regular,
-    fontSize: 14,
-    color: Colors.mutedText,
   },
 });
