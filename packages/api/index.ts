@@ -37,7 +37,7 @@ export {
 } from './src/contacts';
 export { uploadAvatar, removeAvatar, uploadSelfie } from './src/storage';
 export { saveDriverKyc, type DriverKycInput, type DocInput } from './src/driver-kyc';
-export { listRideTypes, type RideType } from './src/ride-types';
+export { listRideTypes, getMyRideType, type RideType } from './src/ride-types';
 export { getDemoDriver, assignDemoDriver, type DemoDriver } from './src/drivers';
 export {
   createRide,
@@ -94,3 +94,13 @@ export {
   type ScheduledRideRow,
   type NewScheduledRide,
 } from './src/scheduled-rides';
+export {
+  getMySubscription,
+  subscribeToPlan,
+  cancelMySubscription,
+  listSubscriptionPayments,
+  type DriverSubscription,
+  type SubscriptionPlanId,
+  type SubscriptionState,
+  type SubscriptionPayment,
+} from './src/subscriptions';

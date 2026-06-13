@@ -43,6 +43,9 @@ export type Profile = {
   referral_code: string | null;
   referred_by: string | null;
   subscription_status: string; // 'inactive' | 'active'
+  // Assigned ride tier (added in migration 0021). Set by a super admin after
+  // vehicle inspection; null until assigned. References ride_types.id.
+  ride_type_id: string | null;
   created_at: string;
   updated_at: string;
 };

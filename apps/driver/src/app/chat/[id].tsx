@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Linking,
@@ -16,11 +16,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { startRide as startRideApi } from '@shedrives/api';
+import { getRide, startRide as startRideApi } from '@shedrives/api';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import { StartRideModal } from '@/components/rides/start-ride-modal';
-import { rideRequests } from '@/data/requests';
 
 type ChatMessage = {
   id: string;
@@ -33,9 +32,27 @@ const nextId = () => `m${messageSeq++}`;
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const request = rideRequests.find((r) => r.id === id);
-  const riderName = request?.name ?? 'Rider';
+  // Pull the rider's name + phone off the real ride row so the chat header
+  // matches the ride the driver accepted and the call button dials the real
+  // rider (falls back to a generic label; phone may be null on older rides).
+  const [riderName, setRiderName] = useState('Rider');
+  const [riderPhone, setRiderPhone] = useState<string | null>(null);
   const firstName = riderName.split(' ')[0];
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    getRide(id)
+      .then((ride) => {
+        if (!active || !ride) return;
+        if (ride.rider_name) setRiderName(ride.rider_name);
+        setRiderPhone(ride.rider_phone);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
@@ -51,9 +68,10 @@ export default function ChatScreen() {
   }, [draft]);
 
   const handleCall = useCallback(() => {
+    if (!riderPhone) return;
     Haptics.selectionAsync();
-    Linking.openURL('tel:+2348000000000');
-  }, []);
+    Linking.openURL(`tel:${riderPhone}`);
+  }, [riderPhone]);
 
   const startRide = useCallback(async () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -89,7 +107,11 @@ export default function ChatScreen() {
             <Pressable onPress={() => setStartModalVisible(true)} hitSlop={8}>
               <Text style={styles.startLink}>Start ride</Text>
             </Pressable>
-            <Pressable onPress={handleCall} hitSlop={8} style={styles.callBtn}>
+            <Pressable
+              onPress={handleCall}
+              hitSlop={8}
+              disabled={!riderPhone}
+              style={[styles.callBtn, !riderPhone && styles.callBtnDisabled]}>
               <Ionicons name="call" size={20} color={Colors.primary} />
             </Pressable>
           </View>
@@ -227,6 +249,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.pillBackground,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  callBtnDisabled: {
+    opacity: 0.4,
   },
   messages: {
     flexGrow: 1,

@@ -16,6 +16,7 @@ export type Ride = {
   id: string;
   rider_id: string;
   rider_name: string | null;
+  rider_phone: string | null;
   driver_id: string | null;
   ride_type: string | null;
   status: RideStatus;
@@ -61,7 +62,7 @@ export async function createRide(input: NewRide): Promise<Ride> {
 
   const { data: me } = await supabase
     .from('profiles')
-    .select('full_name')
+    .select('full_name, phone')
     .eq('id', auth.user.id)
     .single();
 
@@ -80,6 +81,7 @@ export async function createRide(input: NewRide): Promise<Ride> {
       duration_min: input.duration_min ?? null,
       rider_id: auth.user.id,
       rider_name: me?.full_name ?? null,
+      rider_phone: me?.phone ?? null,
       status: 'requested',
       driver_id: null,
     })

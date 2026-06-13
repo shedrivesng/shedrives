@@ -9,6 +9,9 @@ export type SavedCard = {
   billingAddress: string;
 };
 
+// Saved cards are still local/cosmetic — there's no payment gateway wired yet,
+// so nothing is stored server-side. Billing history, by contrast, now comes from
+// the real subscription_payments ledger (see listSubscriptionPayments).
 export const initialSavedCards: SavedCard[] = [
   {
     id: 'card-1',
@@ -17,39 +20,5 @@ export const initialSavedCards: SavedCard[] = [
     expiry: '08/27',
     nameOnCard: 'Mary Okafor',
     billingAddress: '12 Rumuola Road, Port Harcourt',
-  },
-];
-
-export type BillingStatus = 'completed' | 'failed';
-
-export type BillingEntry = {
-  id: string;
-  date: string; // ISO-ish display string
-  amount: number;
-  status: BillingStatus;
-  plan: string;
-};
-
-export const billingHistory: BillingEntry[] = [
-  {
-    id: 'b1',
-    date: '12 May 2026, 09:15',
-    amount: 75000,
-    status: 'completed',
-    plan: 'Monthly Plan',
-  },
-  {
-    id: 'b2',
-    date: '12 Apr 2026, 09:15',
-    amount: 75000,
-    status: 'completed',
-    plan: 'Monthly Plan',
-  },
-  {
-    id: 'b3',
-    date: '12 Mar 2026, 09:14',
-    amount: 75000,
-    status: 'failed',
-    plan: 'Monthly Plan',
   },
 ];

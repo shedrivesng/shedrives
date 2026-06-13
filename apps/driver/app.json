@@ -50,6 +50,12 @@
         {
           "cameraPermission": "SheDrives Driver needs camera access to run a live face scan that verifies your eligibility to drive."
         }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "SheDrives uses Face ID to securely unlock the app."
+        }
       ]
     ],
     "experiments": {

@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { deleteMyAccount, getDriverStats, type DriverStats } from '@shedrives/api';
@@ -12,6 +12,8 @@ import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 import { SettingToggleRow } from '@/components/profile/setting-toggle-row';
 import { StatCard } from '@/components/profile/stat-card';
 import { Dropdown } from '@/components/shared/dropdown';
+import { authenticate, isBiometricAvailable } from '@/lib/biometric';
+import { loadSettings, saveSettings } from '@/lib/settings-store';
 import {
   accountToggles,
   notificationToggles,
@@ -40,6 +42,9 @@ export default function SettingsScreen() {
   const [toggles, setToggles] = useState<Record<string, boolean>>(() =>
     initialToggleState(accountToggles, notificationToggles, preferenceToggles)
   );
+  // Until the persisted prefs load, hold off on writing back so we don't
+  // overwrite stored values with the initial defaults.
+  const [hydrated, setHydrated] = useState(false);
   const [stats, setStats] = useState<DriverStats | null>(null);
 
   useFocusEffect(
@@ -56,7 +61,43 @@ export default function SettingsScreen() {
     }, []),
   );
 
-  const setToggle = (id: string) => (next: boolean) => {
+  // Load persisted preferences once. Stored toggles are merged OVER the defaults
+  // so toggles added in a later release still pick up their default value.
+  useEffect(() => {
+    let active = true;
+    loadSettings().then((stored) => {
+      if (!active) return;
+      if (stored) {
+        setToggles((prev) => ({ ...prev, ...stored.toggles }));
+        if (stored.language) setLanguage(stored.language);
+      }
+      setHydrated(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Persist whenever a preference changes (after the initial hydrate).
+  useEffect(() => {
+    if (!hydrated) return;
+    saveSettings({ toggles, language });
+  }, [hydrated, toggles, language]);
+
+  const setToggle = (id: string) => async (next: boolean) => {
+    // "Sign in with Face ID" is a real device feature: before turning it on,
+    // confirm the device supports biometrics AND the user can pass the prompt
+    // right now, so the app-lock can never strand them on next launch.
+    if (id === 'biometric' && next) {
+      if (!(await isBiometricAvailable())) {
+        Alert.alert(
+          'Biometrics unavailable',
+          'Set up Face ID or a fingerprint on your device first, then try again.',
+        );
+        return;
+      }
+      if (!(await authenticate('Confirm to enable Face ID login'))) return;
+    }
     setToggles((prev) => ({ ...prev, [id]: next }));
   };
 

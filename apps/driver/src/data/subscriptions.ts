@@ -1,3 +1,7 @@
+// Plan catalogue shown on the Subscription tab. These are display values only —
+// the server (subscription_plan_amount, migration 0022) is the price authority,
+// so a tampered client can never subscribe at the wrong amount. The driver's
+// CURRENT subscription comes from the backend (getMySubscription), not here.
 export type SubscriptionInterval = 'weekly' | 'monthly';
 
 export type SubscriptionPlan = {
@@ -35,13 +39,3 @@ export const plans: SubscriptionPlan[] = [
     ],
   },
 ];
-
-export type SubscriptionStatus = 'active' | 'expired' | 'none';
-
-// Flip status/planId here to demo other states.
-export const currentSubscription = {
-  status: 'active' as SubscriptionStatus,
-  planId: 'monthly' as SubscriptionPlan['id'],
-  nextRenewalDate: 'June 12, 2026',
-  autoRenew: true,
-};

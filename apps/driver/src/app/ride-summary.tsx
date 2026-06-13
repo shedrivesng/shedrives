@@ -1,19 +1,33 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { getRide } from '@shedrives/api';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
-import { rideRequests } from '@/data/requests';
 import { FARE_PER_MIN, fareForSeconds, formatDuration } from '@/lib/fare';
 
 export default function RideSummaryScreen() {
   const { id, seconds } = useLocalSearchParams<{ id: string; seconds: string }>();
-  const request = rideRequests.find((r) => r.id === id);
-  const riderName = request?.name ?? 'Rider';
+  // Name the rider from the real completed ride row.
+  const [riderName, setRiderName] = useState('Rider');
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    getRide(id)
+      .then((ride) => {
+        if (active && ride?.rider_name) setRiderName(ride.rider_name);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   const totalSeconds = Number(seconds) || 0;
   const minutes = totalSeconds / 60;

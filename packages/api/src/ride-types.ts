@@ -24,3 +24,28 @@ export async function listRideTypes(): Promise<RideType[]> {
   if (error) throw error;
   return (data ?? []) as RideType[];
 }
+
+/**
+ * The signed-in driver's assigned ride tier, or null if a super admin hasn't
+ * assigned one yet. Reads the FK on their own profile and embeds the catalog
+ * row in a single query.
+ */
+export async function getMyRideType(): Promise<RideType | null> {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return null;
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('ride_type:ride_types(*)')
+    .eq('id', auth.user.id)
+    .single();
+  if (error) throw error;
+
+  // The to-one FK embed comes back as an object (or null when unset); some
+  // client versions type/return it as a one-element array, so normalise both.
+  const embed = (data as unknown as {
+    ride_type: RideType | RideType[] | null;
+  } | null)?.ride_type;
+  const rideType = Array.isArray(embed) ? (embed[0] ?? null) : embed;
+  return rideType ?? null;
+}

@@ -22,6 +22,7 @@ import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 import { AlertCard } from "@/components/home/alert-card";
 import { DriverMetricCard } from "@/components/home/driver-metric-card";
 import { LocationPermissionSheet } from "@/components/home/location-permission-sheet";
+import { getCurrentLocation, hasLocationPermission } from "@/lib/location";
 import { useLiveLocation } from "@/lib/use-live-location";
 import { setOnline, setOnBreak, useDriverStatus } from "@/lib/driver-status";
 import { RangeFilterSheet } from "@/components/home/range-filter-sheet";
@@ -39,10 +40,6 @@ function formatNaira(amount: number): string {
     maximumFractionDigits: 2,
   })}`;
 }
-
-// Module-scoped so the first-run location prompt shows only once per app
-// session — it can also be triggered from the Rides screen if access is denied.
-let locationPromptShown = false;
 
 export default function DriverHomeTab() {
   const live = useLiveLocation();
@@ -92,15 +89,20 @@ export default function DriverHomeTab() {
     };
   }, []);
 
+  // Only prompt when location isn't already granted. Once the OS grants it the
+  // status sticks, so the sheet won't reappear on later visits.
   useEffect(() => {
-    // Show the location permission sheet once on first load after onboarding.
-    if (!locationPromptShown) {
-      locationPromptShown = true;
-      const timer = setTimeout(() => {
-        setLocationSheetVisible(true);
-      }, 300); // Small delay to allow screen to render first
-      return () => clearTimeout(timer);
-    }
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    hasLocationPermission().then((granted) => {
+      if (active && !granted) {
+        timer = setTimeout(() => setLocationSheetVisible(true), 300);
+      }
+    });
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, []);
 
   const toggleOnline = useCallback(() => {
@@ -143,7 +145,8 @@ export default function DriverHomeTab() {
   const handleLocationAllow = useCallback(() => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setLocationSheetVisible(false);
-    // TODO: Request actual location permission here using expo-location
+    // Trigger the real OS location prompt.
+    getCurrentLocation().catch(() => {});
   }, []);
 
   const handleLocationClose = useCallback(() => {
@@ -223,15 +226,18 @@ export default function DriverHomeTab() {
           <View style={styles.rightStack}>
             <MapSosButton />
             <RangePinButton rangeKm={rangeKm} onPress={openRangeSheet} />
-            <Pressable
-              onPress={() => mapRef.current?.recenter()}
-              style={styles.iconCircle}
-              hitSlop={8}>
-              <Ionicons name="locate" size={20} color={Colors.primary} />
-            </Pressable>
           </View>
         </View>
       </SafeAreaView>
+
+      {/* Floating recenter button, parked bottom-right above the collapsed sheet
+          and Go online CTA — mirrors the rider home placement. */}
+      <Pressable
+        style={[styles.iconCircle, styles.locateBtn]}
+        onPress={() => mapRef.current?.recenter()}
+        hitSlop={8}>
+        <Ionicons name="locate" size={20} color={Colors.primary} />
+      </Pressable>
 
       <View style={styles.sheetWrap} pointerEvents="box-none">
         <DraggableSheet
@@ -366,6 +372,13 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
+  },
+  // Floating recenter button: sits above the collapsed sheet (100) plus the
+  // Go online CTA that floats over it (~12 offset + 56 tall), with a small gap.
+  locateBtn: {
+    position: "absolute",
+    right: Spacing.xl,
+    bottom: SHEET_COLLAPSED + 56 + Spacing.xl,
   },
   iconCircleActive: {
     backgroundColor: Colors.primary,

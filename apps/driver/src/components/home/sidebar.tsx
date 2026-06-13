@@ -14,16 +14,19 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { getDriverScore, getMyProfile, signOut, type Profile } from "@shedrives/api";
+import {
+  getDriverScore,
+  getMyProfile,
+  getMyRideType,
+  signOut,
+  type Profile,
+  type RideType,
+} from "@shedrives/api";
 import { setTrustedContacts } from "@shedrives/ui/lib/trusted-contacts";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 import { useEmailVerification } from "@shedrives/ui/lib/email-verification";
 
-import {
-  driverProfile,
-  profileMenu,
-  type ProfileMenuEntry,
-} from "@/data/profile";
+import { profileMenu, type ProfileMenuEntry } from "@/data/profile";
 
 const SIDEBAR_WIDTH = Math.min(Dimensions.get("window").width * 0.84, 360);
 
@@ -61,6 +64,7 @@ export function Sidebar({ visible, onClose }: Props) {
   // the name/avatar on Personal Info show up here too, and the score card matches
   // the Driver Score detail screen instead of showing demo data.
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [rideType, setRideType] = useState<RideType | null>(null);
   const [scoreValue, setScoreValue] = useState<number | null>(null);
   const [completionRate, setCompletionRate] = useState<number | null>(null);
   useEffect(() => {
@@ -69,6 +73,11 @@ export function Sidebar({ visible, onClose }: Props) {
     getMyProfile()
       .then((p) => {
         if (active) setProfile(p);
+      })
+      .catch(() => {});
+    getMyRideType()
+      .then((rt) => {
+        if (active) setRideType(rt);
       })
       .catch(() => {});
     getDriverScore()
@@ -225,7 +234,9 @@ export function Sidebar({ visible, onClose }: Props) {
             <View style={styles.statCardWide}>
               <View style={styles.rideTypeRow}>
                 <View style={styles.rideTypeInfo}>
-                  <Text style={styles.statValue}>{driverProfile.rideType}</Text>
+                  <Text style={styles.statValue}>
+                    {rideType?.name ?? "Unassigned"}
+                  </Text>
                   {/* <Text style={styles.statLabel}>Ride type</Text> */}
                 </View>
                 <Pressable
@@ -242,8 +253,9 @@ export function Sidebar({ visible, onClose }: Props) {
               {rideInfoOpen ? (
                 <View style={styles.tooltip}>
                   <Text style={styles.tooltipText}>
-                    You were assigned {driverProfile.rideType} based on SheDrives’
-                    inspection and review of your vehicle.
+                    {rideType
+                      ? `You were assigned ${rideType.name} based on SheDrives’ inspection and review of your vehicle.`
+                      : "Your ride tier will be assigned after SheDrives inspects and reviews your vehicle."}
                   </Text>
                 </View>
               ) : null}

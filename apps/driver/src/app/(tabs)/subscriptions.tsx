@@ -1,21 +1,31 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import {
+  getMySubscription,
+  subscribeToPlan,
+  type DriverSubscription,
+} from "@shedrives/api";
 import { ScreenHeader } from "@shedrives/ui/components/shared/screen-header";
+import { useToast } from "@shedrives/ui/components/shared/toast";
 import { PrimaryButton } from "@shedrives/ui/components/ui/primary-button";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
 import { CancelSubscriptionModal } from "@/components/subscriptions/cancel-modal";
-import {
-  currentSubscription,
-  plans,
-  type SubscriptionPlan,
-} from "@/data/subscriptions";
+import { ConfirmSubscribeModal } from "@/components/subscriptions/confirm-subscribe-modal";
+import { plans, type SubscriptionPlan } from "@/data/subscriptions";
 
 function formatNaira(amount: number): string {
   return `₦${amount.toLocaleString("en-NG")}`;
@@ -25,25 +35,90 @@ function intervalLabel(interval: "weekly" | "monthly"): string {
   return interval === "weekly" ? "week" : "month";
 }
 
+function formatRenewalDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-NG", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+}
+
 export default function SubscriptionsScreen() {
+  const { show } = useToast();
   const [expandedId, setExpandedId] = useState<SubscriptionPlan["id"] | null>(
     null,
   );
   const [showCancelModal, setShowCancelModal] = useState(false);
 
-  const currentPlan =
-    plans.find((p) => p.id === currentSubscription.planId) ?? null;
-  const isActive = currentSubscription.status === "active";
+  // Real subscription state from the backend. `null` = never subscribed.
+  const [subscription, setSubscription] = useState<DriverSubscription | null>(
+    null,
+  );
+  const [loading, setLoading] = useState(true);
+  // The plan awaiting payment confirmation (drives the confirm modal).
+  const [pendingPlan, setPendingPlan] = useState<SubscriptionPlan | null>(null);
+  const [subscribing, setSubscribing] = useState(false);
+
+  const loadSubscription = useCallback(() => {
+    let active = true;
+    getMySubscription()
+      .then((sub) => {
+        if (active) setSubscription(sub);
+      })
+      .catch(() => {
+        if (active) setSubscription(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Reload every time the tab regains focus (e.g. after cancelling).
+  useFocusEffect(loadSubscription);
+
+  const isActive = subscription?.status === "active";
+  const currentPlan = isActive
+    ? plans.find((p) => p.id === subscription?.plan) ?? null
+    : null;
 
   const toggleExpand = (id: SubscriptionPlan["id"]) => {
     Haptics.selectionAsync();
     setExpandedId((prev) => (prev === id ? null : id));
   };
 
-  const handlePlanAction = (_plan: SubscriptionPlan) => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    // TODO: open payment flow (subscribe or switch)
+  const handlePlanAction = (plan: SubscriptionPlan) => {
+    Haptics.selectionAsync();
+    setPendingPlan(plan);
   };
+
+  const confirmSubscribe = useCallback(async () => {
+    if (!pendingPlan) return;
+    setSubscribing(true);
+    try {
+      const sub = await subscribeToPlan(pendingPlan.id);
+      setSubscription(sub);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setPendingPlan(null);
+      setExpandedId(null);
+      show({ message: `${pendingPlan.name} plan is now active.`, tone: "success" });
+    } catch {
+      show({ message: "Could not complete your subscription. Try again.", tone: "error" });
+    } finally {
+      setSubscribing(false);
+    }
+  }, [pendingPlan, show]);
+
+  // "Renew" when re-subscribing to the same active plan, otherwise "Switch".
+  const pendingActionLabel = pendingPlan
+    ? isActive && pendingPlan.id === subscription?.plan
+      ? "Renew plan"
+      : isActive
+        ? `Switch to ${pendingPlan.name}`
+        : "Confirm subscription"
+    : "";
 
   return (
     <View style={styles.root}>
@@ -52,73 +127,89 @@ export default function SubscriptionsScreen() {
         <ScreenHeader title="Subscription" />
       </SafeAreaView>
 
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}>
-        <Text style={styles.intro}>
-          Your subscription gives you full access to SheDrives. You keep 100% of
-          your ride earnings.
-        </Text>
-
-        {isActive && currentPlan ? (
-          <View style={styles.currentCard}>
-            <View style={styles.currentStatusRow}>
-              <View style={styles.statusDot} />
-              <Text style={styles.statusActive}>Active</Text>
-            </View>
-            <Text style={styles.currentPlanName}>{currentPlan.name} Plan</Text>
-            <Text style={styles.currentRenewal}>
-              Next renewal on {currentSubscription.nextRenewalDate}
-            </Text>
-            <Text style={styles.currentPrice}>
-              {formatNaira(currentPlan.price)} /{" "}
-              {intervalLabel(currentPlan.interval)}
-            </Text>
-          </View>
-        ) : null}
-
-        <Text style={styles.sectionTitle}>Available plans</Text>
-
-        <View style={styles.planList}>
-          {plans.map((plan) => {
-            const isCurrent =
-              isActive && plan.id === currentSubscription.planId;
-            const isExpanded = expandedId === plan.id;
-            return (
-              <PlanAccordion
-                key={plan.id}
-                plan={plan}
-                isCurrent={isCurrent}
-                isActiveSub={isActive}
-                isExpanded={isExpanded}
-                onToggle={() => toggleExpand(plan.id)}
-                onAction={() => handlePlanAction(plan)}
-              />
-            );
-          })}
+      {loading ? (
+        <View style={styles.loader}>
+          <ActivityIndicator color={Colors.primary} />
         </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}>
+          <Text style={styles.intro}>
+            Your subscription gives you full access to SheDrives. You keep 100% of
+            your ride earnings.
+          </Text>
 
-        {isActive ? (
-          <View style={styles.manageList}>
-            <ManageRow
-              icon="card-outline"
-              label="Manage payment method"
-              onPress={() => router.push("/manage-payment")}
-            />
-            <ManageRow
-              icon="receipt-outline"
-              label="Billing history"
-              onPress={() => router.push("/billing-history")}
-            />
-            <ManageRow
-              icon="close-circle-outline"
-              label="Cancel subscription"
-              danger
-              onPress={() => setShowCancelModal(true)}
-            />
+          {isActive && currentPlan && subscription ? (
+            <View style={styles.currentCard}>
+              <View style={styles.currentStatusRow}>
+                <View style={styles.statusDot} />
+                <Text style={styles.statusActive}>Active</Text>
+              </View>
+              <Text style={styles.currentPlanName}>{currentPlan.name} Plan</Text>
+              <Text style={styles.currentRenewal}>
+                Next renewal on {formatRenewalDate(subscription.currentPeriodEnd)}
+              </Text>
+              <Text style={styles.currentPrice}>
+                {formatNaira(currentPlan.price)} /{" "}
+                {intervalLabel(currentPlan.interval)}
+              </Text>
+            </View>
+          ) : null}
+
+          <Text style={styles.sectionTitle}>Available plans</Text>
+
+          <View style={styles.planList}>
+            {plans.map((plan) => {
+              const isCurrent = isActive && plan.id === subscription?.plan;
+              const isExpanded = expandedId === plan.id;
+              return (
+                <PlanAccordion
+                  key={plan.id}
+                  plan={plan}
+                  isCurrent={isCurrent}
+                  isActiveSub={isActive}
+                  isExpanded={isExpanded}
+                  onToggle={() => toggleExpand(plan.id)}
+                  onAction={() => handlePlanAction(plan)}
+                />
+              );
+            })}
           </View>
-        ) : null}
-      </ScrollView>
+
+          {isActive ? (
+            <View style={styles.manageList}>
+              <ManageRow
+                icon="card-outline"
+                label="Manage payment method"
+                onPress={() => router.push("/manage-payment")}
+              />
+              <ManageRow
+                icon="receipt-outline"
+                label="Billing history"
+                onPress={() => router.push("/billing-history")}
+              />
+              <ManageRow
+                icon="close-circle-outline"
+                label="Cancel subscription"
+                danger
+                onPress={() => setShowCancelModal(true)}
+              />
+            </View>
+          ) : null}
+        </ScrollView>
+      )}
+
+      <ConfirmSubscribeModal
+        visible={pendingPlan !== null}
+        planName={pendingPlan?.name ?? ""}
+        amount={pendingPlan?.price ?? 0}
+        interval={pendingPlan?.interval ?? "monthly"}
+        actionLabel={pendingActionLabel}
+        loading={subscribing}
+        onClose={() => setPendingPlan(null)}
+        onConfirm={confirmSubscribe}
+      />
 
       <CancelSubscriptionModal
         visible={showCancelModal}
@@ -244,6 +335,11 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: Colors.white,
+  },
+  loader: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   scroll: {
     paddingHorizontal: Spacing.xl,

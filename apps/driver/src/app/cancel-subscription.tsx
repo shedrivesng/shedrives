@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useState } from "react";
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,7 +15,9 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { cancelMySubscription } from "@shedrives/api";
 import { ScreenHeader } from "@shedrives/ui/components/shared/screen-header";
+import { useToast } from "@shedrives/ui/components/shared/toast";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
 type CancellationReason =
@@ -35,19 +38,30 @@ const CANCELLATION_REASONS: { id: CancellationReason; label: string }[] = [
 ];
 
 export default function CancelSubscriptionSurvey() {
+  const { show } = useToast();
   const [selectedReason, setSelectedReason] =
     useState<CancellationReason | null>(null);
   const [otherReason, setOtherReason] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleCancel = useCallback(() => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  const handleCancel = useCallback(async () => {
+    if (submitting) return;
+    const label =
+      CANCELLATION_REASONS.find((r) => r.id === selectedReason)?.label ?? "";
+    const reason =
+      selectedReason === "other" ? otherReason.trim() : label;
 
-    const reason = selectedReason === "other" ? otherReason : selectedReason;
-
-    console.log("Subscription cancelled. Reason:", reason);
-
-    router.replace("/(tabs)/subscriptions");
-  }, [selectedReason, otherReason]);
+    setSubmitting(true);
+    try {
+      await cancelMySubscription(reason || undefined);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      show({ message: "Your subscription has been cancelled.", tone: "success" });
+      router.replace("/(tabs)/subscriptions");
+    } catch {
+      show({ message: "Could not cancel right now. Please try again.", tone: "error" });
+      setSubmitting(false);
+    }
+  }, [selectedReason, otherReason, submitting, show]);
 
   return (
     <View style={styles.root}>
@@ -119,15 +133,21 @@ export default function CancelSubscriptionSurvey() {
               style={[
                 styles.cancelBtn,
                 (!selectedReason ||
-                  (selectedReason === "other" && !otherReason.trim())) &&
+                  (selectedReason === "other" && !otherReason.trim()) ||
+                  submitting) &&
                   styles.cancelBtnDisabled,
               ]}
               onPress={handleCancel}
               disabled={
                 !selectedReason ||
-                (selectedReason === "other" && !otherReason.trim())
+                (selectedReason === "other" && !otherReason.trim()) ||
+                submitting
               }>
-              <Text style={styles.cancelBtnText}>Cancel Subscription</Text>
+              {submitting ? (
+                <ActivityIndicator size="small" color={Colors.white} />
+              ) : (
+                <Text style={styles.cancelBtnText}>Cancel Subscription</Text>
+              )}
             </Pressable>
           </View>
         </ScrollView>
