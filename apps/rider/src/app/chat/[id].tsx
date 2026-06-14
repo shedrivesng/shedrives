@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Linking,
@@ -15,37 +15,85 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import {
+  getCurrentUserId,
+  getRide,
+  listMessages,
+  sendMessage,
+  subscribeToMessages,
+  subscribeToPresence,
+  type ChatMessage,
+} from '@shedrives/api';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
-import { NEARBY_DRIVERS } from '@/data/booking';
-
-type ChatMessage = {
-  id: string;
-  text: string;
-  sender: 'rider' | 'driver';
-};
-
-let messageSeq = 0;
-const nextId = () => `m${messageSeq++}`;
 
 export default function ChatScreen() {
+  // `id` is the RIDE id (passed from ride-tracking). We look the ride up for the
+  // driver's name; messages are keyed off the same ride id on both apps.
   const { id } = useLocalSearchParams<{ id: string }>();
-  const driver = NEARBY_DRIVERS.find((d) => d.id === id) ?? NEARBY_DRIVERS[0];
-  const firstName = driver.name.split(' ')[0];
+  const [driverName, setDriverName] = useState('Driver');
+  const [driverPhone, setDriverPhone] = useState<string | null>(null);
+  const firstName = driverName.split(' ')[0];
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [myUserId, setMyUserId] = useState<string | null>(null);
+  const [otherOnline, setOtherOnline] = useState(false);
   const [draft, setDraft] = useState('');
   const scrollRef = useRef<ScrollView>(null);
 
-  const send = useCallback(() => {
+  // Append a message, ignoring one we already have (the Realtime echo of our own
+  // insert arrives after we've already appended the returned row).
+  const addMessage = useCallback((msg: ChatMessage) => {
+    setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+  }, []);
+
+  // Load the ride (for the header name), message history, and live updates.
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    getCurrentUserId().then((uid) => {
+      if (active) setMyUserId(uid);
+    });
+    getRide(id)
+      .then((ride) => {
+        if (!active || !ride) return;
+        if (ride.driver_name) setDriverName(ride.driver_name);
+        setDriverPhone(ride.driver_phone);
+      })
+      .catch(() => {});
+    listMessages(id)
+      .then((rows) => {
+        if (active) setMessages(rows);
+      })
+      .catch(() => {});
+    const unsubscribe = subscribeToMessages(id, (msg) => {
+      if (active) addMessage(msg);
+    });
+    const unsubPresence = subscribeToPresence(id, (online) => {
+      if (active) setOtherOnline(online);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+      unsubPresence();
+    };
+  }, [id, addMessage]);
+
+  const send = useCallback(async () => {
     const text = draft.trim();
-    if (!text) return;
-    setMessages((prev) => [...prev, { id: nextId(), sender: 'rider', text }]);
+    if (!text || !id) return;
     setDraft('');
-  }, [draft]);
+    try {
+      const saved = await sendMessage(id, text);
+      addMessage(saved);
+    } catch {
+      setDraft(text); // restore so the message isn't lost
+    }
+  }, [draft, id, addMessage]);
 
   const handleCall = useCallback(() => {
-    Linking.openURL('tel:+2348000000000');
-  }, []);
+    if (!driverPhone) return;
+    Linking.openURL(`tel:${driverPhone}`);
+  }, [driverPhone]);
 
   return (
     <View style={styles.root}>
@@ -61,11 +109,17 @@ export default function ChatScreen() {
               <Ionicons name="person" size={20} color={Colors.primary} />
             </View>
             <View>
-              <Text style={styles.name}>{driver.name}</Text>
-              <Text style={styles.status}>Online</Text>
+              <Text style={styles.name}>{driverName}</Text>
+              <Text style={[styles.status, !otherOnline && styles.statusOffline]}>
+                {otherOnline ? 'Online' : 'Offline'}
+              </Text>
             </View>
           </View>
-          <Pressable onPress={handleCall} hitSlop={8} style={styles.callBtn}>
+          <Pressable
+            onPress={handleCall}
+            hitSlop={8}
+            disabled={!driverPhone}
+            style={[styles.callBtn, !driverPhone && styles.callBtnDisabled]}>
             <Ionicons name="call" size={20} color={Colors.primary} />
           </Pressable>
         </View>
@@ -91,15 +145,15 @@ export default function ChatScreen() {
             </View>
           ) : (
             messages.map((m) => {
-              const isRider = m.sender === 'rider';
+              const isMine = m.senderId === myUserId;
               return (
                 <View
                   key={m.id}
-                  style={[styles.bubbleRow, isRider ? styles.bubbleRowRight : styles.bubbleRowLeft]}>
-                  <View style={[styles.bubble, isRider ? styles.bubbleRider : styles.bubbleDriver]}>
+                  style={[styles.bubbleRow, isMine ? styles.bubbleRowRight : styles.bubbleRowLeft]}>
+                  <View style={[styles.bubble, isMine ? styles.bubbleRider : styles.bubbleDriver]}>
                     <Text
-                      style={[styles.bubbleText, isRider ? styles.bubbleTextRider : styles.bubbleTextDriver]}>
-                      {m.text}
+                      style={[styles.bubbleText, isMine ? styles.bubbleTextRider : styles.bubbleTextDriver]}>
+                      {m.body}
                     </Text>
                   </View>
                 </View>
@@ -178,6 +232,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.success,
   },
+  statusOffline: {
+    color: Colors.mutedText,
+  },
   callBtn: {
     width: 40,
     height: 40,
@@ -185,6 +242,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.pillBackground,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  callBtnDisabled: {
+    opacity: 0.4,
   },
   messages: {
     flexGrow: 1,

@@ -35,7 +35,11 @@ export default function VerifyOtpScreen() {
       // moment the account + profile row are created (via the DB trigger).
       await verifyPhoneOtp(phone, code);
       if (flow === 'sign-up') {
-        router.replace('/face-verification' as Href);
+        // Now that there's a session, verify the email before continuing to KYC.
+        router.replace({
+          pathname: '/verify-email',
+          params: { flow: 'sign-up', email: email ?? '' },
+        } as Href);
       } else {
         router.replace('/home');
       }

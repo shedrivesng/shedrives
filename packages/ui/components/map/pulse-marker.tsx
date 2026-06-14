@@ -34,7 +34,7 @@ export function PulseMarker({ coordinate, variant = 'pin' }: Props) {
       <View style={styles.wrap}>
         <Animated.View style={[styles.halo, { transform: [{ scale }], opacity }]} />
         <View style={[styles.core]}>
-          <Ionicons name={variant === "car" ? "car-sport" : "location"} size={26} color={Colors.white} />
+          {/* <Ionicons name={variant === "car" ? "car-sport" : "location"} size={26} color={Colors.white} /> */}
         </View>
       </View>
     </Marker>
@@ -64,8 +64,8 @@ const styles = StyleSheet.create({
   //   borderColor: Colors.white,
   // },
   core: {
-    width: 45,
-    height: 45,
+    width: 20,
+    height: 20,
     borderRadius: 100,
     alignItems: 'center',
     justifyContent: 'center',

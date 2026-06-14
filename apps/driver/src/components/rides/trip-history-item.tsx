@@ -69,7 +69,7 @@ const styles = StyleSheet.create({
     color: Colors.mutedText,
   },
   location: {
-    fontFamily: Fonts.bold,
+    // fontFamily: Fonts.bold,
     fontSize: 15,
     color: Colors.black,
     lineHeight: 20,

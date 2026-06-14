@@ -20,7 +20,7 @@ import {
   ScheduleTimeSheet,
   type SchedulePayload,
 } from '@/components/schedule/schedule-time-sheet';
-import { searchPlaces, type PlaceSuggestion } from '@/lib/location';
+import { resolvePlace, searchPlaces, type PlaceSuggestion } from '@/lib/location';
 import {
   addRecentPlace,
   getRecentPlaces,
@@ -80,8 +80,11 @@ export default function ScheduleRideScreen() {
   }, [query]);
 
   const pick = async (place: PickedPlace) => {
-    await addRecentPlace(place);
-    setPicked(place);
+    // Resolve coordinates (Google Autocomplete omits them); recents already have.
+    const resolved =
+      place.latitude === 0 && place.longitude === 0 ? await resolvePlace(place) : place;
+    await addRecentPlace(resolved);
+    setPicked(resolved);
   };
 
   const removeRecent = async (id: string) => {

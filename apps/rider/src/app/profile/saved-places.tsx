@@ -23,7 +23,7 @@ import { TabsHeader } from '@/components/shared/tabs-header';
 import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
-import { searchPlaces, type PlaceSuggestion } from '@/lib/location';
+import { resolvePlace, searchPlaces, type PlaceSuggestion } from '@/lib/location';
 import { type SavedPlace } from '@/data/profile';
 
 function pickIcon(label: string): SavedPlace['icon'] {
@@ -108,9 +108,11 @@ export default function SavedPlacesScreen() {
     setPicked(null);
   };
 
-  const pickSuggestion = (s: PlaceSuggestion) => {
-    setPicked(s);
-    setAddrQuery(s.address);
+  const pickSuggestion = async (s: PlaceSuggestion) => {
+    // Google Autocomplete returns no coords — resolve them before saving.
+    const resolved = await resolvePlace(s);
+    setPicked(resolved);
+    setAddrQuery(resolved.address);
     setSuggestions([]);
   };
 

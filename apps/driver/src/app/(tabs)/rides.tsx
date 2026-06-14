@@ -226,7 +226,7 @@ export default function RequestsTab() {
       <SafeAreaView edges={['top']}>
         <View style={styles.header}>
           <View style={styles.headerText}>
-            <Text style={styles.title}>{activeRide ? 'Active' : 'Available'}</Text>
+            <Text style={styles.title}>{activeRide ? 'Active Rides' : 'Available Rides'}</Text>
             <Text style={styles.subtitle}>
               {activeRide ? 'Your current ride' : 'Respond to requests from riders'}
             </Text>

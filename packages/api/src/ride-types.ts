@@ -6,9 +6,10 @@ export type RideType = {
   id: string;
   name: string;
   description: string | null;
-  icon: string | null; // Ionicons name
+  icon: string | null; // Ionicons name (legacy; the apps now show tier images)
+  per_minute: number; // naira charged per ride-minute — source of truth for fares
   base_price: number; // naira — fallback estimate when distance is unknown
-  surcharge: number; // flat per-tier amount added on top of the per-minute fare
+  surcharge: number; // retired flat per-tier amount (kept at 0); see per_minute
   wait_mins: number | null;
   sort_order: number;
   active: boolean;

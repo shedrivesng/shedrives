@@ -71,9 +71,7 @@
       }
     },
     "owner": "shedrives",
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
+    "runtimeVersion": "1.0.0",
     "updates": {
       "url": "https://u.expo.dev/b0b03b63-acd7-4d24-8b82-5beae7f39146"
     }

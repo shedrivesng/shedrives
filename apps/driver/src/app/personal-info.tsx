@@ -6,14 +6,11 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from 'react-native';
@@ -30,16 +27,12 @@ import {
 import { ImageUpload } from '@shedrives/ui/components/auth/image-upload';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
-import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
-import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 import { useEmailVerification } from '@shedrives/ui/lib/email-verification';
 
 import { readUpload } from '@/lib/files';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-type SheetMode = 'confirm' | 'edit';
 
 export default function PersonalInfoScreen() {
   const { email, setEmail, verified, setVerified } = useEmailVerification();
@@ -63,10 +56,6 @@ export default function PersonalInfoScreen() {
   const [kinName, setKinName] = useState('');
   const [kinPhone, setKinPhone] = useState('');
   const [kinRelationship, setKinRelationship] = useState('');
-
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [sheetMode, setSheetMode] = useState<SheetMode>('confirm');
-  const [sheetEmail, setSheetEmail] = useState(email);
 
   // Copy a profile's values into the editable field state.
   const applyProfile = useCallback(
@@ -178,9 +167,16 @@ export default function PersonalInfoScreen() {
       );
       setPhoto(nextAvatar);
       setEmail(nextEmail);
-      if (emailChanged) setVerified(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setEditing(false);
+
+      // Changing the email means it must be re-verified: send the email-change
+      // code and take the driver to the verification screen for the new address.
+      if (emailChanged) {
+        setVerified(false);
+        await sendEmailVerification(nextEmail);
+        router.push('/verify-email');
+      }
     } catch (e) {
       setSaveError(e instanceof Error ? e.message : 'Could not save your changes. Please try again.');
     } finally {
@@ -192,44 +188,6 @@ export default function PersonalInfoScreen() {
     if (profile) applyProfile(profile);
     setSaveError(null);
     setEditing(false);
-  };
-
-  const openVerifySheet = () => {
-    if (verified) return;
-    Haptics.selectionAsync();
-    setSheetEmail(email);
-    setSheetMode('confirm');
-    setSheetOpen(true);
-  };
-
-  const closeSheet = () => setSheetOpen(false);
-
-  // Kick off the email-change OTP, then go to the code screen.
-  const startVerification = async (target: string) => {
-    try {
-      await sendEmailVerification(target);
-      setSheetOpen(false);
-      router.push('/verify-email');
-    } catch (e) {
-      Alert.alert('Could not send code', e instanceof Error ? e.message : 'Please try again.');
-    }
-  };
-
-  const handleConfirmYes = () => {
-    startVerification(email);
-  };
-
-  const handleConfirmNo = () => {
-    setSheetEmail(email);
-    setSheetMode('edit');
-  };
-
-  const handleSendNewEmail = () => {
-    const trimmed = sheetEmail.trim();
-    if (!EMAIL_RE.test(trimmed)) return;
-    setEmail(trimmed);
-    setEmailDraft(trimmed);
-    startVerification(trimmed);
   };
 
   const headerRight =
@@ -294,20 +252,6 @@ export default function PersonalInfoScreen() {
               )}
             </View>
 
-            {/* Email verified switch */}
-            <View style={styles.verifyRow}>
-              <Text style={styles.verifyLabel}>Verified Email</Text>
-              <Switch
-                value={verified}
-                onValueChange={(next) => {
-                  if (next && !verified) openVerifySheet();
-                }}
-                trackColor={{ true: Colors.primary, false: '#dcd7da' }}
-                thumbColor={Colors.white}
-                ios_backgroundColor="#dcd7da"
-              />
-            </View>
-
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Account details</Text>
 
@@ -318,15 +262,20 @@ export default function PersonalInfoScreen() {
               )}
 
               {editing ? (
-                <TextField
-                  label="Email"
-                  value={emailDraft}
-                  onChangeText={setEmailDraft}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                />
+                <>
+                  <TextField
+                    label="Email"
+                    value={emailDraft}
+                    onChangeText={setEmailDraft}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                  />
+                  <Text style={styles.readOnlyHint}>
+                    Changing your email will send a verification code to the new address.
+                  </Text>
+                </>
               ) : (
-                <InfoRow label="Email" value={email} />
+                <EmailRow email={email} verified={verified} />
               )}
 
               {/* Phone is the auth identity — read-only here (changing it needs a
@@ -393,52 +342,6 @@ export default function PersonalInfoScreen() {
           </ScrollView>
         </KeyboardAvoidingView>
       )}
-
-      {/* Verify sheet */}
-      <Modal visible={sheetOpen} transparent animationType="slide" onRequestClose={closeSheet}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.sheetAvoider}>
-          <Pressable style={styles.sheetBackdrop} onPress={closeSheet}>
-            <Pressable style={styles.sheet} onPress={() => {}}>
-              <View style={styles.sheetHandle} />
-
-              {sheetMode === 'confirm' ? (
-                <>
-                  <Text style={styles.sheetTitle}>Is this your email?</Text>
-                  <Text style={styles.sheetEmail}>{email}</Text>
-                  <View style={styles.sheetActions}>
-                    <PrimaryButton label="Yes, send code" onPress={handleConfirmYes} />
-                    <OutlineButton label="No, change email" onPress={handleConfirmNo} fullWidth />
-                  </View>
-                </>
-              ) : (
-                <>
-                  <Text style={styles.sheetTitle}>Update your email</Text>
-                  <Text style={styles.sheetSubtitle}>
-                    We&apos;ll send a 6-digit verification code to the new address.
-                  </Text>
-                  <TextField
-                    label="New email"
-                    value={sheetEmail}
-                    onChangeText={setSheetEmail}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoFocus
-                  />
-                  <View style={styles.sheetActions}>
-                    <PrimaryButton
-                      label="Send code"
-                      onPress={handleSendNewEmail}
-                      disabled={!EMAIL_RE.test(sheetEmail.trim())}
-                    />
-                  </View>
-                </>
-              )}
-            </Pressable>
-          </Pressable>
-        </KeyboardAvoidingView>
-      </Modal>
     </SafeAreaView>
   );
 }
@@ -448,6 +351,29 @@ function InfoRow({ label, value }: { label: string; value: string }) {
     <View style={styles.infoRow}>
       <Text style={styles.infoLabel}>{label}</Text>
       <Text style={styles.infoValue}>{value}</Text>
+    </View>
+  );
+}
+
+// Read-only email row with a verified / unverified badge. Verification happens at
+// sign-up and again whenever the email is changed (see handleSave).
+function EmailRow({ email, verified }: { email: string; verified: boolean }) {
+  return (
+    <View style={styles.infoRow}>
+      <Text style={styles.infoLabel}>Email</Text>
+      <View style={styles.emailValueRow}>
+        <Text style={styles.infoValue}>{email}</Text>
+        <View style={styles.emailBadge}>
+          <Ionicons
+            name={verified ? 'checkmark-circle' : 'alert-circle-outline'}
+            size={15}
+            color={verified ? Colors.success : Colors.mutedText}
+          />
+          <Text style={[styles.emailBadgeText, { color: verified ? Colors.success : Colors.mutedText }]}>
+            {verified ? 'Verified' : 'Unverified'}
+          </Text>
+        </View>
+      </View>
     </View>
   );
 }
@@ -566,68 +492,22 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.inputBorder,
   },
 
-  // Verify switch row
-  verifyRow: {
+  // Email row + verified badge
+  emailValueRow: {
+    gap: Spacing.xs,
+  },
+  emailBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: Spacing.sm,
+    gap: 4,
   },
-  verifyLabel: {
+  emailBadgeText: {
     fontFamily: Fonts.semiBold,
-    fontSize: 15,
-    color: Colors.black,
+    fontSize: 12,
   },
 
   addressInput: {
     minHeight: 72,
     textAlignVertical: 'top',
-  },
-
-  // Verify sheet
-  sheetAvoider: {
-    flex: 1,
-  },
-  sheetBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: Colors.white,
-    borderTopLeftRadius: Radius.xl,
-    borderTopRightRadius: Radius.xl,
-    paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.md,
-    paddingBottom: Spacing.xxl,
-    gap: Spacing.lg,
-  },
-  sheetHandle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#e0d7db',
-    marginBottom: Spacing.sm,
-  },
-  sheetTitle: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 22,
-    color: Colors.black,
-  },
-  sheetSubtitle: {
-    fontFamily: Fonts.regular,
-    fontSize: 14,
-    lineHeight: 20,
-    color: Colors.mutedText,
-  },
-  sheetEmail: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 16,
-    color: Colors.primary,
-  },
-  sheetActions: {
-    gap: Spacing.md,
-    marginTop: Spacing.sm,
   },
 });

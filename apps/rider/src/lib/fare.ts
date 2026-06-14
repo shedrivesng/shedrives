@@ -1,13 +1,16 @@
 // Dynamic fare estimation.
 //
-// Fare = ₦350 per estimated trip-minute + a flat per-tier surcharge (SheGo +0,
-// SheComfort +1000, SheElite +1500). We estimate the trip from the straight-line
-// distance between pickup and drop-off, scaled up for real roads, at a typical
-// city speed. It's an estimate — swap in a routing API (LocationIQ/Google
-// Directions) later for exact duration without touching callers.
+// Fare = the chosen tier's per-minute rate × estimated trip-minutes (SheElite
+// ₦335, SheComfort ₦285, SheGo ₦235 — see @shedrives/api `pricing`). We estimate
+// the trip from the straight-line distance between pickup and drop-off, scaled
+// up for real roads, at a typical city speed. It's an estimate — swap in a
+// routing API (LocationIQ/Google Directions) later for exact duration without
+// touching callers.
 import type { LatLng } from './location';
 
-export const FARE_PER_MINUTE = 350;
+// Per-minute pricing lives in the shared layer; re-export the quote helper so
+// callers keep importing fare maths from one place.
+export { estimateFare } from '@shedrives/api';
 
 const ROAD_FACTOR = 1.3; // straight-line → road distance fudge
 const AVG_SPEED_KMH = 26; // typical Nigerian city traffic
@@ -34,10 +37,4 @@ export function estimateTripMinutes(pickup: LatLng, dropoff: LatLng): number {
   const km = haversineKm(pickup, dropoff) * ROAD_FACTOR;
   const minutes = (km / AVG_SPEED_KMH) * 60;
   return Math.max(MIN_TRIP_MINUTES, Math.round(minutes));
-}
-
-/** Fare for a tier given the trip duration. Rounded to the nearest ₦50. */
-export function estimateFare(minutes: number, surcharge: number): number {
-  const raw = FARE_PER_MINUTE * minutes + surcharge;
-  return Math.round(raw / 50) * 50;
 }

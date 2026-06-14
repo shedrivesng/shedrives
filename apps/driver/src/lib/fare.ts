@@ -1,8 +1,19 @@
-// Ride fare accrues at a flat per-minute rate while the ride is active.
-export const FARE_PER_MIN = 350;
+// Fare meter helpers for the driver's active-ride screen.
+//
+// The fare is no longer a simple rate × time: in slow traffic (below 15 km/h)
+// the minute rate is halved, so the running total depends on the speed history
+// and must be ACCUMULATED tick by tick (see active-ride.tsx). The rate maths
+// itself lives in @shedrives/api `pricing`; this module only carries the small
+// UI/utility helpers the meter needs.
 
-export const fareForSeconds = (seconds: number) =>
-  Math.round((seconds / 60) * FARE_PER_MIN);
+// Average of the recent speed samples, smoothing out GPS jitter so the fare
+// doesn't flicker across the 15 km/h traffic threshold. Ignores null samples;
+// returns null when the window holds no usable reading.
+export function smoothSpeed(samples: (number | null)[]): number | null {
+  const valid = samples.filter((s): s is number => s != null);
+  if (valid.length === 0) return null;
+  return valid.reduce((acc, s) => acc + s, 0) / valid.length;
+}
 
 // mm:ss clock for the elapsed timer.
 export const formatClock = (totalSeconds: number) => {

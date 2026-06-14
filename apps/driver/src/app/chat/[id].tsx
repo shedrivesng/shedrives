@@ -16,19 +16,19 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { getRide, startRide as startRideApi } from '@shedrives/api';
+import {
+  getCurrentUserId,
+  getRide,
+  listMessages,
+  sendMessage,
+  startRide as startRideApi,
+  subscribeToMessages,
+  subscribeToPresence,
+  type ChatMessage,
+} from '@shedrives/api';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import { StartRideModal } from '@/components/rides/start-ride-modal';
-
-type ChatMessage = {
-  id: string;
-  text: string;
-  sender: 'driver' | 'rider';
-};
-
-let messageSeq = 0;
-const nextId = () => `m${messageSeq++}`;
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -55,17 +55,55 @@ export default function ChatScreen() {
   }, [id]);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [myUserId, setMyUserId] = useState<string | null>(null);
+  const [otherOnline, setOtherOnline] = useState(false);
   const [draft, setDraft] = useState('');
   const [startModalVisible, setStartModalVisible] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
 
-  const send = useCallback(() => {
+  // Append a message, ignoring one we already have (the Realtime echo of our own
+  // insert arrives after we've already appended the returned row).
+  const addMessage = useCallback((msg: ChatMessage) => {
+    setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+  }, []);
+
+  // Load history + subscribe to live messages for this ride.
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    getCurrentUserId().then((uid) => {
+      if (active) setMyUserId(uid);
+    });
+    listMessages(id)
+      .then((rows) => {
+        if (active) setMessages(rows);
+      })
+      .catch(() => {});
+    const unsubscribe = subscribeToMessages(id, (msg) => {
+      if (active) addMessage(msg);
+    });
+    const unsubPresence = subscribeToPresence(id, (online) => {
+      if (active) setOtherOnline(online);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+      unsubPresence();
+    };
+  }, [id, addMessage]);
+
+  const send = useCallback(async () => {
     const text = draft.trim();
-    if (!text) return;
+    if (!text || !id) return;
     Haptics.selectionAsync();
-    setMessages((prev) => [...prev, { id: nextId(), sender: 'driver', text }]);
     setDraft('');
-  }, [draft]);
+    try {
+      const saved = await sendMessage(id, text);
+      addMessage(saved);
+    } catch {
+      setDraft(text); // restore so the message isn't lost
+    }
+  }, [draft, id, addMessage]);
 
   const handleCall = useCallback(() => {
     if (!riderPhone) return;
@@ -100,7 +138,9 @@ export default function ChatScreen() {
             </View>
             <View>
               <Text style={styles.name}>{riderName}</Text>
-              <Text style={styles.status}>Online</Text>
+              <Text style={[styles.status, !otherOnline && styles.statusOffline]}>
+                {otherOnline ? 'Online' : 'Offline'}
+              </Text>
             </View>
           </View>
           <View style={styles.headerRight}>
@@ -138,15 +178,15 @@ export default function ChatScreen() {
             </View>
           ) : (
             messages.map((m) => {
-              const isDriver = m.sender === 'driver';
+              const isMine = m.senderId === myUserId;
               return (
                 <View
                   key={m.id}
-                  style={[styles.bubbleRow, isDriver ? styles.bubbleRowRight : styles.bubbleRowLeft]}>
-                  <View style={[styles.bubble, isDriver ? styles.bubbleDriver : styles.bubbleRider]}>
+                  style={[styles.bubbleRow, isMine ? styles.bubbleRowRight : styles.bubbleRowLeft]}>
+                  <View style={[styles.bubble, isMine ? styles.bubbleDriver : styles.bubbleRider]}>
                     <Text
-                      style={[styles.bubbleText, isDriver ? styles.bubbleTextDriver : styles.bubbleTextRider]}>
-                      {m.text}
+                      style={[styles.bubbleText, isMine ? styles.bubbleTextDriver : styles.bubbleTextRider]}>
+                      {m.body}
                     </Text>
                   </View>
                 </View>
@@ -231,6 +271,9 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.medium,
     fontSize: 12,
     color: Colors.success,
+  },
+  statusOffline: {
+    color: Colors.mutedText,
   },
   headerRight: {
     flexDirection: 'row',

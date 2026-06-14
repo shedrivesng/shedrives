@@ -1,4 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
+import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
@@ -7,6 +9,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -14,7 +17,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { completeRide, createRating } from '@shedrives/api';
+import { completeRide, createRating, getRide, ratePerMinuteFor, type Ride } from '@shedrives/api';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
@@ -37,13 +40,19 @@ export default function RideSummaryScreen() {
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [ride, setRide] = useState<Ride | null>(null);
+  const [copied, setCopied] = useState(false);
 
   // Finalise the trip record + prompt for a rating the moment the rider lands.
+  // Also pull the ride row for the metered fare and the driver's payout account
+  // (snapshotted at accept time — the rider can't read the driver's profile).
   useEffect(() => {
-    if (params.rideId) {
-      completeRide(params.rideId).catch(() => {});
-      setRatingOpen(true);
-    }
+    if (!params.rideId) return;
+    completeRide(params.rideId).catch(() => {});
+    getRide(params.rideId)
+      .then((r) => r && setRide(r))
+      .catch(() => {});
+    setRatingOpen(true);
   }, [params.rideId]);
 
   const driver =
@@ -70,18 +79,31 @@ export default function RideSummaryScreen() {
     }
   };
 
-  // Fare transparency: base + time/distance + the portion added by traffic.
-  const fare = params.fare ? Number(params.fare) : rideType.priceNgn;
-  const baseFare = Math.round(fare * 0.6);
-  const timeDistance = Math.round(fare * 0.3);
-  const trafficSurcharge = fare - baseFare - timeDistance;
+  // The fare is time-based: the tier's per-minute rate × trip minutes, with any
+  // slow-traffic stretch already billed at half on the driver's meter. Prefer the
+  // metered fare stored on the ride row; fall back to the param/estimate.
+  const fare = ride?.fare ?? (params.fare ? Number(params.fare) : rideType.priceNgn);
+  const perMinute = ride?.rate_per_min ?? ratePerMinuteFor(params.rideTypeId);
+
+  // Driver's payout account, snapshotted onto the ride at accept time.
+  const accountNumber = ride?.driver_account_number ?? null;
+  const bankName = ride?.driver_bank_name ?? null;
+  const accountName = ride?.driver_account_name ?? null;
+
+  const copyAccount = async () => {
+    if (!accountNumber) return;
+    await Clipboard.setStringAsync(accountNumber);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
 
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
 
       <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
-        <View style={styles.content}>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <View style={styles.badge}>
             <Ionicons name="checkmark" size={40} color={Colors.white} />
           </View>
@@ -89,19 +111,63 @@ export default function RideSummaryScreen() {
           <Text style={styles.subtitle}>Your trip with {firstName} has ended.</Text>
 
           <View style={styles.card}>
-            <Row label="Base fare" value={formatNaira(baseFare)} />
-            <View style={styles.cardDivider} />
-            <Row label="Time & distance" value={formatNaira(timeDistance)} />
-            <View style={styles.cardDivider} />
-            <Row label="Traffic surcharge" value={formatNaira(trafficSurcharge)} />
+            <Row label={rideType.name} value={`₦${perMinute}/min`} />
             <View style={styles.cardDivider} />
             <Row label="Total fare" value={formatNaira(fare)} emphasized />
           </View>
 
-          <Text style={styles.payNote}>
-            Pay {firstName} {formatNaira(fare)} directly — in cash or by transfer.
+          {/* Pay your driver — SheDrives holds no money; the rider transfers direct. */}
+          <View style={styles.payCard}>
+            <View style={styles.payHeader}>
+              <View style={styles.payIcon}>
+                <Ionicons name="cash-outline" size={20} color={Colors.primary} />
+              </View>
+              <View style={styles.payHeaderText}>
+                <Text style={styles.payTitle}>Pay {firstName}</Text>
+                <Text style={styles.payAmount}>{formatNaira(fare)}</Text>
+              </View>
+            </View>
+
+            {accountNumber ? (
+              <View style={styles.payDetails}>
+                {bankName ? <PayRow label="Bank" value={bankName} /> : null}
+                <View style={styles.acctRow}>
+                  <View style={styles.acctTextWrap}>
+                    <Text style={styles.payRowLabel}>Account number</Text>
+                    <Text style={styles.acctNumber} selectable>
+                      {accountNumber}
+                    </Text>
+                  </View>
+                  <Pressable onPress={copyAccount} hitSlop={8} style={styles.copyBtn}>
+                    <Ionicons
+                      name={copied ? 'checkmark' : 'copy-outline'}
+                      size={16}
+                      color={Colors.primary}
+                    />
+                    <Text style={styles.copyText}>{copied ? 'Copied' : 'Copy'}</Text>
+                  </Pressable>
+                </View>
+                {accountName ? <PayRow label="Account name" value={accountName} /> : null}
+              </View>
+            ) : (
+              <Text style={styles.payFallback}>
+                {firstName} hasn't added a payout account yet — ask for their bank details, or pay
+                in cash.
+              </Text>
+            )}
+
+            <View style={styles.payDisclaimerRow}>
+              <Ionicons name="information-circle-outline" size={14} color={Colors.mutedText} />
+              <Text style={styles.payDisclaimer}>
+                Pay your driver directly by transfer or cash.
+              </Text>
+            </View>
+          </View>
+
+          <Text style={styles.fareFootnote}>
+            Time-based fare. Any stretch in slow traffic (below 15 km/h) is billed at half rate.
           </Text>
-        </View>
+        </ScrollView>
 
         <View style={styles.footer}>
           <PrimaryButton label="Done" onPress={() => router.replace('/(tabs)/home' as Href)} />
@@ -165,6 +231,17 @@ function Row({ label, value, emphasized }: { label: string; value: string; empha
   );
 }
 
+function PayRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.payRow}>
+      <Text style={styles.payRowLabel}>{label}</Text>
+      <Text style={styles.payRowValue} numberOfLines={1}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -174,10 +251,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.xl,
     gap: Spacing.md,
   },
   badge: {
@@ -234,12 +312,125 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: Colors.lightGray,
   },
-  payNote: {
-    fontFamily: Fonts.medium,
-    fontSize: 13,
+  fareFootnote: {
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
     color: Colors.mutedText,
     textAlign: 'center',
     paddingHorizontal: Spacing.md,
+  },
+  payCard: {
+    width: '100%',
+    backgroundColor: Colors.white,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+    padding: Spacing.lg,
+    gap: Spacing.md,
+  },
+  payHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+  },
+  payIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.pillBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  payHeaderText: {
+    flex: 1,
+    gap: 2,
+  },
+  payTitle: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 14,
+    color: Colors.mutedText,
+  },
+  payAmount: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 22,
+    color: Colors.primary,
+  },
+  payDetails: {
+    borderTopWidth: 1,
+    borderTopColor: Colors.lightGray,
+    paddingTop: Spacing.md,
+    gap: Spacing.sm,
+  },
+  payRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
+  },
+  payRowLabel: {
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    color: Colors.mutedText,
+  },
+  payRowValue: {
+    flex: 1,
+    fontFamily: Fonts.bold,
+    fontSize: 14,
+    color: Colors.black,
+    textAlign: 'right',
+  },
+  acctRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
+  },
+  acctTextWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  acctNumber: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 20,
+    letterSpacing: 1,
+    color: Colors.black,
+  },
+  copyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: Colors.pillBackground,
+    borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 8,
+  },
+  copyText: {
+    fontFamily: Fonts.bold,
+    fontSize: 13,
+    color: Colors.primary,
+  },
+  payFallback: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.mutedText,
+    borderTopWidth: 1,
+    borderTopColor: Colors.lightGray,
+    paddingTop: Spacing.md,
+  },
+  payDisclaimerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginTop: 10,
+  },
+  payDisclaimer: {
+    flex: 1,
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: Colors.mutedText,
   },
   footer: {
     paddingHorizontal: Spacing.xl,

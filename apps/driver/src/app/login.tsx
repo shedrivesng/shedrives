@@ -5,6 +5,7 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleShee
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
+import { startPhoneLogin } from '@shedrives/api';
 import { DividerWithText } from '@shedrives/ui/components/auth/divider-with-text';
 import { FormFooter } from '@shedrives/ui/components/auth/form-footer';
 import { InfoAlert } from '@shedrives/ui/components/auth/info-alert';
@@ -15,19 +16,28 @@ import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 export default function LoginScreen() {
   const [phoneDigits, setPhoneDigits] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // PhoneInput reports digits only once they form a valid Nigerian number.
   const handleValidPhone = useCallback((digits: string) => setPhoneDigits(digits), []);
 
   const canLogin = phoneDigits.length === 10;
 
-  const handleLogin = useCallback(() => {
-    if (!canLogin) return;
-    router.push({
-      pathname: '/choose-verification',
-      params: { phone: `+234${phoneDigits}`, flow: 'login' },
-    });
-  }, [canLogin, phoneDigits]);
+  const handleLogin = useCallback(async () => {
+    if (!canLogin || loading) return;
+    const phone = `+234${phoneDigits}`;
+    setError(null);
+    setLoading(true);
+    try {
+      await startPhoneLogin(phone);
+      router.push({ pathname: '/verify-otp', params: { phone, flow: 'login' } });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not send the code. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, [canLogin, loading, phoneDigits]);
 
   return (
     <View style={styles.root}>
@@ -70,7 +80,8 @@ export default function LoginScreen() {
           </ScrollView>
 
           <View style={styles.footer}>
-            <PrimaryButton label="Login" onPress={handleLogin} disabled={!canLogin} />
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+            <PrimaryButton label="Login" onPress={handleLogin} disabled={!canLogin} loading={loading} />
             <View style={styles.footerLink}>
               <FormFooter
                 promptText="New to SheDrives?"
@@ -144,5 +155,11 @@ const styles = StyleSheet.create({
   },
   footerLink: {
     alignItems: 'center',
+  },
+  errorText: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.danger,
+    textAlign: 'center',
   },
 });

@@ -1,13 +1,15 @@
-// Location + place search for the rider app.
+// Location + place search for the rider app — a SINGLE provider: Google.
 //
 // - Device GPS (expo-location) gives the rider's current pickup point.
-// - LocationIQ (free, OSM-based) powers "Where to?" autocomplete and turns
-//   coordinates into a readable address (reverse geocode). Set the key in the
-//   app's .env as EXPO_PUBLIC_LOCATIONIQ_KEY.
+// - Google Places powers "Where to?" autocomplete; Google Geocoding turns
+//   coordinates into a readable address; Google Directions draws the route.
+//   One key does it all — set it as EXPO_PUBLIC_GOOGLE_PLACES_KEY (the same key
+//   that renders the map tiles in app.json). Enable these APIs on it in Google
+//   Cloud: Places API, Geocoding API, Directions API.
 import * as Location from 'expo-location';
 
-const LOCATIONIQ_KEY = process.env.EXPO_PUBLIC_LOCATIONIQ_KEY;
-const BASE = 'https://us1.locationiq.com/v1';
+const GOOGLE_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_KEY;
+const PLACES = 'https://maps.googleapis.com/maps/api';
 
 export type LatLng = { latitude: number; longitude: number };
 
@@ -28,6 +30,7 @@ export type PlaceIcon =
   | 'location-outline';
 
 export type PlaceSuggestion = {
+  // Google place_id — used to resolve coordinates via resolvePlace().
   id: string;
   // Short label, e.g. "Garden City Mall".
   name: string;
@@ -35,27 +38,27 @@ export type PlaceSuggestion = {
   address: string;
   // Icon derived from the place's category (airport, restaurant, …).
   icon: PlaceIcon;
+  // 0/0 until resolvePlace() fills them in — Autocomplete doesn't return coords.
   latitude: number;
   longitude: number;
 };
 
-// Map a LocationIQ class/type to an icon. `class` is the broad category
-// (amenity, shop, aeroway…) and `type` the specific one (restaurant, mall…).
-function iconForPlace(klass?: string, type?: string): PlaceIcon {
-  const t = (type ?? '').toLowerCase();
-  const c = (klass ?? '').toLowerCase();
-  if (c === 'aeroway' || t.includes('aerodrome') || t.includes('airport')) return 'airplane-outline';
-  if (['restaurant', 'cafe', 'fast_food', 'bar', 'pub', 'food_court'].includes(t)) return 'restaurant-outline';
-  if (['hospital', 'clinic', 'pharmacy', 'doctors'].includes(t)) return 'medkit-outline';
-  if (['school', 'university', 'college', 'kindergarten'].includes(t)) return 'school-outline';
-  if (['bank', 'atm', 'bureau_de_change'].includes(t)) return 'card-outline';
-  if (t === 'place_of_worship' || t === 'church' || t === 'mosque') return 'business-outline';
-  if (['gym', 'fitness_centre', 'sports_centre', 'stadium'].includes(t)) return 'fitness-outline';
-  if (t === 'mall' || t === 'supermarket' || t === 'department_store') return 'bag-handle-outline';
-  if (c === 'shop') return 'storefront-outline';
-  if (c === 'leisure' || t === 'park' || t === 'garden') return 'leaf-outline';
-  if (c === 'tourism' || ['hotel', 'motel', 'guest_house', 'hostel'].includes(t)) return 'bed-outline';
-  if (c === 'highway' || c === 'road' || t === 'road' || t === 'street') return 'navigate-outline';
+// Map Google Place `types` to an icon (types come ordered most→least specific).
+function iconForTypes(types: string[] = []): PlaceIcon {
+  const t = new Set(types);
+  if (t.has('airport')) return 'airplane-outline';
+  if (t.has('restaurant') || t.has('cafe') || t.has('bar') || t.has('food')) return 'restaurant-outline';
+  if (t.has('hospital') || t.has('pharmacy') || t.has('doctor') || t.has('health')) return 'medkit-outline';
+  if (t.has('school') || t.has('university') || t.has('primary_school') || t.has('secondary_school'))
+    return 'school-outline';
+  if (t.has('bank') || t.has('atm') || t.has('finance')) return 'card-outline';
+  if (t.has('place_of_worship') || t.has('church') || t.has('mosque')) return 'business-outline';
+  if (t.has('gym') || t.has('stadium')) return 'fitness-outline';
+  if (t.has('shopping_mall') || t.has('supermarket') || t.has('department_store')) return 'bag-handle-outline';
+  if (t.has('store') || t.has('shop')) return 'storefront-outline';
+  if (t.has('park')) return 'leaf-outline';
+  if (t.has('lodging') || t.has('hotel')) return 'bed-outline';
+  if (t.has('route') || t.has('street_address')) return 'navigate-outline';
   return 'location-outline';
 }
 
@@ -86,65 +89,167 @@ export async function getCurrentLocation(): Promise<LatLng | null> {
 }
 
 function ensureKey(): string {
-  if (!LOCATIONIQ_KEY) {
+  if (!GOOGLE_KEY) {
     throw new Error(
-      'Missing LocationIQ key. Add EXPO_PUBLIC_LOCATIONIQ_KEY to this app’s .env (see .env.example).',
+      'Missing Google key. Add EXPO_PUBLIC_GOOGLE_PLACES_KEY to this app’s .env (see .env.example).',
     );
   }
-  return LOCATIONIQ_KEY;
+  return GOOGLE_KEY;
+}
+
+// One Autocomplete "session" groups the keystrokes + the final Place Details
+// call so Google bills them together. We start a token on the first search and
+// burn it when the rider resolves a pick (or starts a fresh search).
+let sessionToken: string | null = null;
+function newToken(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 /**
  * Autocomplete place search, biased to Nigeria. Returns [] for short queries.
  * Pass an AbortSignal so a newer keystroke can cancel an in-flight request.
+ * NOTE: results have NO coordinates yet — call resolvePlace() on the chosen one.
  */
 export async function searchPlaces(query: string, signal?: AbortSignal): Promise<PlaceSuggestion[]> {
   const q = query.trim();
   if (q.length < 3) return [];
   const key = ensureKey();
+  if (!sessionToken) sessionToken = newToken();
   const url =
-    `${BASE}/autocomplete?key=${key}&q=${encodeURIComponent(q)}` +
-    `&limit=6&countrycodes=ng&dedupe=1&normalizeaddress=1`;
+    `${PLACES}/place/autocomplete/json?input=${encodeURIComponent(q)}&key=${key}` +
+    `&components=country:ng&language=en&sessiontoken=${sessionToken}`;
 
   const res = await fetch(url, { signal });
-  if (!res.ok) {
-    // 404 = no matches for this query; treat as empty rather than an error.
-    if (res.status === 404) return [];
-    throw new Error('Could not search places. Please try again.');
-  }
-  const data = (await res.json()) as Array<{
-    place_id: string;
-    display_name: string;
-    lat: string;
-    lon: string;
-    class?: string;
-    type?: string;
-    display_place?: string;
-    address?: { name?: string; road?: string };
-  }>;
+  if (!res.ok) throw new Error('Could not search places. Please try again.');
+  const data = (await res.json()) as {
+    status: string;
+    predictions?: Array<{
+      place_id: string;
+      description: string;
+      structured_formatting?: { main_text?: string };
+      types?: string[];
+    }>;
+  };
+  // ZERO_RESULTS is a normal empty list, not an error.
+  if (data.status === 'ZERO_RESULTS') return [];
+  if (data.status !== 'OK') throw new Error('Could not search places. Please try again.');
 
-  return data.map((r) => {
-    const short = r.display_place || r.address?.name || r.address?.road || r.display_name.split(',')[0];
-    return {
-      id: r.place_id,
-      name: short,
-      address: r.display_name,
-      icon: iconForPlace(r.class, r.type),
-      latitude: Number(r.lat),
-      longitude: Number(r.lon),
+  return (data.predictions ?? []).map((p) => ({
+    id: p.place_id,
+    name: p.structured_formatting?.main_text || p.description.split(',')[0],
+    address: p.description,
+    icon: iconForTypes(p.types),
+    latitude: 0,
+    longitude: 0,
+  }));
+}
+
+/**
+ * Fill in the coordinates for a chosen suggestion via Place Details. Closes the
+ * current Autocomplete billing session. Returns the suggestion with real coords
+ * (falls back to the original if the lookup fails).
+ */
+export async function resolvePlace<
+  T extends { id: string; address: string; latitude: number; longitude: number },
+>(place: T): Promise<T> {
+  const key = ensureKey();
+  const token = sessionToken;
+  sessionToken = null; // session ends once a pick is resolved
+  const url =
+    `${PLACES}/place/details/json?place_id=${place.id}&key=${key}` +
+    `&fields=geometry,formatted_address,name${token ? `&sessiontoken=${token}` : ''}`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return place;
+    const data = (await res.json()) as {
+      status: string;
+      result?: {
+        geometry?: { location?: { lat: number; lng: number } };
+        formatted_address?: string;
+      };
     };
-  });
+    const loc = data.result?.geometry?.location;
+    if (data.status !== 'OK' || !loc) return place;
+    return {
+      ...place,
+      address: data.result?.formatted_address ?? place.address,
+      latitude: loc.lat,
+      longitude: loc.lng,
+    };
+  } catch {
+    return place;
+  }
+}
+
+/**
+ * Road-following route between two points via the Google Directions API.
+ * Returns the decoded path as an array of points, or null if we can't get one
+ * (no key, network error, no route) — callers should fall back to a straight
+ * line in that case.
+ */
+export async function getRoute(origin: LatLng, dest: LatLng): Promise<LatLng[] | null> {
+  if (!GOOGLE_KEY) return null;
+  const url =
+    `${PLACES}/directions/json` +
+    `?origin=${origin.latitude},${origin.longitude}` +
+    `&destination=${dest.latitude},${dest.longitude}` +
+    `&mode=driving&key=${GOOGLE_KEY}`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      routes?: Array<{ overview_polyline?: { points?: string } }>;
+    };
+    const encoded = data.routes?.[0]?.overview_polyline?.points;
+    return encoded ? decodePolyline(encoded) : null;
+  } catch {
+    return null;
+  }
+}
+
+// Decode a Google "encoded polyline" string into lat/lng points.
+// (Standard algorithm: https://developers.google.com/maps/documentation/utilities/polylinealgorithm)
+function decodePolyline(encoded: string): LatLng[] {
+  const points: LatLng[] = [];
+  let index = 0;
+  let lat = 0;
+  let lng = 0;
+  while (index < encoded.length) {
+    let result = 0;
+    let shift = 0;
+    let b: number;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    lat += result & 1 ? ~(result >> 1) : result >> 1;
+    result = 0;
+    shift = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    lng += result & 1 ? ~(result >> 1) : result >> 1;
+    points.push({ latitude: lat / 1e5, longitude: lng / 1e5 });
+  }
+  return points;
 }
 
 /** Turn coordinates into a readable address (for the current-location pickup). */
 export async function reverseGeocode(coord: LatLng): Promise<string | null> {
   const key = ensureKey();
-  const url = `${BASE}/reverse?key=${key}&lat=${coord.latitude}&lon=${coord.longitude}&format=json&normalizeaddress=1`;
+  const url = `${PLACES}/geocode/json?latlng=${coord.latitude},${coord.longitude}&key=${key}`;
   try {
     const res = await fetch(url);
     if (!res.ok) return null;
-    const data = (await res.json()) as { display_name?: string };
-    return data.display_name ?? null;
+    const data = (await res.json()) as {
+      status: string;
+      results?: Array<{ formatted_address?: string }>;
+    };
+    if (data.status !== 'OK') return null;
+    return data.results?.[0]?.formatted_address ?? null;
   } catch {
     return null;
   }

@@ -14,7 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { RecentPlaceItem } from '@/components/search/recent-place-item';
-import { searchPlaces, type PlaceSuggestion } from '@/lib/location';
+import { resolvePlace, searchPlaces, type PlaceSuggestion } from '@/lib/location';
 import {
   addRecentPlace,
   getRecentPlaces,
@@ -74,14 +74,18 @@ export default function SearchScreen() {
     latitude: number;
     longitude: number;
   }) => {
-    await addRecentPlace(place);
+    // Search results arrive without coordinates (Google Autocomplete) — resolve
+    // them via Place Details. Recents already carry real coords, so skip.
+    const resolved =
+      place.latitude === 0 && place.longitude === 0 ? await resolvePlace(place) : place;
+    await addRecentPlace(resolved);
     router.replace({
       pathname: '/booking',
       params: {
-        destLabel: place.name,
-        destAddress: place.address,
-        destLat: String(place.latitude),
-        destLng: String(place.longitude),
+        destLabel: resolved.name,
+        destAddress: resolved.address,
+        destLat: String(resolved.latitude),
+        destLng: String(resolved.longitude),
       },
     } as Href);
   };

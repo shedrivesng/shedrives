@@ -19,6 +19,7 @@ export type Ride = {
   rider_phone: string | null;
   driver_id: string | null;
   ride_type: string | null;
+  rate_per_min: number | null; // per-minute rate locked in at booking
   status: RideStatus;
   pickup: string | null;
   dropoff: string | null;
@@ -30,14 +31,22 @@ export type Ride = {
   distance_km: number | null;
   duration_min: number | null;
   driver_name: string | null;
+  driver_phone: string | null;
+  // Driver payout account, snapshotted at accept time (RLS hides the driver's
+  // profile from the rider). Shown on the rider's ride summary to transfer to.
+  driver_bank_name: string | null;
+  driver_account_number: string | null;
+  driver_account_name: string | null;
   car_model: string | null;
   cancel_reason: string | null;
   created_at: string;
+  started_at: string | null; // stamped when the driver starts the trip
   ended_at: string | null;
 };
 
 export type NewRide = {
   ride_type?: string | null;
+  rate_per_min?: number | null;
   pickup?: string | null;
   dropoff?: string | null;
   pickup_lat?: number | null;
@@ -70,6 +79,7 @@ export async function createRide(input: NewRide): Promise<Ride> {
     .from('rides')
     .insert({
       ride_type: input.ride_type ?? null,
+      rate_per_min: input.rate_per_min ?? null,
       pickup: input.pickup ?? null,
       dropoff: input.dropoff ?? null,
       pickup_lat: input.pickup_lat ?? null,
@@ -113,7 +123,11 @@ export async function acceptRide(id: string): Promise<Ride> {
   if (!auth.user) throw new Error('Not signed in.');
 
   const [{ data: prof }, { data: veh }] = await Promise.all([
-    supabase.from('profiles').select('full_name').eq('id', auth.user.id).single(),
+    supabase
+      .from('profiles')
+      .select('full_name, phone, payout_bank_name, payout_account_number, payout_account_name')
+      .eq('id', auth.user.id)
+      .single(),
     supabase
       .from('vehicles')
       .select('manufacturer, model, color')
@@ -130,6 +144,10 @@ export async function acceptRide(id: string): Promise<Ride> {
       driver_id: auth.user.id,
       status: 'accepted',
       driver_name: prof?.full_name ?? null,
+      driver_phone: prof?.phone ?? null,
+      driver_bank_name: prof?.payout_bank_name ?? null,
+      driver_account_number: prof?.payout_account_number ?? null,
+      driver_account_name: prof?.payout_account_name ?? null,
       car_model: carModel,
     })
     .eq('id', id)
@@ -148,18 +166,27 @@ export async function markArrived(id: string): Promise<void> {
   if (error) throw error;
 }
 
-/** Driver starts the trip. */
+/** Driver starts the trip. Stamps `started_at` so the rider's live fare can run. */
 export async function startRide(id: string): Promise<void> {
-  const { error } = await supabase.from('rides').update({ status: 'in_progress' }).eq('id', id);
+  const { error } = await supabase
+    .from('rides')
+    .update({ status: 'in_progress', started_at: new Date().toISOString() })
+    .eq('id', id);
   if (error) throw error;
 }
 
-/** Mark a ride completed. */
-export async function completeRide(id: string): Promise<void> {
-  const { error } = await supabase
-    .from('rides')
-    .update({ status: 'completed', ended_at: new Date().toISOString() })
-    .eq('id', id);
+/**
+ * Mark a ride completed. When the driver's live meter has a final figure, pass
+ * it as `finalFare` so the stored fare reflects what was actually metered
+ * (including any traffic half-rate) — otherwise the booking estimate stands.
+ */
+export async function completeRide(id: string, finalFare?: number): Promise<void> {
+  const patch: Record<string, unknown> = {
+    status: 'completed',
+    ended_at: new Date().toISOString(),
+  };
+  if (finalFare != null) patch.fare = finalFare;
+  const { error } = await supabase.from('rides').update(patch).eq('id', id);
   if (error) throw error;
 }
 

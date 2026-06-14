@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -15,20 +16,25 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import MapView from 'react-native-maps';
+import MapView, { Marker, Polyline } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { createRide, listRideTypes } from '@shedrives/api';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { rideTypeImage } from '@/data/ride-type-images';
 import {
   addScheduledRide,
   DEFAULT_DROPOFF_COORD,
   DEFAULT_PICKUP_COORD,
 } from '@/data/scheduled-rides';
+import {
+  ScheduleTimeSheet,
+  type SchedulePayload,
+} from '@/components/schedule/schedule-time-sheet';
 import { estimateFare, estimateTripMinutes, haversineKm } from '@/lib/fare';
-import { getCurrentLocation, reverseGeocode, type LatLng } from '@/lib/location';
+import { getCurrentLocation, getRoute, reverseGeocode, type LatLng } from '@/lib/location';
 import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
 
 // Raw ride tier from the backend (before we price it for the current trip).
@@ -36,9 +42,8 @@ type RawRideType = {
   id: string;
   name: string;
   description: string;
-  icon: React.ComponentProps<typeof Ionicons>['name'];
+  perMinute: number;
   basePrice: number;
-  surcharge: number;
   waitMins: number;
 };
 
@@ -47,7 +52,7 @@ type UiRideType = {
   id: string;
   name: string;
   description: string;
-  icon: React.ComponentProps<typeof Ionicons>['name'];
+  perMinute: number;
   priceNgn: number;
   waitMins: number;
 };
@@ -66,8 +71,8 @@ type UiDriver = {
 const PH_REGION = {
   latitude: 4.8156,
   longitude: 7.0498,
-  latitudeDelta: 0.04,
-  longitudeDelta: 0.04,
+  latitudeDelta: 0.02,
+  longitudeDelta: 0.02,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -114,6 +119,13 @@ export default function BookingScreen() {
 
   const [step, setStep] = useState<Step>('confirm');
   const [scheduling, setScheduling] = useState(false);
+  // Tapped the calendar button on the order step → pick a date/time in place
+  // (reusing the drop-off already entered, so the rider never re-types it).
+  const [scheduleSheet, setScheduleSheet] = useState(false);
+  // Road-following route from Google Directions; null until it loads (or if it
+  // can't be fetched, in which case we fall back to a straight line).
+  const [route, setRoute] = useState<LatLng[] | null>(null);
+  const mapRef = useRef<MapView>(null);
 
   // Raw ride tiers from the backend; priced below once we know the trip length.
   const [rideTypesRaw, setRideTypesRaw] = useState<RawRideType[]>([]);
@@ -131,9 +143,8 @@ export default function BookingScreen() {
           id: r.id,
           name: r.name,
           description: r.description ?? '',
-          icon: (r.icon ?? 'car-outline') as RawRideType['icon'],
+          perMinute: r.per_minute,
           basePrice: r.base_price,
-          surcharge: r.surcharge,
           waitMins: r.wait_mins ?? 0,
         }));
         setRideTypesRaw(mapped);
@@ -152,22 +163,58 @@ export default function BookingScreen() {
     });
   }, []);
 
+  // Fetch the real, road-following route once both ends are known. Falls back
+  // to a straight line (handled at render) if Directions can't return one.
+  useEffect(() => {
+    if (!pickupCoord || !dropoffCoord) {
+      setRoute(null);
+      return;
+    }
+    let active = true;
+    getRoute(pickupCoord, dropoffCoord).then((pts) => {
+      if (active) setRoute(pts);
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickupCoord?.latitude, pickupCoord?.longitude, dropoffCoord?.latitude, dropoffCoord?.longitude]);
+
+  // Once we know both ends, frame the map so the whole route is visible, leaving
+  // room for the bottom sheet.
+  useEffect(() => {
+    if (!pickupCoord || !dropoffCoord) return;
+    const path = route ?? [pickupCoord, dropoffCoord];
+    const id = setTimeout(() => {
+      mapRef.current?.fitToCoordinates(path, {
+        edgePadding: { top: 120, right: 70, bottom: 440, left: 70 },
+        animated: true,
+      });
+    }, 350);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickupCoord?.latitude, pickupCoord?.longitude, dropoffCoord?.latitude, dropoffCoord?.longitude, route]);
+
+  // Open the in-place date/time sheet (keeps the drop-off the rider already set).
+  const openSchedule = () => setScheduleSheet(true);
+
   // Estimated trip length drives the fare. Null when we lack either coordinate.
   const tripMinutes = useMemo(
     () => (pickupCoord && dropoffCoord ? estimateTripMinutes(pickupCoord, dropoffCoord) : null),
     [pickupCoord, dropoffCoord],
   );
 
-  // Price each tier: ₦350/min + surcharge, or the base_price fallback.
+  // Price each tier at its per-minute rate × trip minutes, or the base_price
+  // fallback when we can't compute distance yet.
   const rideTypes: UiRideType[] = useMemo(
     () =>
       rideTypesRaw.map((t) => ({
         id: t.id,
         name: t.name,
         description: t.description,
-        icon: t.icon,
+        perMinute: t.perMinute,
         waitMins: t.waitMins,
-        priceNgn: tripMinutes != null ? estimateFare(tripMinutes, t.surcharge) : t.basePrice,
+        priceNgn: tripMinutes != null ? estimateFare(tripMinutes, t.perMinute) : t.basePrice,
       })),
     [rideTypesRaw, tripMinutes],
   );
@@ -236,6 +283,7 @@ export default function BookingScreen() {
       // Requests tab; the tracking screen below resolves who accepted.
       const ride = await createRide({
         ride_type: selectedRideType.id,
+        rate_per_min: selectedRideType.perMinute,
         pickup,
         dropoff: destination,
         pickup_lat: pickupCoord?.latitude ?? null,
@@ -265,11 +313,68 @@ export default function BookingScreen() {
     } as Href);
   };
 
+  // Schedule THIS trip (same drop-off/ride type) for a later date/time chosen in
+  // the sheet — no need to re-enter the destination.
+  const handleScheduleContinue = async (payload: SchedulePayload) => {
+    if (!selectedRideType || scheduling) return;
+    setScheduleSheet(false);
+    setScheduling(true);
+    try {
+      const distanceKm =
+        pickupCoord && dropoffCoord
+          ? Math.round(haversineKm(pickupCoord, dropoffCoord) * 1.3 * 10) / 10
+          : 8.0;
+      await addScheduledRide({
+        price: selectedRideType.priceNgn,
+        windowLabel: payload.windowLabel,
+        dayGroup: payload.dayGroup,
+        distanceKm,
+        durationMin: tripMinutes ?? selectedRideType.waitMins,
+        pickup,
+        dropoff: destination,
+        driverName: '',
+        pickupCoord: pickupCoord ?? DEFAULT_PICKUP_COORD,
+        dropoffCoord: dropoffCoord ?? DEFAULT_DROPOFF_COORD,
+      });
+    } catch (e) {
+      setScheduling(false);
+      Alert.alert('Could not schedule ride', e instanceof Error ? e.message : 'Please try again.');
+      return;
+    }
+    setScheduling(false);
+    router.replace({
+      pathname: '/schedule-success',
+      params: {
+        windowLabel: payload.windowLabel,
+        destination,
+        fare: String(selectedRideType.priceNgn),
+      },
+    } as Href);
+  };
+
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
 
-      <MapView style={StyleSheet.absoluteFillObject} initialRegion={PH_REGION} />
+      <MapView ref={mapRef} style={StyleSheet.absoluteFillObject} initialRegion={PH_REGION}>
+        {pickupCoord && dropoffCoord ? (
+          <>
+            <Polyline
+              coordinates={route ?? [pickupCoord, dropoffCoord]}
+              strokeColor={Colors.primary}
+              strokeWidth={5}
+              lineCap="round"
+              lineJoin="round"
+            />
+            <Marker coordinate={pickupCoord} anchor={{ x: 0.5, y: 0.5 }}>
+              <View style={styles.routeDot} />
+            </Marker>
+            <Marker coordinate={dropoffCoord} anchor={{ x: 0.5, y: 0.5 }}>
+              <View style={styles.routeDot} />
+            </Marker>
+          </>
+        ) : null}
+      </MapView>
 
       <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.topOverlay}>
         <Pressable onPress={handleBack} hitSlop={10} style={styles.backButton}>
@@ -304,6 +409,7 @@ export default function BookingScreen() {
               destination={destination}
               rideType={selectedRideType}
               onConfirm={handleConfirmRide}
+              onSchedule={isScheduled ? undefined : openSchedule}
             />
           ) : (
             <View style={styles.loadingStep}>
@@ -332,6 +438,13 @@ export default function BookingScreen() {
           setPickup(value);
           setEditingPickup(false);
         }}
+      />
+
+      <ScheduleTimeSheet
+        visible={scheduleSheet}
+        destAddress={destination}
+        onClose={() => setScheduleSheet(false)}
+        onContinue={handleScheduleContinue}
       />
     </View>
   );
@@ -465,9 +578,11 @@ function RideTypeRow({
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}
         style={[styles.rideRow, selected && styles.rideRowSelected]}>
-        <View style={[styles.rideIcon, selected && styles.rideIconSelected]}>
-          <Ionicons name={type.icon} size={22} color={selected ? Colors.primary : Colors.mutedText} />
-        </View>
+        <Image
+          source={rideTypeImage(type.id)}
+          style={styles.rideImage}
+          contentFit="contain"
+        />
         <View style={styles.rideInfo}>
           <Text style={[styles.rideName, selected && styles.rideNameSelected]}>{type.name}</Text>
           <Text style={styles.rideMeta}>Wait: {type.waitMins} {type.waitMins === 1 ? 'min' : 'mins'}</Text>
@@ -485,10 +600,13 @@ type OrderStepProps = {
   destination: string;
   rideType: UiRideType;
   onConfirm: () => void;
+  // When provided (i.e. not already a scheduled booking), show a calendar button
+  // beside Confirm so the rider can switch to scheduling this trip for later.
+  onSchedule?: () => void;
 };
 
 // Step 3 — the rider re-confirms the whole order before a driver is matched.
-function OrderStep({ pickup, destination, rideType, onConfirm }: OrderStepProps) {
+function OrderStep({ pickup, destination, rideType, onConfirm, onSchedule }: OrderStepProps) {
   return (
     <View style={styles.stepContent}>
       <View style={styles.titleBlock}>
@@ -519,7 +637,7 @@ function OrderStep({ pickup, destination, rideType, onConfirm }: OrderStepProps)
       <View style={styles.orderSummary}>
         <View style={styles.orderRow}>
           <View style={styles.orderRowLeft}>
-            <Ionicons name={rideType.icon} size={18} color={Colors.primary} />
+            <Image source={rideTypeImage(rideType.id)} style={styles.orderImage} contentFit="contain" />
             <Text style={styles.orderLabel}>{rideType.name}</Text>
           </View>
           <Text style={styles.orderValue}>{formatNaira(rideType.priceNgn)}</Text>
@@ -533,7 +651,16 @@ function OrderStep({ pickup, destination, rideType, onConfirm }: OrderStepProps)
 
       <PayNote />
 
-      <PrimaryButton label="Confirm order" onPress={onConfirm} />
+      <View style={styles.ctaRow}>
+        <View style={styles.ctaFlex}>
+          <PrimaryButton label="Confirm order" onPress={onConfirm} />
+        </View>
+        {onSchedule ? (
+          <Pressable onPress={onSchedule} hitSlop={6} style={styles.scheduleCta}>
+            <Ionicons name="calendar-outline" size={22} color={Colors.white} />
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -637,6 +764,31 @@ const styles = StyleSheet.create({
   loadingStep: {
     paddingVertical: Spacing.xxxl,
     alignItems: 'center',
+  },
+  // Pink dot with a white ring — used at BOTH ends of the route line.
+  routeDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: Colors.primary,
+    borderWidth: 3,
+    borderColor: Colors.white,
+  },
+  ctaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+  },
+  ctaFlex: {
+    flex: 1,
+  },
+  scheduleCta: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   payNote: {
     flexDirection: 'row',
@@ -915,16 +1067,13 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.pillBackground,
     borderColor: Colors.primary,
   },
-  rideIcon: {
-    width: 40,
+  rideImage: {
+    width: 56,
     height: 40,
-    borderRadius: 20,
-    backgroundColor: '#eaeaea',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  rideIconSelected: {
-    backgroundColor: Colors.white,
+  orderImage: {
+    width: 32,
+    height: 24,
   },
   rideInfo: {
     flex: 1,

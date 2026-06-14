@@ -49,7 +49,6 @@ export default function RootLayout() {
           <Stack.Screen name="welcome" />
           <Stack.Screen name="login" />
           <Stack.Screen name="sign-up" />
-          <Stack.Screen name="choose-verification" />
           <Stack.Screen name="verify-otp" />
           <Stack.Screen name="face-verification" />
           <Stack.Screen name="kyc" />

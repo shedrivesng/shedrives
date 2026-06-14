@@ -5,23 +5,30 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { getRide } from '@shedrives/api';
+import { getRide, ratePerMinuteFor } from '@shedrives/api';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
-import { FARE_PER_MIN, fareForSeconds, formatDuration } from '@/lib/fare';
+import { formatDuration } from '@/lib/fare';
 
 export default function RideSummaryScreen() {
-  const { id, seconds } = useLocalSearchParams<{ id: string; seconds: string }>();
-  // Name the rider from the real completed ride row.
+  const { id, seconds, fare } = useLocalSearchParams<{
+    id: string;
+    seconds: string;
+    fare?: string;
+  }>();
+  // Name the rider and recover the tier rate from the real completed ride row.
   const [riderName, setRiderName] = useState('Rider');
+  const [perMinute, setPerMinute] = useState<number>(ratePerMinuteFor(undefined));
 
   useEffect(() => {
     if (!id) return;
     let active = true;
     getRide(id)
       .then((ride) => {
-        if (active && ride?.rider_name) setRiderName(ride.rider_name);
+        if (!active || !ride) return;
+        if (ride.rider_name) setRiderName(ride.rider_name);
+        setPerMinute(ride.rate_per_min ?? ratePerMinuteFor(ride.ride_type));
       })
       .catch(() => {});
     return () => {
@@ -31,7 +38,9 @@ export default function RideSummaryScreen() {
 
   const totalSeconds = Number(seconds) || 0;
   const minutes = totalSeconds / 60;
-  const total = fareForSeconds(totalSeconds);
+  // Total comes from the live meter (already includes any traffic half-rate);
+  // fall back to a flat rate × minutes only if the meter figure didn't arrive.
+  const total = fare != null ? Number(fare) : Math.round(minutes * perMinute);
 
   return (
     <View style={styles.root}>
@@ -48,7 +57,7 @@ export default function RideSummaryScreen() {
           <View style={styles.card}>
             <Row label="Duration" value={formatDuration(totalSeconds)} />
             <View style={styles.cardDivider} />
-            <Row label="Rate" value={`₦${FARE_PER_MIN}/min`} />
+            <Row label="Rate" value={`₦${perMinute}/min`} />
             <View style={styles.cardDivider} />
             <Row label="Minutes billed" value={minutes.toFixed(1)} />
             <View style={styles.cardDivider} />

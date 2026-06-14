@@ -1,30 +1,26 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
+import * as Linking from "expo-linking";
+import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import * as WebBrowser from "expo-web-browser";
 import { useCallback, useState } from "react";
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import {
+  getMySubscription,
+  getPaymentInstrument,
+  initializeSubscription,
+  verifySubscription,
+  type DriverSubscription,
+  type PaymentInstrument,
+} from "@shedrives/api";
 import { ScreenHeader } from "@shedrives/ui/components/shared/screen-header";
+import { useToast } from "@shedrives/ui/components/shared/toast";
 import { EmptyState } from "@shedrives/ui/components/ui/empty-state";
+import { PrimaryButton } from "@shedrives/ui/components/ui/primary-button";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
-
-import { AddCardSheet } from "@/components/payments/add-card-sheet";
-import { initialSavedCards, type SavedCard } from "@/data/payments";
-
-const BRAND_ICONS: Record<string, string> = {
-  visa: "💳",
-  mastercard: "💳",
-  verve: "💳",
-};
 
 const BRAND_LABELS: Record<string, string> = {
   visa: "Visa",
@@ -33,142 +29,176 @@ const BRAND_LABELS: Record<string, string> = {
 };
 
 export default function ManagePaymentScreen() {
-  const [cards, setCards] = useState<SavedCard[]>(initialSavedCards);
-  const [addSheetOpen, setAddSheetOpen] = useState(false);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const { show } = useToast();
+  const [instrument, setInstrument] = useState<PaymentInstrument | null>(null);
+  const [subscription, setSubscription] = useState<DriverSubscription | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [replacing, setReplacing] = useState(false);
 
-  const handleDeletePress = useCallback(
-    (cardId: string) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      if (cards.length === 1) {
-        // Last card — show warning modal
-        setConfirmDeleteId(cardId);
-      } else {
-        // More than one card — delete directly
-        setCards((prev) => prev.filter((c) => c.id !== cardId));
-      }
-    },
-    [cards.length],
-  );
-
-  const confirmDelete = useCallback(() => {
-    if (confirmDeleteId) {
-      setCards((prev) => prev.filter((c) => c.id !== confirmDeleteId));
-      setConfirmDeleteId(null);
-    }
-  }, [confirmDeleteId]);
-
-  const handleAddCard = useCallback((card: Omit<SavedCard, "id">) => {
-    const newCard: SavedCard = {
-      ...card,
-      id: `card-${Date.now()}`,
+  const load = useCallback(() => {
+    let active = true;
+    setLoading(true);
+    Promise.all([getPaymentInstrument(), getMySubscription()])
+      .then(([inst, sub]) => {
+        if (!active) return;
+        setInstrument(inst);
+        setSubscription(sub);
+      })
+      .catch(() => {
+        if (active) {
+          setInstrument(null);
+          setSubscription(null);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
     };
-    setCards((prev) => [...prev, newCard]);
-    setAddSheetOpen(false);
   }, []);
+
+  useFocusEffect(load);
+
+  const isDD = instrument?.type === "direct_debit";
+
+  // Paystack can't save an instrument without a charge, so "replacing" runs a
+  // fresh checkout for the current plan with the same method: the driver pays,
+  // the new card / mandate is saved, and the period extends (no days lost — same
+  // maths as renewing early). With no active plan there's nothing to charge, so
+  // we send them to subscribe.
+  const handleReplace = useCallback(async () => {
+    Haptics.selectionAsync();
+
+    if (!subscription || subscription.status !== "active") {
+      router.replace("/(tabs)/subscriptions");
+      return;
+    }
+
+    setReplacing(true);
+    try {
+      const callbackUrl = Linking.createURL("paystack-callback");
+      const method = instrument?.type === "direct_debit" ? "direct_debit" : "card";
+      const { authorizationUrl, reference } = await initializeSubscription(
+        subscription.plan,
+        callbackUrl,
+        method,
+      );
+      await WebBrowser.openAuthSessionAsync(authorizationUrl, callbackUrl);
+
+      // The sheet may not auto-close (Paystack can't redirect to our scheme), so
+      // verify the reference then poll the backend (the webhook also confirms).
+      let sub = await verifySubscription(reference).catch(() => null);
+      for (
+        let i = 0;
+        (!sub || (sub.status !== "active" && sub.status !== "pending")) && i < 3;
+        i++
+      ) {
+        await new Promise((r) => setTimeout(r, 1500));
+        sub = await getMySubscription().catch(() => null);
+      }
+
+      const fresh = await getPaymentInstrument().catch(() => null);
+      if (fresh) {
+        setInstrument(fresh);
+        if (sub) setSubscription(sub);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        show({
+          message:
+            method === "direct_debit"
+              ? "Bank account updated."
+              : "Card updated and plan renewed.",
+          tone: "success",
+        });
+      } else {
+        show({ message: "Nothing was updated. You haven't been charged.", tone: "error" });
+      }
+    } catch (e) {
+      const detail =
+        e instanceof Error && e.message
+          ? e.message
+          : "Couldn't update your payment method. Try again.";
+      show({ message: detail, tone: "error" });
+    } finally {
+      setReplacing(false);
+    }
+  }, [subscription, instrument, show]);
 
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
       <SafeAreaView edges={["top"]}>
-        <ScreenHeader title="Manage your cards" onBack={() => router.back()} />
+        <ScreenHeader title="Payment method" onBack={() => router.back()} />
       </SafeAreaView>
 
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}>
-        {cards.length === 0 ? (
-          <EmptyState
-            icon="card-outline"
-            title="No cards saved"
-            body="Add a card to keep your subscription active."
-          />
-        ) : (
-          cards.map((card) => (
-            <View key={card.id} style={styles.card}>
+      {loading ? (
+        <View style={styles.loader}>
+          <ActivityIndicator color={Colors.primary} />
+        </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}>
+          <Text style={styles.intro}>
+            Your subscription auto-renews from this {isDD ? "bank account" : "card"}.
+            Replacing renews your current plan now and saves the new{" "}
+            {isDD ? "account" : "card"} for future renewals.
+          </Text>
+
+          {instrument ? (
+            <View style={styles.card}>
               <View style={styles.cardBrandBadge}>
-                <Text style={styles.cardBrandIcon}>
-                  {BRAND_ICONS[card.brand] ?? "💳"}
-                </Text>
+                <Ionicons
+                  name={isDD ? "business" : "card"}
+                  size={22}
+                  color={Colors.primary}
+                />
               </View>
               <View style={styles.cardBody}>
-                <Text style={styles.cardLabel}>
-                  {BRAND_LABELS[card.brand] ?? card.brand} •••• {card.last4}
-                </Text>
-                <Text style={styles.cardMeta}>
-                  Exp: {card.expiry} · {card.nameOnCard}
-                </Text>
+                {instrument.type === "direct_debit" ? (
+                  <>
+                    <Text style={styles.cardLabel}>
+                      {instrument.bank} •••• {instrument.accountLast4}
+                    </Text>
+                    <Text style={styles.cardMeta}>
+                      Direct Debit
+                      {instrument.status === "pending" ? " · Activating…" : ""}
+                    </Text>
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.cardLabel}>
+                      {BRAND_LABELS[instrument.brand] ?? "Card"} •••• {instrument.last4}
+                    </Text>
+                    {instrument.exp ? (
+                      <Text style={styles.cardMeta}>Expires {instrument.exp}</Text>
+                    ) : null}
+                  </>
+                )}
               </View>
-              <Pressable
-                onPress={() => handleDeletePress(card.id)}
-                hitSlop={8}
-                style={styles.deleteBtn}>
-                <Ionicons
-                  name="trash-outline"
-                  size={20}
-                  color={Colors.danger}
-                />
-              </Pressable>
             </View>
-          ))
-        )}
+          ) : (
+            <EmptyState
+              icon="card-outline"
+              title="No payment method yet"
+              body="Subscribe to a plan to add the card or bank account we'll auto-renew from."
+            />
+          )}
 
-        <Pressable
-          onPress={() => {
-            Haptics.selectionAsync();
-            setAddSheetOpen(true);
-          }}
-          style={styles.addLink}>
-          <Ionicons
-            name="add-circle-outline"
-            size={20}
-            color={Colors.primary}
+          <PrimaryButton
+            label={instrument ? "Replace" : "Add a payment method"}
+            onPress={handleReplace}
+            loading={replacing}
           />
-          <Text style={styles.addLinkText}>Replace or add card</Text>
-        </Pressable>
-      </ScrollView>
 
-      {/* Add Card Sheet */}
-      <AddCardSheet
-        visible={addSheetOpen}
-        onClose={() => setAddSheetOpen(false)}
-        onAdd={handleAddCard}
-      />
-
-      {/* Warning modal for last card removal */}
-      <Modal
-        visible={confirmDeleteId !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setConfirmDeleteId(null)}>
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={() => setConfirmDeleteId(null)}>
-          <Pressable style={styles.modalContent} onPress={() => {}}>
-            <View style={styles.warningIconCircle}>
-              <Ionicons
-                name="warning-outline"
-                size={32}
-                color={Colors.danger}
-              />
-            </View>
-            <Text style={styles.modalTitle}>Remove this card?</Text>
-            <Text style={styles.modalBody}>
-              If this card is removed, your next subscription will fail.
+          {instrument ? (
+            <Text style={styles.note}>
+              We recommend replacing your {isDD ? "bank account" : "card"} at the end
+              of your current subscription.
             </Text>
-            <View style={styles.modalActions}>
-              <Pressable
-                style={styles.modalCancelBtn}
-                onPress={() => setConfirmDeleteId(null)}>
-                <Text style={styles.modalCancelText}>Keep card</Text>
-              </Pressable>
-              <Pressable style={styles.modalDeleteBtn} onPress={confirmDelete}>
-                <Text style={styles.modalDeleteText}>Remove anyway</Text>
-              </Pressable>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+          ) : null}
+        </ScrollView>
+      )}
     </View>
   );
 }
@@ -178,14 +208,23 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.white,
   },
+  loader: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   scroll: {
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xxl,
     paddingTop: Spacing.md,
-    gap: Spacing.md,
+    gap: Spacing.lg,
   },
-
-  /* Card row */
+  intro: {
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    lineHeight: 21,
+    color: Colors.mutedText,
+  },
   card: {
     flexDirection: "row",
     alignItems: "center",
@@ -202,9 +241,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  cardBrandIcon: {
-    fontSize: 22,
-  },
   cardBody: {
     flex: 1,
     gap: 2,
@@ -219,91 +255,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.mutedText,
   },
-  deleteBtn: {
-    padding: Spacing.sm,
-  },
-
-  /* Add link */
-  addLink: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.sm,
-    paddingVertical: Spacing.lg,
-  },
-  addLinkText: {
-    fontFamily: Fonts.bold,
-    fontSize: 15,
-    color: Colors.primary,
-  },
-
-  /* Warning modal */
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: Spacing.xl,
-  },
-  modalContent: {
-    backgroundColor: Colors.white,
-    borderRadius: Radius.xl,
-    padding: Spacing.xl,
-    width: "100%",
-    maxWidth: 340,
-    alignItems: "center",
-    gap: Spacing.md,
-  },
-  warningIconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: "#fef2f2",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: Spacing.xs,
-  },
-  modalTitle: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 18,
-    color: Colors.black,
-    textAlign: "center",
-  },
-  modalBody: {
+  note: {
     fontFamily: Fonts.regular,
-    fontSize: 14,
-    lineHeight: 21,
+    fontSize: 12,
+    lineHeight: 18,
     color: Colors.mutedText,
     textAlign: "center",
-  },
-  modalActions: {
-    flexDirection: "row",
-    gap: Spacing.md,
-    marginTop: Spacing.sm,
-    width: "100%",
-  },
-  modalCancelBtn: {
-    flex: 1,
-    backgroundColor: Colors.lightGray,
-    borderRadius: Radius.md,
-    paddingVertical: Spacing.md,
-    alignItems: "center",
-  },
-  modalCancelText: {
-    fontFamily: Fonts.bold,
-    fontSize: 14,
-    color: Colors.black,
-  },
-  modalDeleteBtn: {
-    flex: 1,
-    backgroundColor: Colors.danger,
-    borderRadius: Radius.md,
-    paddingVertical: Spacing.md,
-    alignItems: "center",
-  },
-  modalDeleteText: {
-    fontFamily: Fonts.bold,
-    fontSize: 14,
-    color: Colors.white,
   },
 });

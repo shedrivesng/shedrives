@@ -22,7 +22,12 @@
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.RECORD_AUDIO"
-      ]
+      ],
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyCCBJI8vL1Gp_KypQyW9E7yL1tZ5S78XxU"
+        }
+      }
     },
     "web": {
       "output": "static",

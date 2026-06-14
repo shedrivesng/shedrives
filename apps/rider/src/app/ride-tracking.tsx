@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -13,13 +13,15 @@ import {
   Text,
   View,
 } from 'react-native';
-import MapView from 'react-native-maps';
+import MapView, { Marker, Polyline } from 'react-native-maps';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getRide, supabase, type Ride } from '@shedrives/api';
+import { getRide, ratePerMinuteFor, supabase, type Ride } from '@shedrives/api';
 import { PulseMarker } from '@shedrives/ui/components/map/pulse-marker';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { haversineKm } from '@/lib/fare';
+import { getRoute, type LatLng } from '@/lib/location';
 import { useLiveLocation } from '@/lib/use-live-location';
 
 const PH_REGION = {
@@ -32,6 +34,13 @@ const PH_REGION = {
 // Safety re-fetch interval, in case a realtime event is ever missed.
 const SAFETY_MS = 20000;
 
+// mm:ss clock for the live trip timer.
+function formatClock(totalSeconds: number): string {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 export default function RideTrackingScreen() {
   const params = useLocalSearchParams<{ rideId?: string; fare?: string }>();
   const rideId = params.rideId;
@@ -39,8 +48,77 @@ export default function RideTrackingScreen() {
 
   const [ride, setRide] = useState<Ride | null>(null);
   const [cancelVisible, setCancelVisible] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const [route, setRoute] = useState<LatLng[] | null>(null);
   const mapRef = useRef<MapView>(null);
   const live = useLiveLocation();
+
+  const inProgress = ride?.status === 'in_progress';
+
+  // Pickup / drop-off coords carried on the ride row (set at booking time).
+  const pickupLat = ride?.pickup_lat ?? null;
+  const pickupLng = ride?.pickup_lng ?? null;
+  const dropoffLat = ride?.dropoff_lat ?? null;
+  const dropoffLng = ride?.dropoff_lng ?? null;
+  const dropoffCoord: LatLng | null =
+    dropoffLat != null && dropoffLng != null
+      ? { latitude: dropoffLat, longitude: dropoffLng }
+      : null;
+
+  // Fetch the real road-following route once (pickup → drop-off). We then trim
+  // the already-travelled part below so the line "closes up" as the rider moves.
+  useEffect(() => {
+    if (pickupLat == null || pickupLng == null || dropoffLat == null || dropoffLng == null) return;
+    let active = true;
+    getRoute(
+      { latitude: pickupLat, longitude: pickupLng },
+      { latitude: dropoffLat, longitude: dropoffLng },
+    ).then((pts) => {
+      if (active && pts) setRoute(pts);
+    });
+    return () => {
+      active = false;
+    };
+  }, [pickupLat, pickupLng, dropoffLat, dropoffLng]);
+
+  // Remaining path to draw: the full route (or a straight fallback) trimmed to
+  // start from the point nearest the rider, prefixed with their live position —
+  // so as they drive, the pink line shrinks toward the drop-off.
+  const remaining = useMemo<LatLng[] | null>(() => {
+    const base =
+      route ??
+      (pickupLat != null && pickupLng != null && dropoffCoord
+        ? [{ latitude: pickupLat, longitude: pickupLng }, dropoffCoord]
+        : null);
+    if (!base || base.length === 0) return null;
+    if (!live) return base;
+    let nearest = 0;
+    let best = Infinity;
+    for (let i = 0; i < base.length; i++) {
+      const d = haversineKm(live, base[i]);
+      if (d < best) {
+        best = d;
+        nearest = i;
+      }
+    }
+    return [live, ...base.slice(nearest)];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route, live?.latitude, live?.longitude, pickupLat, pickupLng, dropoffLat, dropoffLng]);
+
+  // While the trip is running, tick once a second so the rider sees a live
+  // running fare (elapsed minutes × the rate locked in at booking). This is an
+  // upper-bound estimate — the driver's meter halves any slow-traffic stretch,
+  // so the final fare on the summary may be a little lower.
+  useEffect(() => {
+    if (!inProgress) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [inProgress]);
+
+  const startedMs = ride?.started_at ? Date.parse(ride.started_at) : null;
+  const elapsedSec = startedMs ? Math.max(0, Math.floor((now - startedMs) / 1000)) : 0;
+  const perMinute = ride?.rate_per_min ?? ratePerMinuteFor(ride?.ride_type);
+  const liveFare = Math.round((elapsedSec / 60) * perMinute);
 
   // Keep the map centered (zoomed in) on the rider as they move.
   useEffect(() => {
@@ -106,6 +184,7 @@ export default function RideTrackingScreen() {
   const driverName = ride?.driver_name ?? '';
   const firstName = driverName.split(' ')[0] || 'your driver';
   const carModel = ride?.car_model ?? '';
+  const dropoff = ride?.dropoff ?? 'your destination';
   const initial = driverName.trim().charAt(0).toUpperCase() || 'D';
 
   const openChat = () => {
@@ -131,11 +210,32 @@ export default function RideTrackingScreen() {
       <StatusBar style="dark" />
 
       <MapView ref={mapRef} style={StyleSheet.absoluteFillObject} initialRegion={PH_REGION}>
+        {remaining ? (
+          <Polyline
+            coordinates={remaining}
+            strokeColor={Colors.primary}
+            strokeWidth={5}
+            lineCap="round"
+            lineJoin="round"
+          />
+        ) : null}
+        {dropoffCoord ? (
+          <Marker coordinate={dropoffCoord} anchor={{ x: 0.5, y: 0.5 }}>
+            <View style={styles.routeDot} />
+          </Marker>
+        ) : null}
         {live ? <PulseMarker coordinate={live} /> : null}
       </MapView>
 
       <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.topOverlay}>
-        <SosButton />
+        {inProgress ? (
+          <Pressable onPress={shareTrip} hitSlop={8} style={styles.circleBtn}>
+            <Ionicons name="share-outline" size={20} color={Colors.black} />
+          </Pressable>
+        ) : null}
+        <View style={styles.sosWrap}>
+          <SosButton variant="static" />
+        </View>
       </SafeAreaView>
 
       <View style={styles.sheetWrap} pointerEvents="box-none">
@@ -152,6 +252,36 @@ export default function RideTrackingScreen() {
                 </View>
                 <Text style={styles.arrivalBody}>
                   Connecting you with a nearby verified driver. This usually takes a moment.
+                </Text>
+              </>
+            ) : inProgress ? (
+              // Trip-in-progress state — live running fare, no End button (only
+              // the driver ends the trip); message/call stay reachable.
+              <>
+                <View style={styles.arrivalBlock}>
+                  <View style={styles.progressTitleRow}>
+                    <View style={styles.liveDot} />
+                    <Text style={styles.arrivalTitle}>Trip in progress</Text>
+                  </View>
+                  <Text style={styles.arrivalBody}>On your way to {dropoff}</Text>
+                </View>
+
+                <View style={styles.fareCard}>
+                  <View style={styles.fareItem}>
+                    <Text style={styles.fareLabel}>Elapsed</Text>
+                    <Text style={styles.fareValue}>{formatClock(elapsedSec)}</Text>
+                  </View>
+                  <View style={styles.fareDivider} />
+                  <View style={styles.fareItem}>
+                    <Text style={styles.fareLabel}>Fare so far</Text>
+                    <Text style={[styles.fareValue, styles.fareAmount]}>
+                      ₦{liveFare.toLocaleString()}
+                    </Text>
+                  </View>
+                </View>
+                <Text style={styles.fareNote}>
+                  Estimate at ₦{perMinute}/min. Any stretch in slow traffic (below 15 km/h) is
+                  billed at half rate, so your final fare may be lower.
                 </Text>
               </>
             ) : (
@@ -183,8 +313,13 @@ export default function RideTrackingScreen() {
                     <Text style={styles.contactBtnLabel}>Message {firstName}</Text>
                   </Pressable>
                   <Pressable
-                    onPress={() => Linking.openURL('tel:+2348000000000')}
-                    style={({ pressed }) => [styles.callBtn, pressed && styles.pressed]}>
+                    onPress={() => ride?.driver_phone && Linking.openURL(`tel:${ride.driver_phone}`)}
+                    disabled={!ride?.driver_phone}
+                    style={({ pressed }) => [
+                      styles.callBtn,
+                      pressed && styles.pressed,
+                      !ride?.driver_phone && styles.pressed,
+                    ]}>
                     <Ionicons name="call" size={18} color={Colors.white} />
                     <Text style={styles.callBtnLabel}>Call {firstName}</Text>
                   </Pressable>
@@ -203,9 +338,11 @@ export default function RideTrackingScreen() {
               </>
             )}
 
-            <Pressable onPress={() => setCancelVisible(true)} hitSlop={10} style={styles.cancelBtn}>
-              <Text style={styles.cancelText}>Cancel ride</Text>
-            </Pressable>
+            {!inProgress ? (
+              <Pressable onPress={() => setCancelVisible(true)} hitSlop={10} style={styles.cancelBtn}>
+                <Text style={styles.cancelText}>Cancel ride</Text>
+              </Pressable>
+            ) : null}
           </ScrollView>
         </View>
       </View>
@@ -249,6 +386,43 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
+    gap: Spacing.sm,
+  },
+  circleBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  // White circle behind the (static) SOS button so it stays legible over the map.
+  sosWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  // Pink dot with a white ring at the drop-off end of the route line.
+  routeDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: Colors.primary,
+    borderWidth: 3,
+    borderColor: Colors.white,
   },
   sheetWrap: {
     position: 'absolute',
@@ -287,6 +461,54 @@ const styles = StyleSheet.create({
   },
   arrivalBlock: {
     gap: 4,
+  },
+  progressTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  liveDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+    backgroundColor: Colors.success,
+  },
+  fareCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.lightGray,
+    borderRadius: Radius.lg,
+    padding: Spacing.lg,
+  },
+  fareItem: {
+    flex: 1,
+    gap: 4,
+  },
+  fareLabel: {
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    color: Colors.mutedText,
+  },
+  fareValue: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 24,
+    color: Colors.black,
+  },
+  fareAmount: {
+    color: Colors.primary,
+  },
+  fareDivider: {
+    width: 1,
+    height: 36,
+    backgroundColor: Colors.inputBorder,
+    marginHorizontal: Spacing.lg,
+  },
+  fareNote: {
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: Colors.mutedText,
+    marginTop: -Spacing.sm,
   },
   arrivalTitle: {
     fontFamily: Fonts.extraBold,

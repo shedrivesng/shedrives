@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { startPhoneSignUp } from '@shedrives/api';
 import { PhoneInput } from '@shedrives/ui/components/auth/phone-input';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { TermsAcceptance } from '@shedrives/ui/components/shared/terms-acceptance';
@@ -60,6 +61,8 @@ export default function SignUpStepOne() {
   const [phoneDigits, setPhoneDigits] = useState('');
   const [referralCode, setReferralCode] = useState('');
   const [accepted, setAccepted] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // PhoneInput reports digits only once they form a valid number.
   const handleValidPhone = useCallback((digits: string) => setPhoneDigits(digits), []);
@@ -70,20 +73,37 @@ export default function SignUpStepOne() {
     phoneDigits.length === 10 &&
     accepted;
 
-  const routedRef = useRef(false);
-  const handleContinue = () => {
-    if (!canContinue || routedRef.current) return;
-    routedRef.current = true;
-    router.push({
-      pathname: '/choose-verification', // We'll create this intermediate screen
-      params: {
-        phone: `+234${phoneDigits}`,
-        flow: 'sign-up',
+  const handleContinue = async () => {
+    if (!canContinue || loading) return;
+    const phone = `+234${phoneDigits}`;
+    setError(null);
+    setLoading(true);
+    try {
+      // Send the phone OTP and stash the driver's details as auth metadata; the
+      // account (and profile row) is created once the code is verified. Email
+      // verification then runs as its own step after the OTP screen.
+      await startPhoneSignUp({
+        phone,
         email: email.trim(),
         city: city.trim(),
+        role: 'driver',
         referralCode: referralCode.trim().toUpperCase(),
-      },
-    });
+      });
+      router.push({
+        pathname: '/verify-otp',
+        params: {
+          phone,
+          flow: 'sign-up',
+          email: email.trim(),
+          city: city.trim(),
+          referralCode: referralCode.trim().toUpperCase(),
+        },
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -156,7 +176,13 @@ export default function SignUpStepOne() {
           </ScrollView>
 
           <View style={styles.footer}>
-            <PrimaryButton label="Register as a Driver" onPress={handleContinue} disabled={!canContinue} />
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+            <PrimaryButton
+              label="Register as a Driver"
+              onPress={handleContinue}
+              disabled={!canContinue}
+              loading={loading}
+            />
           </View>
         </KeyboardAvoidingView>
       </View>
@@ -246,5 +272,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xl,
     paddingTop: Spacing.md,
+    gap: Spacing.sm,
+  },
+  errorText: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.danger,
+    textAlign: 'center',
   },
 });

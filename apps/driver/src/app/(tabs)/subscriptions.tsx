@@ -1,7 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import * as Linking from "expo-linking";
 import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import * as WebBrowser from "expo-web-browser";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -15,8 +17,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
   getMySubscription,
-  subscribeToPlan,
+  initializeSubscription,
+  verifySubscription,
   type DriverSubscription,
+  type PaymentMethod,
 } from "@shedrives/api";
 import { ScreenHeader } from "@shedrives/ui/components/shared/screen-header";
 import { useToast } from "@shedrives/ui/components/shared/toast";
@@ -24,7 +28,6 @@ import { PrimaryButton } from "@shedrives/ui/components/ui/primary-button";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
 import { CancelSubscriptionModal } from "@/components/subscriptions/cancel-modal";
-import { ConfirmSubscribeModal } from "@/components/subscriptions/confirm-subscribe-modal";
 import { plans, type SubscriptionPlan } from "@/data/subscriptions";
 
 function formatNaira(amount: number): string {
@@ -49,15 +52,18 @@ export default function SubscriptionsScreen() {
     null,
   );
   const [showCancelModal, setShowCancelModal] = useState(false);
+  // How the driver wants to pay: a card (instant) or a bank Direct Debit mandate.
+  const [payMethod, setPayMethod] = useState<PaymentMethod>("card");
 
   // Real subscription state from the backend. `null` = never subscribed.
   const [subscription, setSubscription] = useState<DriverSubscription | null>(
     null,
   );
   const [loading, setLoading] = useState(true);
-  // The plan awaiting payment confirmation (drives the confirm modal).
-  const [pendingPlan, setPendingPlan] = useState<SubscriptionPlan | null>(null);
-  const [subscribing, setSubscribing] = useState(false);
+  // The plan whose checkout is currently in flight (drives the button spinner).
+  const [subscribingId, setSubscribingId] = useState<SubscriptionPlan["id"] | null>(
+    null,
+  );
 
   const loadSubscription = useCallback(() => {
     let active = true;
@@ -89,36 +95,70 @@ export default function SubscriptionsScreen() {
     setExpandedId((prev) => (prev === id ? null : id));
   };
 
-  const handlePlanAction = (plan: SubscriptionPlan) => {
-    Haptics.selectionAsync();
-    setPendingPlan(plan);
-  };
+  // Tapping a plan's button fires Paystack checkout directly — no confirm step.
+  const handlePlanAction = useCallback(
+    async (plan: SubscriptionPlan) => {
+      Haptics.selectionAsync();
+      setSubscribingId(plan.id);
+      try {
+        // 1. Start a Paystack checkout (priced server-side) and get its URL.
+        const callbackUrl = Linking.createURL("paystack-callback");
+        const { authorizationUrl, reference } = await initializeSubscription(
+          plan.id,
+          callbackUrl,
+          payMethod,
+        );
 
-  const confirmSubscribe = useCallback(async () => {
-    if (!pendingPlan) return;
-    setSubscribing(true);
-    try {
-      const sub = await subscribeToPlan(pendingPlan.id);
-      setSubscription(sub);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setPendingPlan(null);
-      setExpandedId(null);
-      show({ message: `${pendingPlan.name} plan is now active.`, tone: "success" });
-    } catch {
-      show({ message: "Could not complete your subscription. Try again.", tone: "error" });
-    } finally {
-      setSubscribing(false);
-    }
-  }, [pendingPlan, show]);
+        // 2. Open Paystack's hosted checkout. On iOS this is a sheet over the
+        //    app. Paystack can't redirect to a custom app scheme, so the sheet
+        //    won't auto-close — the driver taps "Done"/"Cancel" to dismiss it.
+        //    We therefore ignore the result type entirely and always try to
+        //    confirm afterwards, because the charge may have succeeded.
+        await WebBrowser.openAuthSessionAsync(authorizationUrl, callbackUrl);
 
-  // "Renew" when re-subscribing to the same active plan, otherwise "Switch".
-  const pendingActionLabel = pendingPlan
-    ? isActive && pendingPlan.id === subscription?.plan
-      ? "Renew plan"
-      : isActive
-        ? `Switch to ${pendingPlan.name}`
-        : "Confirm subscription"
-    : "";
+        // 3. Confirm the charge. verifySubscription is authoritative (it asks
+        //    Paystack for the real status), and Paystack's webhook also
+        //    activates the sub server-side as a backstop — so if verify is
+        //    momentarily flaky we poll the backend a few times before giving up.
+        let sub = await verifySubscription(reference).catch(() => null);
+        for (
+          let i = 0;
+          (!sub || (sub.status !== "active" && sub.status !== "pending")) && i < 3;
+          i++
+        ) {
+          await new Promise((r) => setTimeout(r, 1500));
+          sub = await getMySubscription().catch(() => null);
+        }
+        if (sub && sub.status === "active") {
+          setSubscription(sub);
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          setExpandedId(null);
+          show({ message: `${plan.name} plan is now active.`, tone: "success" });
+        } else if (sub && sub.status === "pending") {
+          // Direct Debit mandate set up but the first debit hasn't cleared yet.
+          setSubscription(sub);
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          setExpandedId(null);
+          show({
+            message:
+              "Direct Debit set up. Your plan activates once the first payment clears (this can take a few hours).",
+            tone: "success",
+          });
+        } else {
+          show({ message: "Payment wasn't completed. You haven't been charged.", tone: "error" });
+        }
+      } catch (e) {
+        const detail =
+          e instanceof Error && e.message
+            ? e.message
+            : "Could not complete your subscription. Try again.";
+        show({ message: detail, tone: "error" });
+      } finally {
+        setSubscribingId(null);
+      }
+    },
+    [show, payMethod],
+  );
 
   return (
     <View style={styles.root}>
@@ -139,6 +179,19 @@ export default function SubscriptionsScreen() {
             Your subscription gives you full access to SheDrives. You keep 100% of
             your ride earnings.
           </Text>
+
+          {subscription?.status === "pending" ? (
+            <View style={styles.pendingCard}>
+              <Ionicons name="time-outline" size={20} color={Colors.primary} />
+              <View style={styles.pendingBody}>
+                <Text style={styles.pendingTitle}>Direct Debit activating</Text>
+                <Text style={styles.pendingText}>
+                  Your bank mandate is being set up. Your plan activates once the
+                  first payment clears — this can take a few hours.
+                </Text>
+              </View>
+            </View>
+          ) : null}
 
           {isActive && currentPlan && subscription ? (
             <View style={styles.currentCard}>
@@ -172,6 +225,9 @@ export default function SubscriptionsScreen() {
                   isExpanded={isExpanded}
                   onToggle={() => toggleExpand(plan.id)}
                   onAction={() => handlePlanAction(plan)}
+                  loading={subscribingId === plan.id}
+                  method={payMethod}
+                  onMethodChange={setPayMethod}
                 />
               );
             })}
@@ -200,17 +256,6 @@ export default function SubscriptionsScreen() {
         </ScrollView>
       )}
 
-      <ConfirmSubscribeModal
-        visible={pendingPlan !== null}
-        planName={pendingPlan?.name ?? ""}
-        amount={pendingPlan?.price ?? 0}
-        interval={pendingPlan?.interval ?? "monthly"}
-        actionLabel={pendingActionLabel}
-        loading={subscribing}
-        onClose={() => setPendingPlan(null)}
-        onConfirm={confirmSubscribe}
-      />
-
       <CancelSubscriptionModal
         visible={showCancelModal}
         onClose={() => setShowCancelModal(false)}
@@ -230,7 +275,15 @@ type PlanAccordionProps = {
   isExpanded: boolean;
   onToggle: () => void;
   onAction: () => void;
+  loading: boolean;
+  method: PaymentMethod;
+  onMethodChange: (m: PaymentMethod) => void;
 };
+
+const PAY_METHODS: { id: PaymentMethod; label: string; icon: React.ComponentProps<typeof Ionicons>["name"] }[] = [
+  { id: "card", label: "Card", icon: "card-outline" },
+  { id: "direct_debit", label: "Bank account", icon: "business-outline" },
+];
 
 function PlanAccordion({
   plan,
@@ -239,6 +292,9 @@ function PlanAccordion({
   isExpanded,
   onToggle,
   onAction,
+  loading,
+  method,
+  onMethodChange,
 }: PlanAccordionProps) {
   const actionLabel = isCurrent
     ? "Renew plan"
@@ -295,9 +351,38 @@ function PlanAccordion({
               </View>
             ))}
           </View>
+          <View style={styles.methodRow}>
+            {PAY_METHODS.map((m) => {
+              const selected = method === m.id;
+              return (
+                <Pressable
+                  key={m.id}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    onMethodChange(m.id);
+                  }}
+                  style={[styles.methodPill, selected && styles.methodPillActive]}>
+                  <Ionicons
+                    name={m.icon}
+                    size={16}
+                    color={selected ? Colors.primary : Colors.mutedText}
+                  />
+                  <Text
+                    style={[
+                      styles.methodLabel,
+                      selected && styles.methodLabelActive,
+                    ]}>
+                    {m.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
           <PrimaryButton
             label={actionLabel}
             onPress={onAction}
+            loading={loading}
             variant={isCurrent ? "secondary" : "primary"}
           />
         </View>
@@ -396,6 +481,60 @@ const styles = StyleSheet.create({
     color: Colors.white,
   },
 
+  // Pending Direct Debit banner
+  pendingCard: {
+    flexDirection: "row",
+    gap: Spacing.md,
+    backgroundColor: Colors.pillBackground,
+    borderRadius: Radius.lg,
+    padding: Spacing.lg,
+  },
+  pendingBody: {
+    flex: 1,
+    gap: 4,
+  },
+  pendingTitle: {
+    fontFamily: Fonts.bold,
+    fontSize: 15,
+    color: Colors.black,
+  },
+  pendingText: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.mutedText,
+  },
+
+  // Payment-method picker
+  methodRow: {
+    flexDirection: "row",
+    gap: Spacing.sm,
+  },
+  methodPill: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: "#eee",
+    backgroundColor: Colors.white,
+  },
+  methodPillActive: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.pillBackground,
+  },
+  methodLabel: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 13,
+    color: Colors.mutedText,
+  },
+  methodLabelActive: {
+    color: Colors.primary,
+  },
+
   // Section
   sectionTitle: {
     fontFamily: Fonts.bold,
@@ -436,7 +575,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   planName: {
-    fontFamily: Fonts.bold,
+    // fontFamily: Fonts.bold,
     fontSize: 16,
     color: Colors.black,
   },
@@ -464,7 +603,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   planPrice: {
-    fontFamily: Fonts.extraBold,
+    // fontFamily: Fonts.extraBold,
     fontSize: 16,
     color: Colors.black,
   },

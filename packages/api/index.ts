@@ -38,6 +38,15 @@ export {
 export { uploadAvatar, removeAvatar, uploadSelfie } from './src/storage';
 export { saveDriverKyc, type DriverKycInput, type DocInput } from './src/driver-kyc';
 export { listRideTypes, getMyRideType, type RideType } from './src/ride-types';
+export {
+  TRAFFIC_SPEED_KMH,
+  TRAFFIC_RATE_FACTOR,
+  RIDE_RATE_PER_MIN,
+  ratePerMinuteFor,
+  isInTraffic,
+  effectiveRatePerMin,
+  estimateFare,
+} from './src/pricing';
 export { getDemoDriver, assignDemoDriver, type DemoDriver } from './src/drivers';
 export {
   createRide,
@@ -96,11 +105,28 @@ export {
 } from './src/scheduled-rides';
 export {
   getMySubscription,
-  subscribeToPlan,
+  initializeSubscription,
+  verifySubscription,
   cancelMySubscription,
+  getSavedCard,
+  getPaymentInstrument,
   listSubscriptionPayments,
   type DriverSubscription,
+  type SavedCard,
+  type PaymentInstrument,
+  type PaymentMethod,
+  type MandateStatus,
   type SubscriptionPlanId,
   type SubscriptionState,
   type SubscriptionPayment,
+  type SubscriptionPaymentStatus,
+  type CheckoutSession,
 } from './src/subscriptions';
+export {
+  getCurrentUserId,
+  listMessages,
+  sendMessage,
+  subscribeToMessages,
+  subscribeToPresence,
+  type ChatMessage,
+} from './src/messages';

@@ -5,14 +5,15 @@ import MapView, { type Region } from 'react-native-maps';
 export const PORT_HARCOURT_REGION: Region = {
   latitude: 4.8156,
   longitude: 7.0498,
-  latitudeDelta: 0.05,
-  longitudeDelta: 0.05,
+  latitudeDelta: 0.025,
+  longitudeDelta: 0.025,
 };
 
 type Coord = { latitude: number; longitude: number };
 
-// How tight the camera zooms when we snap to the user (≈ street level).
-const FOCUS_DELTA = 0.01;
+// How tight the camera zooms when we snap to the user (≈ street level) so they
+// can see the places right around them on mount.
+const FOCUS_DELTA = 0.008;
 
 export type MapBackgroundHandle = {
   // Smoothly re-centre and zoom in on the user's live position.

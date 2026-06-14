@@ -1,8 +1,10 @@
+import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,7 +18,26 @@ import {
 } from "@shedrives/api";
 import { ScreenHeader } from "@shedrives/ui/components/shared/screen-header";
 import { EmptyState } from "@shedrives/ui/components/ui/empty-state";
-import { Colors, Fonts, Spacing } from "@shedrives/ui/constants/theme";
+import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
+
+// Time windows the driver can narrow the ledger to. "week"/"month" mean the
+// rolling last 7 / 30 days, which is what a driver scanning recent charges
+// expects (not "this calendar month").
+type RangeFilter = "all" | "week" | "month";
+
+const FILTERS: { id: RangeFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "week", label: "This week" },
+  { id: "month", label: "This month" },
+];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function isWithinRange(iso: string, range: RangeFilter): boolean {
+  if (range === "all") return true;
+  const days = range === "week" ? 7 : 30;
+  return Date.now() - new Date(iso).getTime() <= days * DAY_MS;
+}
 
 function formatNaira(amount: number): string {
   return `₦${amount.toLocaleString("en-NG")}`;
@@ -35,6 +56,12 @@ function formatPaidAt(iso: string): string {
 export default function BillingHistoryScreen() {
   const [payments, setPayments] = useState<SubscriptionPayment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [range, setRange] = useState<RangeFilter>("all");
+
+  const visible = useMemo(
+    () => payments.filter((p) => isWithinRange(p.paidAt, range)),
+    [payments, range],
+  );
 
   useEffect(() => {
     let active = true;
@@ -69,20 +96,54 @@ export default function BillingHistoryScreen() {
           contentContainerStyle={styles.listWrap}
           showsVerticalScrollIndicator={false}>
           {payments.length > 0 ? (
-            payments.map((entry, i) => (
-              <Fragment key={entry.id}>
-                <BillingRow entry={entry} />
-                {i < payments.length - 1 ? (
-                  <View style={styles.divider} />
-                ) : null}
-              </Fragment>
-            ))
-          ) : (
+            <View style={styles.segment}>
+              {FILTERS.map((f) => {
+                const selected = range === f.id;
+                return (
+                  <Pressable
+                    key={f.id}
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      setRange(f.id);
+                    }}
+                    style={[
+                      styles.segmentItem,
+                      selected && styles.segmentItemActive,
+                    ]}>
+                    <Text
+                      style={[
+                        styles.segmentLabel,
+                        selected && styles.segmentLabelActive,
+                      ]}>
+                      {f.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+
+          {payments.length === 0 ? (
             <EmptyState
               icon="receipt-outline"
               title="No billing history yet"
               body="Your subscription payments will appear here."
             />
+          ) : visible.length === 0 ? (
+            <EmptyState
+              icon="receipt-outline"
+              title="Nothing in this period"
+              body="No payments fall within the selected range."
+            />
+          ) : (
+            visible.map((entry, i) => (
+              <Fragment key={entry.id}>
+                <BillingRow entry={entry} />
+                {i < visible.length - 1 ? (
+                  <View style={styles.divider} />
+                ) : null}
+              </Fragment>
+            ))
           )}
         </ScrollView>
       )}
@@ -125,6 +186,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xxl,
     paddingTop: Spacing.md,
+  },
+  segment: {
+    flexDirection: "row",
+    backgroundColor: Colors.lightGray,
+    borderRadius: Radius.lg,
+    padding: 4,
+    marginBottom: Spacing.md,
+  },
+  segmentItem: {
+    flex: 1,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.md,
+    alignItems: "center",
+  },
+  segmentItemActive: {
+    backgroundColor: Colors.white,
+  },
+  segmentLabel: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 13,
+    color: Colors.mutedText,
+  },
+  segmentLabelActive: {
+    color: Colors.black,
   },
   row: {
     flexDirection: "row",
