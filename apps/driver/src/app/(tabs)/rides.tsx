@@ -39,6 +39,7 @@ function toRequest(r: Ride): RideRequest {
   return {
     id: r.id,
     name: r.rider_name ?? 'Rider',
+    avatarUrl: r.rider_avatar_url ?? null,
     rating: 5.0,
     price: `₦${(r.fare ?? 0).toLocaleString()}`,
     distanceMiles: r.distance_km != null ? r.distance_km.toFixed(1) : '—',
@@ -241,6 +242,7 @@ export default function RequestsTab() {
           <Entrance delay={0}>
             <ActiveRideCard
               riderName={activeRide.rider_name ?? 'Rider'}
+              avatarUrl={activeRide.rider_avatar_url}
               pickup={activeRide.pickup ?? '—'}
               dropoff={activeRide.dropoff ?? '—'}
               price={`₦${(activeRide.fare ?? 0).toLocaleString()}`}
@@ -281,6 +283,7 @@ export default function RequestsTab() {
               <Entrance key={request.id} delay={80 + index * 60}>
                 <RideRequestCard
                   name={request.name}
+                  avatarUrl={request.avatarUrl}
                   price={request.price}
                   distanceMiles={request.distanceMiles}
                   etaMin={request.etaMin}

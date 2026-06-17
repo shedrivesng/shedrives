@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -37,6 +38,7 @@ export default function ChatScreen() {
   // rider (falls back to a generic label; phone may be null on older rides).
   const [riderName, setRiderName] = useState('Rider');
   const [riderPhone, setRiderPhone] = useState<string | null>(null);
+  const [riderAvatar, setRiderAvatar] = useState<string | null>(null);
   const firstName = riderName.split(' ')[0];
 
   useEffect(() => {
@@ -47,6 +49,7 @@ export default function ChatScreen() {
         if (!active || !ride) return;
         if (ride.rider_name) setRiderName(ride.rider_name);
         setRiderPhone(ride.rider_phone);
+        setRiderAvatar(ride.rider_avatar_url);
       })
       .catch(() => {});
     return () => {
@@ -133,9 +136,13 @@ export default function ChatScreen() {
             <Pressable onPress={() => router.back()} hitSlop={8} style={styles.backBtn}>
               <Ionicons name="chevron-back" size={24} color={Colors.black} />
             </Pressable>
-            <View style={styles.avatar}>
-              <Ionicons name="person" size={20} color={Colors.primary} />
-            </View>
+            {riderAvatar ? (
+              <Image source={{ uri: riderAvatar }} style={styles.avatar} contentFit="cover" />
+            ) : (
+              <View style={styles.avatar}>
+                <Ionicons name="person" size={20} color={Colors.primary} />
+              </View>
+            )}
             <View>
               <Text style={styles.name}>{riderName}</Text>
               <Text style={[styles.status, !otherOnline && styles.statusOffline]}>

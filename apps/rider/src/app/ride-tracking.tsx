@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -186,6 +187,7 @@ export default function RideTrackingScreen() {
   const carModel = ride?.car_model ?? '';
   const dropoff = ride?.dropoff ?? 'your destination';
   const initial = driverName.trim().charAt(0).toUpperCase() || 'D';
+  const driverAvatar = ride?.driver_avatar_url ?? null;
 
   const openChat = () => {
     if (rideId) router.push({ pathname: '/chat/[id]', params: { id: rideId } });
@@ -293,7 +295,11 @@ export default function RideTrackingScreen() {
 
                 <View style={styles.driverCard}>
                   <View style={styles.avatar}>
-                    <Text style={styles.avatarInitial}>{initial}</Text>
+                    {driverAvatar ? (
+                      <Image source={{ uri: driverAvatar }} style={styles.avatarImage} contentFit="cover" />
+                    ) : (
+                      <Text style={styles.avatarInitial}>{initial}</Text>
+                    )}
                     <View style={styles.avatarBadge}>
                       <Ionicons name="checkmark" size={10} color={Colors.white} />
                     </View>
@@ -544,6 +550,11 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.extraBold,
     fontSize: 20,
     color: Colors.primary,
+  },
+  avatarImage: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
   },
   avatarBadge: {
     position: 'absolute',

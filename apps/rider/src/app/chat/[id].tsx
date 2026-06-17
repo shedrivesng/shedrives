@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -32,6 +33,7 @@ export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [driverName, setDriverName] = useState('Driver');
   const [driverPhone, setDriverPhone] = useState<string | null>(null);
+  const [driverAvatar, setDriverAvatar] = useState<string | null>(null);
   const firstName = driverName.split(' ')[0];
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -58,6 +60,7 @@ export default function ChatScreen() {
         if (!active || !ride) return;
         if (ride.driver_name) setDriverName(ride.driver_name);
         setDriverPhone(ride.driver_phone);
+        setDriverAvatar(ride.driver_avatar_url);
       })
       .catch(() => {});
     listMessages(id)
@@ -105,9 +108,13 @@ export default function ChatScreen() {
             <Pressable onPress={() => router.back()} hitSlop={8} style={styles.backBtn}>
               <Ionicons name="chevron-back" size={24} color={Colors.black} />
             </Pressable>
-            <View style={styles.avatar}>
-              <Ionicons name="person" size={20} color={Colors.primary} />
-            </View>
+            {driverAvatar ? (
+              <Image source={{ uri: driverAvatar }} style={styles.avatar} contentFit="cover" />
+            ) : (
+              <View style={styles.avatar}>
+                <Ionicons name="person" size={20} color={Colors.primary} />
+              </View>
+            )}
             <View>
               <Text style={styles.name}>{driverName}</Text>
               <Text style={[styles.status, !otherOnline && styles.statusOffline]}>

@@ -80,8 +80,11 @@ export { reportRider } from './src/reports';
 export {
   getMyReferral,
   listMyReferrals,
+  getReferralBonus,
+  claimReferralBonus,
   type MyReferral,
   type ReferredDriver,
+  type ReferralBonus,
 } from './src/referrals';
 export {
   getDriverEarnings,

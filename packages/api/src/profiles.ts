@@ -14,6 +14,12 @@ export type Profile = {
   city: string | null;
   avatar_url: string | null;
   verification_status: string;
+  // Inspector review feedback (added in migration 0032). rejection_reason is set
+  // when verification_status='rejected'; is_active flips to false when an
+  // approved driver is deactivated, with deactivation_reason explaining why.
+  rejection_reason: string | null;
+  is_active: boolean;
+  deactivation_reason: string | null;
   // KYC (added in migration 0002)
   first_name: string | null;
   last_name: string | null;

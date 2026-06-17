@@ -1,7 +1,7 @@
-import { getDriverEarnings } from "@shedrives/api";
+import { getDriverEarnings, getMyProfile, getPayoutAccount } from "@shedrives/api";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
@@ -27,9 +27,11 @@ import { useLiveLocation } from "@/lib/use-live-location";
 import { setOnline, setOnBreak, useDriverStatus } from "@/lib/driver-status";
 import { RangeFilterSheet } from "@/components/home/range-filter-sheet";
 import { RangePinButton } from "@/components/home/range-pin-button";
+import { PayoutPromptModal } from "@/components/home/payout-prompt-modal";
 import { Sidebar } from "@/components/home/sidebar";
 import { TakeBreakModal } from "@/components/home/take-break-modal";
 import { listMyReferrals, referralProgram, subscribedCount } from "@/data/referrals";
+import { markPayoutPromptShown, shouldShowPayoutPrompt } from "@/lib/payout-prompt";
 
 const SHEET_COLLAPSED = 100;
 const SHEET_EXPANDED = 360;
@@ -54,6 +56,7 @@ export default function DriverHomeTab() {
   const [rewardsOpen, setRewardsOpen] = useState(false);
   const [todayEarnings, setTodayEarnings] = useState<number | null>(null);
   const [referralSubs, setReferralSubs] = useState(0);
+  const [payoutPromptVisible, setPayoutPromptVisible] = useState(false);
 
   // Rewards unlock once enough referred drivers subscribe (see /refer-drivers).
   const rewardsComplete = referralSubs >= referralProgram.required;
@@ -88,6 +91,35 @@ export default function DriverHomeTab() {
       cancelled = true;
     };
   }, []);
+
+  // If an inspector rejects or deactivates the account while the driver is in
+  // the app, bounce them to the review wall on the next time Home gains focus
+  // (rather than waiting for a cold restart).
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      getMyProfile()
+        .then(async (p) => {
+          if (!active || !p) return;
+          const cleared = p.verification_status === "verified" && p.is_active !== false;
+          if (!cleared) {
+            router.replace("/under-review");
+            return;
+          }
+          // Cleared driver: nudge for a payout account if they haven't added one
+          // (occasionally — at most once a day, see payout-prompt throttle).
+          const account = await getPayoutAccount();
+          if (active && !account && (await shouldShowPayoutPrompt())) {
+            setPayoutPromptVisible(true);
+            await markPayoutPromptShown();
+          }
+        })
+        .catch(() => undefined);
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
 
   // Only prompt when location isn't already granted. Once the OS grants it the
   // status sticks, so the sheet won't reappear on later visits.
@@ -278,6 +310,15 @@ export default function DriverHomeTab() {
       </View>
 
       <Sidebar visible={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+
+      <PayoutPromptModal
+        visible={payoutPromptVisible}
+        onAdd={() => {
+          setPayoutPromptVisible(false);
+          router.push("/payment?add=1");
+        }}
+        onClose={() => setPayoutPromptVisible(false)}
+      />
 
       <TakeBreakModal
         visible={breakModalOpen}

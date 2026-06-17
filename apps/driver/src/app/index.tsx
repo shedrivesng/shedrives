@@ -4,9 +4,9 @@ import { getMyProfile, getSession } from '@shedrives/api';
 import { AnimatedSplash } from '@shedrives/ui/components/shared/animated-splash';
 
 export default function SplashScreen() {
-  // When the splash ends: no session → welcome. Signed in → home if the driver
-  // is approved, otherwise the review wall (the account stays locked until an
-  // inspector approves it).
+  // When the splash ends: no session → welcome. Signed in → home only if the
+  // driver is approved AND still active; otherwise the review wall, which now
+  // explains the exact state (pending, rejected, or deactivated by an inspector).
   const handleFinish = async () => {
     try {
       const session = await getSession();
@@ -15,7 +15,8 @@ export default function SplashScreen() {
         return;
       }
       const profile = await getMyProfile();
-      router.replace(profile?.verification_status === 'verified' ? '/home' : '/under-review');
+      const cleared = profile?.verification_status === 'verified' && profile?.is_active !== false;
+      router.replace(cleared ? '/home' : '/under-review');
     } catch {
       router.replace('/welcome');
     }

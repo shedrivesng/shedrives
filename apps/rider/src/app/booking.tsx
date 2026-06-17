@@ -187,7 +187,9 @@ export default function BookingScreen() {
     const path = route ?? [pickupCoord, dropoffCoord];
     const id = setTimeout(() => {
       mapRef.current?.fitToCoordinates(path, {
-        edgePadding: { top: 120, right: 70, bottom: 440, left: 70 },
+        // Tighter padding = the route fills more of the frame (less zoom-out).
+        // `bottom` still clears the booking sheet so the route isn't hidden.
+        edgePadding: { top: 70, right: 45, bottom: 320, left: 45 },
         animated: true,
       });
     }, 350);

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { Modal, Pressable, StyleSheet, Text, View, Animated } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -37,9 +38,13 @@ export function AcceptRideModal({ visible, request, onClose, onConfirm, onDeclin
           </Pressable>
 
           <View style={styles.header}>
-            <View style={styles.avatar}>
-              <Ionicons name="person" size={24} color={Colors.primary} />
-            </View>
+            {request.avatarUrl ? (
+              <Image source={{ uri: request.avatarUrl }} style={styles.avatar} contentFit="cover" />
+            ) : (
+              <View style={styles.avatar}>
+                <Ionicons name="person" size={24} color={Colors.primary} />
+              </View>
+            )}
             <View style={styles.headerText}>
               <Text style={styles.name}>{request.name}</Text>
             </View>

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
@@ -139,11 +140,15 @@ export default function RideDetailsScreen() {
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
         <View style={styles.driverCard}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarInitial}>
-              {(ride.driver_name ?? '?').charAt(0).toUpperCase()}
-            </Text>
-          </View>
+          {ride.driver_avatar_url ? (
+            <Image source={{ uri: ride.driver_avatar_url }} style={styles.avatar} contentFit="cover" />
+          ) : (
+            <View style={styles.avatar}>
+              <Text style={styles.avatarInitial}>
+                {(ride.driver_name ?? '?').charAt(0).toUpperCase()}
+              </Text>
+            </View>
+          )}
           <View style={styles.driverInfo}>
             <View style={styles.nameRow}>
               <Text style={styles.driverName} numberOfLines={1}>

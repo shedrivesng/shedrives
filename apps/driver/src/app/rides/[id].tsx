@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
@@ -80,9 +81,13 @@ export default function RideDetailsScreen() {
 
         {/* Customer */}
         <View style={styles.customerCard}>
-          <View style={styles.avatarFallback}>
-            <Ionicons name="person" size={26} color={Colors.primary} />
-          </View>
+          {ride.rider_avatar_url ? (
+            <Image source={{ uri: ride.rider_avatar_url }} style={styles.avatar} contentFit="cover" />
+          ) : (
+            <View style={styles.avatarFallback}>
+              <Ionicons name="person" size={26} color={Colors.primary} />
+            </View>
+          )}
           <View style={styles.customerInfo}>
             <Text style={styles.customerName}>{riderName}</Text>
             <Text style={styles.dateText}>{dateLabel(ride.created_at)}</Text>

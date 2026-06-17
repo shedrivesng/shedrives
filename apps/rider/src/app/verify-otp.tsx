@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -35,11 +35,9 @@ export default function VerifyOtpScreen() {
       // moment the account + profile row are created (via the DB trigger).
       await verifyPhoneOtp(phone, code);
       if (flow === 'sign-up') {
-        // Now that there's a session, verify the email before continuing to KYC.
-        router.replace({
-          pathname: '/verify-email',
-          params: { flow: 'sign-up', email: email ?? '' },
-        } as Href);
+        // Email verification is no longer part of sign-up — users verify their
+        // email later from Personal Info. Continue straight into the face check.
+        router.replace('/face-verification');
       } else {
         router.replace('/home');
       }

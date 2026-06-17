@@ -1,6 +1,6 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -23,41 +23,17 @@ import { useEmailVerification } from '@shedrives/ui/lib/email-verification';
 const OTP_LENGTH = 6;
 
 export default function VerifyEmailScreen() {
-  // Two ways in: the personal-info edit flow (email from shared context, success
-  // returns there) and the sign-up flow (email + flow arrive as params, success
-  // continues forward into KYC carrying phone+name).
-  const params = useLocalSearchParams<{
-    flow?: string;
-    email?: string;
-    name?: string;
-    phone?: string;
-  }>();
+  // Reached only from the Personal Info edit flow: the email comes from the
+  // shared context (the code was already sent before navigating in), and a
+  // successful verification returns to Personal Info. Email verification is no
+  // longer part of sign-up.
   const ctx = useEmailVerification();
-  const isSignup = params.flow === 'sign-up';
-  const email = isSignup ? params.email ?? '' : ctx.email;
+  const email = ctx.email;
 
   const [code, setCode] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isComplete = code.length === OTP_LENGTH;
-
-  const goForward = () =>
-    router.replace({
-      pathname: '/face-verification',
-      params: { phone: params.phone, name: params.name },
-    });
-
-  // In sign-up we land here fresh, so send the first code on mount. (In the
-  // personal-info flow the code was already sent before navigating in.)
-  const sentRef = useRef(false);
-  useEffect(() => {
-    if (isSignup && email && !sentRef.current) {
-      sentRef.current = true;
-      sendEmailVerification(email).catch((e) =>
-        setError(e instanceof Error ? e.message : 'Could not send the code.'),
-      );
-    }
-  }, [isSignup, email]);
 
   const handleVerify = async () => {
     if (!isComplete || verifying) return;
@@ -67,12 +43,8 @@ export default function VerifyEmailScreen() {
       await confirmEmailVerification(email, code);
       // Persist on the profile so the verified state survives a restart.
       await updateMyProfile({ email, email_verified: true });
-      if (isSignup) {
-        goForward();
-      } else {
-        ctx.markVerified();
-        router.back();
-      }
+      ctx.markVerified();
+      router.back();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That code was invalid. Please try again.');
     } finally {

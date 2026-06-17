@@ -6,7 +6,7 @@ import {
   type PayoutAccount,
 } from "@shedrives/api";
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -87,6 +87,13 @@ export default function PaymentScreen() {
       cancelled = true;
     };
   }, [selectedFilter]);
+
+  // Arriving from the Home payout nudge (`/payment?add=1`) opens the sheet
+  // straight away so the driver can add their account in one tap.
+  const { add } = useLocalSearchParams<{ add?: string }>();
+  useEffect(() => {
+    if (add === "1") setSheetVisible(true);
+  }, [add]);
 
   // Load the driver's saved payout account (null until they add one).
   useEffect(() => {

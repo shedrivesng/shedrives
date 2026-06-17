@@ -44,6 +44,53 @@ type ReferralRow = {
   created_at: string;
 };
 
+export type ReferralBonus = {
+  id: string;
+  amount: number;
+  // 'earned' = recorded, awaiting the super admin's manual payout; 'paid' = done.
+  status: 'earned' | 'paid';
+  createdAt: string;
+  paidAt: string | null;
+};
+
+type BonusRow = {
+  id: string;
+  amount: number;
+  status: string;
+  created_at: string;
+  paid_at: string | null;
+};
+
+const toBonus = (r: BonusRow): ReferralBonus => ({
+  id: r.id,
+  amount: r.amount,
+  status: (r.status as ReferralBonus['status']) ?? 'earned',
+  createdAt: r.created_at,
+  paidAt: r.paid_at,
+});
+
+/** The signed-in driver's referral bonus, or null if they haven't claimed one. */
+export async function getReferralBonus(): Promise<ReferralBonus | null> {
+  const { data, error } = await supabase
+    .from('referral_bonuses')
+    .select('id, amount, status, created_at, paid_at')
+    .maybeSingle();
+  if (error) throw error;
+  return data ? toBonus(data as BonusRow) : null;
+}
+
+/**
+ * Claim the referral bonus. Eligibility (enough subscribed referrals) and the
+ * amount are enforced server-side; this records an 'earned' row that the super
+ * admin sees in their payout queue. Idempotent — returns the existing bonus if
+ * already claimed.
+ */
+export async function claimReferralBonus(): Promise<ReferralBonus> {
+  const { data, error } = await supabase.rpc('claim_referral_bonus');
+  if (error) throw error;
+  return toBonus(data as BonusRow);
+}
+
 /** Drivers the signed-in driver has referred, newest first. */
 export async function listMyReferrals(): Promise<ReferredDriver[]> {
   // SECURITY DEFINER RPC (migration 0020) — returns only safe columns, scoped

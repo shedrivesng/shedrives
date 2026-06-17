@@ -18,19 +18,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   getMyProfile,
-  removeAvatar,
   sendEmailVerification,
   updateMyProfile,
-  uploadAvatar,
   type Profile,
 } from '@shedrives/api';
-import { ImageUpload } from '@shedrives/ui/components/auth/image-upload';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 import { useEmailVerification } from '@shedrives/ui/lib/email-verification';
-
-import { readUpload } from '@/lib/files';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -125,19 +120,9 @@ export default function PersonalInfoScreen() {
     const nextEmail = emailDraft.trim();
     const emailChanged = nextEmail !== (profile?.email ?? '');
     try {
-      // Avatar: upload a newly-picked photo, or clear a removed one. uploadAvatar
-      // / removeAvatar persist avatar_url themselves and return the new URL.
-      let nextAvatar = profile?.avatar_url ?? null;
-      if (photo !== (profile?.avatar_url ?? null)) {
-        if (!photo) {
-          await removeAvatar();
-          nextAvatar = null;
-        } else {
-          const file = await readUpload(photo);
-          nextAvatar = await uploadAvatar({ base64: file.base64, contentType: file.contentType });
-        }
-      }
-
+      // The driver's avatar is set once from their onboarding profile photo and
+      // can't be changed here, so there's nothing to upload — we only save the
+      // editable text fields below.
       await updateMyProfile({
         full_name: name.trim(),
         email: nextEmail,
@@ -160,15 +145,13 @@ export default function PersonalInfoScreen() {
               next_of_kin_name: kinName.trim(),
               next_of_kin_phone: kinPhone.trim(),
               next_of_kin_relationship: kinRelationship.trim(),
-              avatar_url: nextAvatar,
               email_verified: emailChanged ? false : prev.email_verified,
             }
           : prev,
       );
-      setPhoto(nextAvatar);
       setEmail(nextEmail);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setEditing(false);
+      setEditing(false);                                                                 
 
       // Changing the email means it must be re-verified: send the email-change
       // code and take the driver to the verification screen for the new address.
@@ -232,24 +215,15 @@ export default function PersonalInfoScreen() {
 
             {saveError ? <Text style={styles.saveErrorText}>{saveError}</Text> : null}
 
-            {/* Avatar */}
+            {/* Avatar — set once from the onboarding profile photo; read-only. */}
             <View style={styles.avatarSection}>
-              {editing ? (
-                <ImageUpload
-                  variant="avatar"
-                  label="Tap to change photo"
-                  value={photo}
-                  onChange={setPhoto}
-                />
-              ) : (
-                <View style={styles.staticAvatar}>
-                  {photo ? (
-                    <Image source={{ uri: photo }} style={styles.staticAvatarImage} contentFit="cover" />
-                  ) : (
-                    <Ionicons name="person" size={36} color={Colors.primary} />
-                  )}
-                </View>
-              )}
+              <View style={styles.staticAvatar}>
+                {photo ? (
+                  <Image source={{ uri: photo }} style={styles.staticAvatarImage} contentFit="cover" />
+                ) : (
+                  <Ionicons name="person" size={36} color={Colors.primary} />
+                )}
+              </View>
             </View>
 
             <View style={styles.section}>
@@ -313,7 +287,7 @@ export default function PersonalInfoScreen() {
             </View>
 
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Next of kin</Text>
+              <Text style={styles.sectionTitle}>Emergency Contacts</Text>
 
               {editing ? (
                 <TextField label="Full Name" value={kinName} onChangeText={setKinName} autoCapitalize="words" />

@@ -17,6 +17,7 @@ export type Ride = {
   rider_id: string;
   rider_name: string | null;
   rider_phone: string | null;
+  rider_avatar_url: string | null;
   driver_id: string | null;
   ride_type: string | null;
   rate_per_min: number | null; // per-minute rate locked in at booking
@@ -32,6 +33,7 @@ export type Ride = {
   duration_min: number | null;
   driver_name: string | null;
   driver_phone: string | null;
+  driver_avatar_url: string | null;
   // Driver payout account, snapshotted at accept time (RLS hides the driver's
   // profile from the rider). Shown on the rider's ride summary to transfer to.
   driver_bank_name: string | null;
@@ -71,7 +73,7 @@ export async function createRide(input: NewRide): Promise<Ride> {
 
   const { data: me } = await supabase
     .from('profiles')
-    .select('full_name, phone')
+    .select('full_name, phone, avatar_url')
     .eq('id', auth.user.id)
     .single();
 
@@ -92,6 +94,7 @@ export async function createRide(input: NewRide): Promise<Ride> {
       rider_id: auth.user.id,
       rider_name: me?.full_name ?? null,
       rider_phone: me?.phone ?? null,
+      rider_avatar_url: me?.avatar_url ?? null,
       status: 'requested',
       driver_id: null,
     })
@@ -125,7 +128,7 @@ export async function acceptRide(id: string): Promise<Ride> {
   const [{ data: prof }, { data: veh }] = await Promise.all([
     supabase
       .from('profiles')
-      .select('full_name, phone, payout_bank_name, payout_account_number, payout_account_name')
+      .select('full_name, phone, avatar_url, payout_bank_name, payout_account_number, payout_account_name')
       .eq('id', auth.user.id)
       .single(),
     supabase
@@ -145,6 +148,7 @@ export async function acceptRide(id: string): Promise<Ride> {
       status: 'accepted',
       driver_name: prof?.full_name ?? null,
       driver_phone: prof?.phone ?? null,
+      driver_avatar_url: prof?.avatar_url ?? null,
       driver_bank_name: prof?.payout_bank_name ?? null,
       driver_account_number: prof?.payout_account_number ?? null,
       driver_account_name: prof?.payout_account_name ?? null,

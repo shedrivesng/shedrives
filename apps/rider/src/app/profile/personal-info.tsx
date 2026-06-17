@@ -37,6 +37,7 @@ export default function PersonalInfoScreen() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [sendingCode, setSendingCode] = useState(false);
 
   const [photo, setPhoto] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -168,6 +169,23 @@ export default function PersonalInfoScreen() {
     setEditing(false);
   };
 
+  // Send a fresh code to the already-saved email and go to the OTP screen. Used
+  // when the rider's stored email is still unverified (email is no longer part
+  // of sign-up, so this is how they verify an existing address).
+  const handleVerifyEmail = async () => {
+    if (!email || sendingCode) return;
+    setSaveError(null);
+    setSendingCode(true);
+    try {
+      await sendEmailVerification(email);
+      router.push('/verify-email');
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : 'Could not send a verification code.');
+    } finally {
+      setSendingCode(false);
+    }
+  };
+
   const headerRight =
     loading || loadError ? null : editing ? (
       <View style={styles.headerActions}>
@@ -250,7 +268,12 @@ export default function PersonalInfoScreen() {
                 </Text>
               </>
             ) : (
-              <EmailRow email={email} verified={verified} />
+              <EmailRow
+                email={email}
+                verified={verified}
+                sending={sendingCode}
+                onVerify={handleVerifyEmail}
+              />
             )}
 
             {/* Phone is the auth identity — read-only here (changing it needs
@@ -328,23 +351,41 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-// Read-only email row with a verified / unverified badge. Verification happens at
-// sign-up and again whenever the email is changed (see handleSave).
-function EmailRow({ email, verified }: { email: string; verified: boolean }) {
+// Read-only email row with a verified / unverified badge. When the saved email
+// is still unverified it offers a "Verify now" button that sends a code and
+// opens the OTP screen (email verification lives here, not in sign-up).
+function EmailRow({
+  email,
+  verified,
+  sending,
+  onVerify,
+}: {
+  email: string;
+  verified: boolean;
+  sending: boolean;
+  onVerify: () => void;
+}) {
   return (
     <View style={styles.infoRow}>
       <Text style={styles.infoLabel}>Email</Text>
       <View style={styles.emailValueRow}>
         <Text style={styles.infoValue}>{email}</Text>
-        <View style={styles.emailBadge}>
-          <Ionicons
-            name={verified ? 'checkmark-circle' : 'alert-circle-outline'}
-            size={15}
-            color={verified ? Colors.success : Colors.mutedText}
-          />
-          <Text style={[styles.emailBadgeText, { color: verified ? Colors.success : Colors.mutedText }]}>
-            {verified ? 'Verified' : 'Unverified'}
-          </Text>
+        <View style={styles.emailFooterRow}>
+          <View style={styles.emailBadge}>
+            <Ionicons
+              name={verified ? 'checkmark-circle' : 'alert-circle-outline'}
+              size={15}
+              color={verified ? Colors.success : Colors.mutedText}
+            />
+            <Text style={[styles.emailBadgeText, { color: verified ? Colors.success : Colors.mutedText }]}>
+              {verified ? 'Verified' : 'Unverified'}
+            </Text>
+          </View>
+          {!verified && email ? (
+            <Pressable onPress={onVerify} hitSlop={8} disabled={sending}>
+              <Text style={styles.verifyLink}>{sending ? 'Sending…' : 'Verify now'}</Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
     </View>
@@ -469,10 +510,20 @@ const styles = StyleSheet.create({
   emailValueRow: {
     gap: Spacing.xs,
   },
+  emailFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   emailBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+  },
+  verifyLink: {
+    fontFamily: Fonts.bold,
+    fontSize: 13,
+    color: Colors.primary,
   },
   emailBadgeText: {
     fontFamily: Fonts.semiBold,

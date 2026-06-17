@@ -12,14 +12,17 @@ import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import {
+  claimReferralBonus,
   displayStatus,
   formatJoined,
   formatNaira,
   getMyReferral,
+  getReferralBonus,
   listMyReferrals,
   referralProgram,
   subscribedCount,
   type MyReferral,
+  type ReferralBonus,
   type ReferredDriver,
 } from '@/data/referrals';
 
@@ -41,15 +44,18 @@ export default function ReferDriversScreen() {
   const toast = useToast();
   const [referral, setReferral] = useState<MyReferral | null>(null);
   const [drivers, setDrivers] = useState<ReferredDriver[]>([]);
+  const [bonus, setBonus] = useState<ReferralBonus | null>(null);
+  const [claiming, setClaiming] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    Promise.all([getMyReferral(), listMyReferrals()])
-      .then(([ref, list]) => {
+    Promise.all([getMyReferral(), listMyReferrals(), getReferralBonus()])
+      .then(([ref, list, b]) => {
         if (!active) return;
         setReferral(ref);
         setDrivers(list);
+        setBonus(b);
       })
       .catch(() => {
         /* leave empty; the screen renders its no-code / no-referrals states */
@@ -80,6 +86,26 @@ export default function ReferDriversScreen() {
         `Drive with SheDrives and earn on your own schedule. ` +
         `Use my code ${referral.code} when you sign up: ${referral.inviteLink}`,
     });
+  };
+
+  // Record the earned bonus. The 'earned' row is the super admin's payout
+  // notification; they pay the driver out manually and mark it paid.
+  const claimBonus = async () => {
+    if (claiming || bonus) return;
+    setClaiming(true);
+    try {
+      const claimed = await claimReferralBonus();
+      setBonus(claimed);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      toast.show({ message: 'Bonus claimed! SheDrives will pay you out shortly.', tone: 'success' });
+    } catch (e) {
+      toast.show({
+        message: e instanceof Error ? e.message : 'Could not claim your bonus. Please try again.',
+        tone: 'error',
+      });
+    } finally {
+      setClaiming(false);
+    }
   };
 
   return (
@@ -117,11 +143,31 @@ export default function ReferDriversScreen() {
             <View style={styles.track}>
               <View style={[styles.fill, { width: `${progress * 100}%` }]} />
             </View>
-            <Text style={styles.progressHint}>
-              {done >= goal
-                ? 'You hit the goal — your bonus is on the way!'
-                : `${goal - done} more subscribed ${goal - done === 1 ? 'referral' : 'referrals'} to go.`}
-            </Text>
+            {bonus?.status === 'paid' ? (
+              <Text style={[styles.progressHint, styles.bonusPaid]}>
+                🎉 Your {formatNaira(bonus.amount)} bonus has been paid out.
+              </Text>
+            ) : bonus ? (
+              <Text style={[styles.progressHint, styles.bonusEarned]}>
+                Bonus claimed — SheDrives will pay {formatNaira(bonus.amount)} to your payout account
+                shortly.
+              </Text>
+            ) : done >= goal ? (
+              <Pressable
+                style={({ pressed }) => [styles.claimBtn, pressed && styles.claimPressed]}
+                onPress={claimBonus}
+                disabled={claiming}>
+                {claiming ? (
+                  <ActivityIndicator size="small" color={Colors.white} />
+                ) : (
+                  <Text style={styles.claimLabel}>Claim your {formatNaira(referralProgram.bonusAmount)} bonus</Text>
+                )}
+              </Pressable>
+            ) : (
+              <Text style={styles.progressHint}>
+                {`${goal - done} more subscribed ${goal - done === 1 ? 'referral' : 'referrals'} to go.`}
+              </Text>
+            )}
           </View>
 
           {/* How it works */}
@@ -296,6 +342,30 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.regular,
     fontSize: 12,
     color: Colors.mutedText,
+  },
+  bonusEarned: {
+    fontFamily: Fonts.semiBold,
+    color: Colors.primary,
+  },
+  bonusPaid: {
+    fontFamily: Fonts.semiBold,
+    color: Colors.success,
+  },
+  claimBtn: {
+    marginTop: Spacing.xs,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.lg,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  claimPressed: {
+    opacity: 0.9,
+  },
+  claimLabel: {
+    fontFamily: Fonts.bold,
+    fontSize: 14,
+    color: Colors.white,
   },
   section: {
     gap: Spacing.md,

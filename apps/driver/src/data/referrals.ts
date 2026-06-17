@@ -2,10 +2,16 @@
 // A driver's code + the drivers they've referred come from the backend; the
 // bonus rules below are business config. Each referee shows their inspector
 // approval status, while the bonus unlocks on referees who SUBSCRIBE.
-import { getMyReferral, listMyReferrals, type ReferredDriver } from '@shedrives/api';
+import {
+  getMyReferral,
+  listMyReferrals,
+  getReferralBonus,
+  claimReferralBonus,
+  type ReferredDriver,
+} from '@shedrives/api';
 
-export { getMyReferral, listMyReferrals };
-export type { ReferredDriver, MyReferral } from '@shedrives/api';
+export { getMyReferral, listMyReferrals, getReferralBonus, claimReferralBonus };
+export type { ReferredDriver, MyReferral, ReferralBonus } from '@shedrives/api';
 
 // Invite-bonus rules (not backend-driven — business config).
 export const referralProgram = {

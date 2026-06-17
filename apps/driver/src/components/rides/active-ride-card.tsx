@@ -1,10 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 type Props = {
   riderName: string;
+  avatarUrl?: string | null;
   pickup: string;
   dropoff: string;
   price: string;
@@ -14,7 +16,7 @@ type Props = {
 
 // The driver's single in-flight ride, shown on the Requests tab while a ride is
 // active so it's never lost by navigating away from chat.
-export function ActiveRideCard({ riderName, pickup, dropoff, price, statusLabel, onContinue }: Props) {
+export function ActiveRideCard({ riderName, avatarUrl, pickup, dropoff, price, statusLabel, onContinue }: Props) {
   return (
     <View style={styles.card}>
       <View style={styles.topRow}>
@@ -26,9 +28,13 @@ export function ActiveRideCard({ riderName, pickup, dropoff, price, statusLabel,
       </View>
 
       <View style={styles.person}>
-        <View style={styles.avatar}>
-          <Ionicons name="person" size={20} color={Colors.primary} />
-        </View>
+        {avatarUrl ? (
+          <Image source={{ uri: avatarUrl }} style={styles.avatar} contentFit="cover" />
+        ) : (
+          <View style={styles.avatar}>
+            <Ionicons name="person" size={20} color={Colors.primary} />
+          </View>
+        )}
         <Text style={styles.name}>{riderName}</Text>
       </View>
 

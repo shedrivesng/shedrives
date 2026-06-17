@@ -43,11 +43,12 @@ export default function VerifyOtpScreen() {
     try {
       await verifyPhoneOtp(phone, code);
       if (flow === 'sign-up') {
-        // Session now exists — verify the email before continuing to KYC. The
-        // verify-email screen forwards into face-verification, carrying phone+name.
+        // Email verification is no longer part of sign-up — drivers verify their
+        // email later from Personal Info. Continue straight into the face check,
+        // carrying phone+name through to KYC.
         router.replace({
-          pathname: '/verify-email',
-          params: { flow: 'sign-up', email: email ?? '', name: name ?? '', phone },
+          pathname: '/face-verification',
+          params: { phone, name: name ?? '' },
         });
       } else {
         router.replace('/home');

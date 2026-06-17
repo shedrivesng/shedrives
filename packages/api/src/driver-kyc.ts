@@ -73,6 +73,19 @@ export async function saveDriverKyc(input: DriverKycInput): Promise<void> {
     uploadMany('vehicle-license', input.vehicle.vehicleLicense),
   ]);
 
+  // Also publish the profile photo to the PUBLIC `avatars` bucket so it becomes
+  // the driver's displayable profile picture everywhere (sidebar, ride cards,
+  // the rider's view of them). The private driver-docs copy above stays for the
+  // inspector. This is set once at onboarding and is NOT editable afterwards —
+  // the driver's Personal Info screen shows the avatar read-only.
+  const avatarPath = `${userId}/avatar.${extFor(input.profilePhoto.contentType)}`;
+  await supabase.storage.from('avatars').upload(avatarPath, decode(input.profilePhoto.base64), {
+    contentType: input.profilePhoto.contentType,
+    upsert: true,
+  });
+  const { data: avatarPub } = supabase.storage.from('avatars').getPublicUrl(avatarPath);
+  const avatarUrl = `${avatarPub.publicUrl}?t=${Date.now()}`;
+
   // Patch the driver's profile (full_name derived for display elsewhere).
   await updateMyProfile({
     join_as: input.joinAs,
@@ -83,6 +96,7 @@ export async function saveDriverKyc(input: DriverKycInput): Promise<void> {
     gender: input.gender,
     license_number: input.licenseNumber,
     profile_photo_url: profilePhotoUrl,
+    avatar_url: avatarUrl,
     license_front_url: licenseFrontUrl,
     license_back_url: licenseBackUrl,
     kyc_completed_at: new Date().toISOString(),

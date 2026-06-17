@@ -3,9 +3,8 @@
 // Fare = the chosen tier's per-minute rate × estimated trip-minutes (SheElite
 // ₦335, SheComfort ₦285, SheGo ₦235 — see @shedrives/api `pricing`). We estimate
 // the trip from the straight-line distance between pickup and drop-off, scaled
-// up for real roads, at a typical city speed. It's an estimate — swap in a
-// routing API (LocationIQ/Google Directions) later for exact duration without
-// touching callers.
+// up for real roads, at a typical city speed. It's an estimate — swap in the
+// LocationIQ Directions API later for exact duration without touching callers.
 import type { LatLng } from './location';
 
 // Per-minute pricing lives in the shared layer; re-export the quote helper so
