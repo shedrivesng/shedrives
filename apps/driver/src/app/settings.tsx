@@ -1,13 +1,14 @@
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { deleteMyAccount, getDriverStats, type DriverStats } from '@shedrives/api';
 import { DeleteAccountSection } from '@shedrives/ui/components/shared/delete-account-section';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
+import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 
 import { SettingToggleRow } from '@/components/profile/setting-toggle-row';
 import { StatCard } from '@/components/profile/stat-card';
@@ -47,19 +48,22 @@ export default function SettingsScreen() {
   const [hydrated, setHydrated] = useState(false);
   const [stats, setStats] = useState<DriverStats | null>(null);
 
+  const loadStats = useCallback(async () => {
+    try {
+      const s = await getDriverStats();
+      setStats(s);
+    } catch {
+      /* keep current stats */
+    }
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-      getDriverStats()
-        .then((s) => {
-          if (active) setStats(s);
-        })
-        .catch(() => {});
-      return () => {
-        active = false;
-      };
-    }, []),
+      loadStats();
+    }, [loadStats]),
   );
+
+  const { refreshing, onRefresh } = usePullRefresh(loadStats);
 
   // Load persisted preferences once. Stored toggles are merged OVER the defaults
   // so toggles added in a later release still pick up their default value.
@@ -108,7 +112,10 @@ export default function SettingsScreen() {
 
       <ScrollView
         contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+        }>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Account & Security</Text>

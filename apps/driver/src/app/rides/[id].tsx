@@ -2,13 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getRide, type Ride } from '@shedrives/api';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 
 function formatNaira(amount: number): string {
   return `₦${amount.toLocaleString('en-NG')}`;
@@ -28,16 +29,27 @@ export default function RideDetailsScreen() {
   const [ride, setRide] = useState<Ride | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (!id) {
-      setLoading(false);
-      return;
+  const load = useCallback(async () => {
+    if (!id) return;
+    try {
+      const r = await getRide(id);
+      setRide(r);
+    } catch {
+      // keep current ride
     }
-    getRide(id)
-      .then((r) => setRide(r))
-      .catch(() => {})
-      .finally(() => setLoading(false));
   }, [id]);
+
+  useEffect(() => {
+    let active = true;
+    load().finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [load]);
+
+  const { refreshing, onRefresh } = usePullRefresh(load);
 
   if (loading) {
     return (
@@ -77,7 +89,10 @@ export default function RideDetailsScreen() {
 
       <ScrollView
         contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+        }>
 
         {/* Customer */}
         <View style={styles.customerCard}>
@@ -158,9 +173,15 @@ export default function RideDetailsScreen() {
             />
             <View style={styles.methodRow}>
               <View style={styles.methodIconWrap}>
-                <Ionicons name="cash-outline" size={16} color={Colors.primary} />
+                <Ionicons
+                  name={ride.payment_method === 'transfer' ? 'card-outline' : 'cash-outline'}
+                  size={16}
+                  color={Colors.primary}
+                />
               </View>
-              <Text style={styles.methodText}>Paid in cash</Text>
+              <Text style={styles.methodText}>
+                {ride.payment_method === 'transfer' ? 'Paid by bank transfer' : 'Paid in cash'}
+              </Text>
             </View>
           </View>
         </View>

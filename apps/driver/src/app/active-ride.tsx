@@ -133,9 +133,6 @@ export default function ActiveRideScreen() {
     });
   };
 
-  // Rate shown in the pill — halved while in slow traffic.
-  const shownRate = inTraffic ? Math.round(perMinute * 0.5) : perMinute;
-
   // Car pin position, re-derived from the elapsed seconds each render.
   const carCoord = posAt(seconds);
 
@@ -180,7 +177,9 @@ export default function ActiveRideScreen() {
         ) : null}
       </SafeAreaView>
 
-      {/* Live fare panel */}
+      {/* Trip panel — route + elapsed only. The fare is metered in the
+          background (used for the final amount at completion) but intentionally
+          NOT shown during the trip (client ask: just the map + directions). */}
       <SafeAreaView edges={['bottom']} style={styles.bottomWrap}>
         <View style={styles.fareCard}>
           <View style={styles.routeRow}>
@@ -199,11 +198,6 @@ export default function ActiveRideScreen() {
                 <Text style={styles.routeText} numberOfLines={1}>{dropoff}</Text>
               </View>
             </View>
-            <View style={[styles.ratePill, inTraffic && styles.ratePillTraffic]}>
-              <Text style={[styles.rateText, inTraffic && styles.rateTextTraffic]}>
-                ₦{shownRate}/min
-              </Text>
-            </View>
           </View>
 
           <View style={styles.fareRow}>
@@ -211,26 +205,6 @@ export default function ActiveRideScreen() {
               <Text style={styles.fareLabel}>Elapsed</Text>
               <Text style={styles.fareValue}>{formatClock(seconds)}</Text>
             </View>
-            <View style={styles.divider} />
-            <View style={styles.fareItem}>
-              <Text style={styles.fareLabel}>Fare so far</Text>
-              <Text style={[styles.fareValue, styles.fareAmount]}>
-                ₦{fare.toLocaleString()}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.fareNoteRow}>
-            <Ionicons
-              name={inTraffic ? 'car' : 'information-circle-outline'}
-              size={14}
-              color={inTraffic ? Colors.warning : Colors.mutedText}
-            />
-            <Text style={styles.fareNote}>
-              {inTraffic
-                ? 'Slow traffic detected (below 15 km/h) — billing at half rate.'
-                : 'Time-based fare. Any stretch below 15 km/h is billed at half rate automatically.'}
-            </Text>
           </View>
         </View>
       </SafeAreaView>

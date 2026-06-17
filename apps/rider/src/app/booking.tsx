@@ -43,7 +43,6 @@ type RawRideType = {
   name: string;
   description: string;
   perMinute: number;
-  basePrice: number;
   waitMins: number;
 };
 
@@ -92,6 +91,13 @@ const PH_REGION = {
 // ─────────────────────────────────────────────────────────────────────────────
 type Step = 'confirm' | 'ride' | 'order';
 
+// Show the real, distance-based fare — or "Calculating…" until we have one. We
+// never fall back to the ride_types base_price (client ask: a ride price must
+// always reflect the trip, never a default/base figure).
+function priceLabel(priceNgn: number): string {
+  return priceNgn > 0 ? formatNaira(priceNgn) : 'Calculating…';
+}
+
 function formatNaira(amount: number): string {
   return `₦${amount.toLocaleString('en-NG')}`;
 }
@@ -119,6 +125,8 @@ export default function BookingScreen() {
 
   const [step, setStep] = useState<Step>('confirm');
   const [scheduling, setScheduling] = useState(false);
+  // How the rider will pay the driver for THIS ride (SheDrives takes no money).
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'transfer'>('cash');
   // Tapped the calendar button on the order step → pick a date/time in place
   // (reusing the drop-off already entered, so the rider never re-types it).
   const [scheduleSheet, setScheduleSheet] = useState(false);
@@ -135,6 +143,10 @@ export default function BookingScreen() {
   const [pickup, setPickup] = useState('Locating you…');
   const [pickupCoord, setPickupCoord] = useState<LatLng | null>(null);
   const [editingPickup, setEditingPickup] = useState(false);
+  // True while we're resolving the rider's current location — the Continue
+  // button stays disabled until we have a pickup so they can't advance with an
+  // unresolved "Locating you…" pickup.
+  const [locating, setLocating] = useState(true);
 
   useEffect(() => {
     listRideTypes()
@@ -144,7 +156,6 @@ export default function BookingScreen() {
           name: r.name,
           description: r.description ?? '',
           perMinute: r.per_minute,
-          basePrice: r.base_price,
           waitMins: r.wait_mins ?? 0,
         }));
         setRideTypesRaw(mapped);
@@ -152,15 +163,18 @@ export default function BookingScreen() {
       })
       .catch(() => {});
 
-    getCurrentLocation().then(async (coord) => {
-      if (!coord) {
-        setPickup('Set pickup location');
-        return;
-      }
-      setPickupCoord(coord);
-      const addr = await reverseGeocode(coord);
-      setPickup(addr ?? 'Current location');
-    });
+    getCurrentLocation()
+      .then(async (coord) => {
+        if (!coord) {
+          setPickup('Set pickup location');
+          return;
+        }
+        setPickupCoord(coord);
+        const addr = await reverseGeocode(coord);
+        setPickup(addr ?? 'Current location');
+      })
+      .catch(() => setPickup('Set pickup location'))
+      .finally(() => setLocating(false));
   }, []);
 
   // Fetch the real, road-following route once both ends are known. Falls back
@@ -206,8 +220,9 @@ export default function BookingScreen() {
     [pickupCoord, dropoffCoord],
   );
 
-  // Price each tier at its per-minute rate × trip minutes, or the base_price
-  // fallback when we can't compute distance yet.
+  // Price each tier at its per-minute rate × trip minutes. Until we can compute
+  // the trip distance the price is 0 (shown as "Calculating…") — we never show
+  // the base_price as a stand-in.
   const rideTypes: UiRideType[] = useMemo(
     () =>
       rideTypesRaw.map((t) => ({
@@ -216,7 +231,7 @@ export default function BookingScreen() {
         description: t.description,
         perMinute: t.perMinute,
         waitMins: t.waitMins,
-        priceNgn: tripMinutes != null ? estimateFare(tripMinutes, t.perMinute) : t.basePrice,
+        priceNgn: tripMinutes != null ? estimateFare(tripMinutes, t.perMinute) : 0,
       })),
     [rideTypesRaw, tripMinutes],
   );
@@ -295,6 +310,7 @@ export default function BookingScreen() {
         fare: selectedRideType.priceNgn,
         distance_km: distanceKm,
         duration_min: tripMinutes,
+        payment_method: paymentMethod,
       });
       rideId = ride.id;
     } catch (e) {
@@ -396,6 +412,7 @@ export default function BookingScreen() {
               scheduledWindow={isScheduled ? windowLabel : undefined}
               onEditPickup={() => setEditingPickup(true)}
               onContinue={handleContinue}
+              locating={locating}
             />
           ) : step === 'ride' ? (
             <RideStep
@@ -410,6 +427,8 @@ export default function BookingScreen() {
               pickup={pickup}
               destination={destination}
               rideType={selectedRideType}
+              paymentMethod={paymentMethod}
+              onChangePaymentMethod={setPaymentMethod}
               onConfirm={handleConfirmRide}
               onSchedule={isScheduled ? undefined : openSchedule}
             />
@@ -428,13 +447,19 @@ export default function BookingScreen() {
         onUseCurrent={async () => {
           setEditingPickup(false);
           setPickup('Locating you…');
-          const coord = await getCurrentLocation();
-          if (!coord) {
-            setPickup('Set pickup location');
-            return;
+          setLocating(true);
+          try {
+            const coord = await getCurrentLocation();
+            if (!coord) {
+              setPickup('Set pickup location');
+              return;
+            }
+            setPickupCoord(coord);
+            const addr = await reverseGeocode(coord);
+            setPickup(addr ?? 'Current location');
+          } finally {
+            setLocating(false);
           }
-          const addr = await reverseGeocode(coord);
-          setPickup(addr ?? 'Current location');
         }}
         onSave={(value) => {
           setPickup(value);
@@ -459,6 +484,7 @@ type ConfirmStepProps = {
   scheduledWindow?: string;
   onEditPickup: () => void;
   onContinue: () => void;
+  locating: boolean;
 };
 
 function ConfirmStep({
@@ -468,6 +494,7 @@ function ConfirmStep({
   scheduledWindow,
   onEditPickup,
   onContinue,
+  locating,
 }: ConfirmStepProps) {
   return (
     <View style={styles.stepContent}>
@@ -507,7 +534,12 @@ function ConfirmStep({
         </View>
       </View>
 
-      <PrimaryButton label="Continue" onPress={onContinue} />
+      <PrimaryButton
+        label={locating ? 'Locating you…' : 'Continue'}
+        onPress={onContinue}
+        disabled={locating}
+        loading={locating}
+      />
     </View>
   );
 }
@@ -587,10 +619,10 @@ function RideTypeRow({
         />
         <View style={styles.rideInfo}>
           <Text style={[styles.rideName, selected && styles.rideNameSelected]}>{type.name}</Text>
-          <Text style={styles.rideMeta}>Wait: {type.waitMins} {type.waitMins === 1 ? 'min' : 'mins'}</Text>
+          <Text style={styles.rideMeta}>≈ {type.waitMins} min away</Text>
         </View>
         <Text style={[styles.ridePrice, selected && styles.ridePriceSelected]}>
-          {formatNaira(type.priceNgn)}
+          {priceLabel(type.priceNgn)}
         </Text>
       </Pressable>
     </Animated.View>
@@ -601,6 +633,8 @@ type OrderStepProps = {
   pickup: string;
   destination: string;
   rideType: UiRideType;
+  paymentMethod: 'cash' | 'transfer';
+  onChangePaymentMethod: (m: 'cash' | 'transfer') => void;
   onConfirm: () => void;
   // When provided (i.e. not already a scheduled booking), show a calendar button
   // beside Confirm so the rider can switch to scheduling this trip for later.
@@ -608,7 +642,15 @@ type OrderStepProps = {
 };
 
 // Step 3 — the rider re-confirms the whole order before a driver is matched.
-function OrderStep({ pickup, destination, rideType, onConfirm, onSchedule }: OrderStepProps) {
+function OrderStep({
+  pickup,
+  destination,
+  rideType,
+  paymentMethod,
+  onChangePaymentMethod,
+  onConfirm,
+  onSchedule,
+}: OrderStepProps) {
   return (
     <View style={styles.stepContent}>
       <View style={styles.titleBlock}>
@@ -642,16 +684,50 @@ function OrderStep({ pickup, destination, rideType, onConfirm, onSchedule }: Ord
             <Image source={rideTypeImage(rideType.id)} style={styles.orderImage} contentFit="contain" />
             <Text style={styles.orderLabel}>{rideType.name}</Text>
           </View>
-          <Text style={styles.orderValue}>{formatNaira(rideType.priceNgn)}</Text>
+          <Text style={styles.orderValue}>{priceLabel(rideType.priceNgn)}</Text>
         </View>
         <View style={styles.orderDivider} />
         <View style={styles.orderRow}>
           <Text style={styles.orderTotalLabel}>Estimated fare</Text>
-          <Text style={styles.orderTotalValue}>{formatNaira(rideType.priceNgn)}</Text>
+          <Text style={styles.orderTotalValue}>{priceLabel(rideType.priceNgn)}</Text>
         </View>
       </View>
 
-      <PayNote />
+      {/* Rider picks how they'll pay the driver for this ride. */}
+      <View style={styles.paySection}>
+        <Text style={styles.payTitle}>How will you pay?</Text>
+        <View style={styles.payOptions}>
+          <Pressable
+            style={[styles.payOption, paymentMethod === 'cash' && styles.payOptionActive]}
+            onPress={() => onChangePaymentMethod('cash')}>
+            <Ionicons
+              name="cash-outline"
+              size={18}
+              color={paymentMethod === 'cash' ? Colors.primary : Colors.mutedText}
+            />
+            <Text style={[styles.payOptionText, paymentMethod === 'cash' && styles.payOptionTextActive]}>
+              Cash
+            </Text>
+          </Pressable>
+          <Pressable
+            style={[styles.payOption, paymentMethod === 'transfer' && styles.payOptionActive]}
+            onPress={() => onChangePaymentMethod('transfer')}>
+            <Ionicons
+              name="card-outline"
+              size={18}
+              color={paymentMethod === 'transfer' ? Colors.primary : Colors.mutedText}
+            />
+            <Text
+              style={[styles.payOptionText, paymentMethod === 'transfer' && styles.payOptionTextActive]}>
+              Transfer
+            </Text>
+          </Pressable>
+        </View>
+        <Text style={styles.payHint}>
+          You pay your driver directly at the end of the trip
+          {paymentMethod === 'transfer' ? " — we'll show their account details then." : '.'}
+        </Text>
+      </View>
 
       <View style={styles.ctaRow}>
         <View style={styles.ctaFlex}>
@@ -807,6 +883,48 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: Colors.darkGray,
+  },
+  paySection: {
+    gap: Spacing.sm,
+  },
+  payTitle: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 14,
+    color: Colors.black,
+  },
+  payOptions: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+  },
+  payOption: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    paddingVertical: 14,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+    backgroundColor: Colors.inputBackground,
+  },
+  payOptionActive: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.pillBackground,
+  },
+  payOptionText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 14,
+    color: Colors.mutedText,
+  },
+  payOptionTextActive: {
+    color: Colors.primary,
+  },
+  payHint: {
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: Colors.mutedText,
   },
   pickupHeader: {
     flexDirection: 'row',

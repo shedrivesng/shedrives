@@ -79,12 +79,20 @@ export async function getCurrentLocation(): Promise<LatLng | null> {
   const { status } = await Location.requestForegroundPermissionsAsync();
   if (status !== 'granted') return null;
   try {
-    const pos = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
-    });
+    // High accuracy (GPS) so the pickup pin lands on the rider's actual street
+    // rather than a neighbouring district — Balanced leans on wifi/cell and can
+    // be 100m+ off (e.g. reading "Ogbogoro" while standing in Rumuokoro). GPS
+    // can take a moment for its first fix, so race it against a timeout and fall
+    // back to the last known position instead of hanging.
+    const fresh = Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000));
+    const pos =
+      (await Promise.race([fresh, timeout])) ?? (await Location.getLastKnownPositionAsync());
+    if (!pos) return null;
     return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
   } catch {
-    return null;
+    const last = await Location.getLastKnownPositionAsync().catch(() => null);
+    return last ? { latitude: last.coords.latitude, longitude: last.coords.longitude } : null;
   }
 }
 
@@ -209,7 +217,11 @@ function decodePolyline(encoded: string): LatLng[] {
 /** Turn coordinates into a readable address (for the current-location pickup). */
 export async function reverseGeocode(coord: LatLng): Promise<string | null> {
   const key = ensureKey();
-  const url = `${LIQ}/reverse?key=${key}&lat=${coord.latitude}&lon=${coord.longitude}&format=json`;
+  // zoom=18 asks for building/street-level detail (not the wider suburb), and
+  // normalizeaddress tidies the returned components.
+  const url =
+    `${LIQ}/reverse?key=${key}&lat=${coord.latitude}&lon=${coord.longitude}` +
+    `&format=json&zoom=18&normalizeaddress=1`;
   try {
     const res = await fetch(url);
     if (!res.ok) return null;

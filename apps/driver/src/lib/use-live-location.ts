@@ -17,14 +17,14 @@ export function useLiveLocation(): LatLng | null {
       if (status !== 'granted' || !active) return;
 
       try {
-        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
         if (active) setCoord({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
       } catch {
         // ignore — the watcher below will still deliver updates
       }
 
       sub = await Location.watchPositionAsync(
-        { accuracy: Location.Accuracy.Balanced, distanceInterval: 8, timeInterval: 4000 },
+        { accuracy: Location.Accuracy.High, distanceInterval: 8, timeInterval: 4000 },
         (pos) => {
           if (active) setCoord({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
         },

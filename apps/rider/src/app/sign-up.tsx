@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { startPhoneSignUp } from '@shedrives/api';
+import { isIdentityBlocked, startPhoneSignUp } from '@shedrives/api';
 import { PhoneInput } from '@shedrives/ui/components/auth/phone-input';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { TermsAcceptance } from '@shedrives/ui/components/shared/terms-acceptance';
@@ -90,6 +90,14 @@ export default function SignUpScreen() {
     setError(null);
     setLoading(true);
     try {
+      // Block re-registration with a phone/email that left the platform. The DB
+      // trigger enforces this for real; this just shows a clear message first.
+      if (await isIdentityBlocked(phone, email.trim())) {
+        setError(
+          'This phone number or email was used for a closed SheDrives account and can no longer be used to register.',
+        );
+        return;
+      }
       // Send the OTP and stash the rider's details as auth metadata; the account
       // (and its profile row) is created once the code is verified.
       await startPhoneSignUp({

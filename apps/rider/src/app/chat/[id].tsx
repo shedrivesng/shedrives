@@ -23,9 +23,12 @@ import {
   sendMessage,
   subscribeToMessages,
   subscribeToPresence,
+  supabase,
   type ChatMessage,
+  type Ride,
 } from '@shedrives/api';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { riderRideRedirect } from '@/lib/ride-routing';
 
 export default function ChatScreen() {
   // `id` is the RIDE id (passed from ride-tracking). We look the ride up for the
@@ -55,12 +58,21 @@ export default function ChatScreen() {
     getCurrentUserId().then((uid) => {
       if (active) setMyUserId(uid);
     });
+    // While a driver is confirmed the rider is pinned to this chat; if the trip
+    // starts they go to the map, and on completion/cancel they're routed out —
+    // even if they reopened the app straight onto this screen.
+    const applyStatus = (r: Ride) => {
+      if (!active) return;
+      const redirect = riderRideRedirect(r, 'chat');
+      if (redirect) router.replace(redirect);
+    };
     getRide(id)
       .then((ride) => {
         if (!active || !ride) return;
         if (ride.driver_name) setDriverName(ride.driver_name);
         setDriverPhone(ride.driver_phone);
         setDriverAvatar(ride.driver_avatar_url);
+        applyStatus(ride);
       })
       .catch(() => {});
     listMessages(id)
@@ -74,10 +86,19 @@ export default function ChatScreen() {
     const unsubPresence = subscribeToPresence(id, (online) => {
       if (active) setOtherOnline(online);
     });
+    const rideChannel = supabase
+      .channel(`chat-ride-${id}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'rides', filter: `id=eq.${id}` },
+        (payload) => applyStatus(payload.new as Ride),
+      )
+      .subscribe();
     return () => {
       active = false;
       unsubscribe();
       unsubPresence();
+      supabase.removeChannel(rideChannel);
     };
   }, [id, addMessage]);
 

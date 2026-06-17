@@ -30,9 +30,17 @@ export async function getCurrentLocation(): Promise<LatLng | null> {
   const { status } = await Location.requestForegroundPermissionsAsync();
   if (status !== 'granted') return null;
   try {
-    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    // High accuracy (GPS) so the pin lands on the actual street rather than a
+    // neighbouring district. GPS can be slow to get a first fix, so race it
+    // against a timeout and fall back to the last known position.
+    const fresh = Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000));
+    const pos =
+      (await Promise.race([fresh, timeout])) ?? (await Location.getLastKnownPositionAsync());
+    if (!pos) return null;
     return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
   } catch {
-    return null;
+    const last = await Location.getLastKnownPositionAsync().catch(() => null);
+    return last ? { latitude: last.coords.latitude, longitude: last.coords.longitude } : null;
   }
 }

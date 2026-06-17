@@ -4,7 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getMyProfile, getRiderStats, removeAvatar, signOut, uploadAvatar } from '@shedrives/api';
@@ -14,6 +14,7 @@ import { TabsHeader } from '@/components/shared/tabs-header';
 import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 import { setTrustedContacts } from '@shedrives/ui/lib/trusted-contacts';
+import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 import { PROFILE_MENU, USER_PROFILE } from '@/data/profile';
 
 export default function ProfileScreen() {
@@ -23,36 +24,42 @@ export default function ProfileScreen() {
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [stats, setStats] = useState({ totalRides: 0, totalReviews: 0 });
 
+  const loadProfile = useCallback(async () => {
+    try {
+      const p = await getMyProfile();
+      if (p) {
+        setName(p.full_name ?? '');
+        setAvatarUrl(p.avatar_url);
+      }
+    } catch {
+      /* non-fatal; header just shows a fallback */
+    }
+  }, []);
+
   useEffect(() => {
-    let active = true;
-    getMyProfile()
-      .then((p) => {
-        if (active && p) {
-          setName(p.full_name ?? '');
-          setAvatarUrl(p.avatar_url);
-        }
-      })
-      .catch(() => {
-        /* non-fatal; header just shows a fallback */
-      });
-    return () => {
-      active = false;
-    };
+    loadProfile();
+  }, [loadProfile]);
+
+  const loadStats = useCallback(async () => {
+    try {
+      const s = await getRiderStats();
+      setStats(s);
+    } catch {
+      /* keep current stats */
+    }
   }, []);
 
   // Refresh stats on focus so a just-completed/rated ride is reflected.
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-      getRiderStats()
-        .then((s) => {
-          if (active) setStats(s);
-        })
-        .catch(() => {});
-      return () => {
-        active = false;
-      };
-    }, []),
+      loadStats();
+    }, [loadStats]),
+  );
+
+  const { refreshing, onRefresh } = usePullRefresh(
+    useCallback(async () => {
+      await Promise.all([loadProfile(), loadStats()]);
+    }, [loadProfile, loadStats]),
   );
 
   const pickAndUpload = async () => {
@@ -140,7 +147,10 @@ export default function ProfileScreen() {
 
       <ScrollView
         contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+        }>
         <View style={styles.avatarBlock}>
           <Pressable style={styles.avatarRing} onPress={onAvatarPress}>
             {avatarUrl ? (

@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
@@ -12,9 +13,14 @@ type Props = {
   style?: any;
 };
 
-// Reusable dropdown that drops below the input instead of a centered modal
+// Reusable dropdown. The option list lives in a Modal bottom sheet rather than an
+// absolutely-positioned in-flow sheet: the old in-flow version got "stuck" near
+// the bottom of forms because it was clipped by the parent ScrollView's bounds and
+// its own scroll fought the page scroll. A Modal can't be clipped and owns its
+// own scroll, so the full list is always reachable.
 export function Dropdown({ value, options, onChange, placeholder = 'Select', style }: Props) {
   const [open, setOpen] = useState(false);
+  const insets = useSafeAreaInsets();
 
   const handleSelect = (opt: string) => {
     onChange(opt);
@@ -23,39 +29,42 @@ export function Dropdown({ value, options, onChange, placeholder = 'Select', sty
 
   return (
     <View style={[styles.container, style]}>
-      <Pressable style={[styles.trigger, open && styles.triggerOpen]} onPress={() => setOpen(!open)}>
+      <Pressable style={[styles.trigger, open && styles.triggerOpen]} onPress={() => setOpen(true)}>
         <Text style={[styles.triggerText, !value && styles.triggerPlaceholder]}>
           {value || placeholder}
         </Text>
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.mutedText} />
       </Pressable>
 
-      {open && (
-        <View style={styles.sheet}>
-          <ScrollView
-            nestedScrollEnabled
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator
-            style={styles.sheetScroll}>
-            {options.map((opt) => {
-              const selected = opt === value;
-              return (
-                <Pressable
-                  key={opt}
-                  style={[styles.option, selected && styles.optionSelected]}
-                  onPress={() => handleSelect(opt)}>
-                  <Text style={[styles.optionText, selected && styles.optionTextSelected]}>
-                    {opt}
-                  </Text>
-                  {selected ? (
-                    <Ionicons name="checkmark" size={18} color={Colors.primary} />
-                  ) : null}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
-      )}
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
+          {/* Inner Pressable claims the touch responder so taps on the sheet
+              itself don't fall through to the backdrop and close it. */}
+          <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.sm }]}>
+            <View style={styles.handle} />
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator>
+              {options.map((opt) => {
+                const selected = opt === value;
+                return (
+                  <Pressable
+                    key={opt}
+                    style={[styles.option, selected && styles.optionSelected]}
+                    onPress={() => handleSelect(opt)}>
+                    <Text style={[styles.optionText, selected && styles.optionTextSelected]}>
+                      {opt}
+                    </Text>
+                    {selected ? (
+                      <Ionicons name="checkmark" size={18} color={Colors.primary} />
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -63,7 +72,6 @@ export function Dropdown({ value, options, onChange, placeholder = 'Select', sty
 const styles = StyleSheet.create({
   container: {
     position: 'relative',
-    zIndex: 1000,
   },
   trigger: {
     flexDirection: 'row',
@@ -87,35 +95,32 @@ const styles = StyleSheet.create({
   triggerPlaceholder: {
     color: Colors.mutedText,
   },
-  sheet: {
-    position: 'absolute',
-    top: '100%',
-    left: 0,
-    right: 0,
-    marginTop: 4,
-    maxHeight: 280,
-    backgroundColor: Colors.white,
-    borderRadius: Radius.md,
-    paddingVertical: Spacing.sm,
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 8,
-    elevation: 4,
-    borderWidth: 1,
-    borderColor: Colors.inputBorder,
-    zIndex: 1000,
-    overflow: 'hidden',
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'flex-end',
   },
-  sheetScroll: {
-    maxHeight: 280,
+  sheet: {
+    maxHeight: '70%',
+    backgroundColor: Colors.white,
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
+    paddingTop: Spacing.sm,
+  },
+  handle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.inputBorder,
+    marginBottom: Spacing.sm,
   },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: 12,
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: 14,
   },
   optionSelected: {
     backgroundColor: Colors.pillBackground,

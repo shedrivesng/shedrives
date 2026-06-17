@@ -2,41 +2,43 @@ import { getDriverScore, type DriverScore, type ScoreFactor } from '@shedrives/a
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 
 export default function DriverScoreScreen() {
   const [score, setScore] = useState<DriverScore | null>(null);
 
-  // Fetch the live score on mount; fall back to a zeroed score on error so the
-  // screen still renders something coherent.
-  useEffect(() => {
-    let cancelled = false;
-    getDriverScore()
-      .then((data) => {
-        if (!cancelled) setScore(data);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setScore({
-            value: 0,
-            status: 'warning',
-            statusLabel: 'Getting started',
-            summary:
-              'Your driver score reflects how reliably you complete rides and how riders rate you.',
-            factors: [],
-            tips: [],
-          });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
+  // Fetch the live score; fall back to a zeroed score on error so the screen
+  // still renders something coherent.
+  const load = useCallback(async () => {
+    try {
+      const data = await getDriverScore();
+      setScore(data);
+    } catch {
+      setScore((prev) =>
+        prev ?? {
+          value: 0,
+          status: 'warning',
+          statusLabel: 'Getting started',
+          summary:
+            'Your driver score reflects how reliably you complete rides and how riders rate you.',
+          factors: [],
+          tips: [],
+        },
+      );
+    }
   }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const { refreshing, onRefresh } = usePullRefresh(load);
 
   if (!score) {
     return (
@@ -60,7 +62,10 @@ export default function DriverScoreScreen() {
 
       <ScrollView
         contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+        }>
         {/* Score gauge */}
         <View style={styles.gaugeBlock}>
           <View style={[styles.ring, { borderColor: accent }]}>

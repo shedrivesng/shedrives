@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { listSavedPlaces, type SavedPlace } from '@shedrives/api';
+import { cancelRide, getMyActiveRide, listSavedPlaces, type SavedPlace } from '@shedrives/api';
 import { DraggableSheet } from '@shedrives/ui/components/shared/draggable-sheet';
 import { PromoCard } from '@/components/home/promo-card';
 import { SafetyBanner } from '@/components/home/safety-banner';
@@ -17,6 +17,7 @@ import { LocationPermissionSheet } from '@shedrives/ui/components/shared/locatio
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { getCurrentLocation, hasLocationPermission } from '@/lib/location';
+import { riderRideRedirect } from '@/lib/ride-routing';
 import { useLiveLocation } from '@/lib/use-live-location';
 
 type SavedIcon = React.ComponentProps<typeof Ionicons>['name'];
@@ -56,6 +57,34 @@ export default function HomeScreen() {
       listSavedPlaces()
         .then((rows) => {
           if (active) setSavedPlaces(rows.slice(0, 2));
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
+
+  // Resume an in-flight ride: if the rider has a confirmed ride (driver accepted
+  // onward), pull them back into it — chat while waiting, the map once started —
+  // even if they'd left the app entirely. Pre-acceptance ('requested') rides are
+  // left alone; pinning only begins once a driver confirms.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      getMyActiveRide()
+        .then((ride) => {
+          if (!active || !ride) return;
+          // A still-'requested' ride means the rider abandoned the booking before
+          // a driver accepted (e.g. closed the app while we were finding one) —
+          // cancel it so it never reaches a driver, and leave them on home.
+          if (ride.status === 'requested') {
+            cancelRide(ride.id).catch(() => {});
+            return;
+          }
+          // Otherwise pull them back into the confirmed ride (chat or map).
+          const redirect = riderRideRedirect(ride, 'home');
+          if (redirect) router.replace(redirect);
         })
         .catch(() => {});
       return () => {

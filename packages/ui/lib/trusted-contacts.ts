@@ -15,6 +15,8 @@ export type TrustedContact = {
   name: string;
   // Phone number the SOS alert is texted to.
   phone: string;
+  // Optional relationship label (e.g. "Sister"), carried over from next of kin.
+  relationship?: string | null;
 };
 
 let contacts: TrustedContact[] = [];

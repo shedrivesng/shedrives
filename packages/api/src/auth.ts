@@ -57,6 +57,21 @@ export async function startPhoneLogin(phone: string) {
 }
 
 /**
+ * Soft pre-check: has this phone/email been blocked (e.g. after the owner
+ * deleted their account)? Lets the sign-up screen show a friendly message
+ * before sending an OTP. The DB trigger on auth.users is the hard guarantee —
+ * this only improves the message, so it fails open if the check itself errors.
+ */
+export async function isIdentityBlocked(phone: string, email?: string | null): Promise<boolean> {
+  const { data, error } = await supabase.rpc('is_identity_blocked', {
+    p_phone: phone,
+    p_email: email ?? null,
+  });
+  if (error) return false;
+  return data === true;
+}
+
+/**
  * Verify the 6-digit code. On success Supabase sets the session (persisted via
  * AsyncStorage) and returns it. Works for both sign-up and login flows.
  */

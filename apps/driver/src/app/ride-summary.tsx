@@ -20,6 +20,7 @@ export default function RideSummaryScreen() {
   // Name the rider and recover the tier rate from the real completed ride row.
   const [riderName, setRiderName] = useState('Rider');
   const [perMinute, setPerMinute] = useState<number>(ratePerMinuteFor(undefined));
+  const [payment, setPayment] = useState<'cash' | 'transfer'>('cash');
 
   useEffect(() => {
     if (!id) return;
@@ -29,6 +30,7 @@ export default function RideSummaryScreen() {
         if (!active || !ride) return;
         if (ride.rider_name) setRiderName(ride.rider_name);
         setPerMinute(ride.rate_per_min ?? ratePerMinuteFor(ride.ride_type));
+        setPayment(ride.payment_method ?? 'cash');
       })
       .catch(() => {});
     return () => {
@@ -62,6 +64,8 @@ export default function RideSummaryScreen() {
             <Row label="Minutes billed" value={minutes.toFixed(1)} />
             <View style={styles.cardDivider} />
             <Row label="Total fare" value={`₦${total.toLocaleString()}`} emphasized />
+            <View style={styles.cardDivider} />
+            <Row label="Paid by" value={payment === 'transfer' ? 'Bank transfer' : 'Cash'} />
           </View>
         </View>
 

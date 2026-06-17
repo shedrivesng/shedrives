@@ -4,6 +4,7 @@ export {
   startPhoneSignUp,
   startPhoneLogin,
   verifyPhoneOtp,
+  isIdentityBlocked,
   signOut,
   deleteMyAccount,
   getSession,
@@ -16,10 +17,12 @@ export {
   getMyProfile,
   updateMyProfile,
   saveRiderKyc,
+  verifyNin,
   getPayoutAccount,
   savePayoutAccount,
   type Profile,
   type RiderKycInput,
+  type NinVerification,
   type PayoutAccount,
 } from './src/profiles';
 export {
@@ -32,6 +35,8 @@ export {
 export {
   listTrustedContacts,
   createTrustedContact,
+  createTrustedContacts,
+  updateTrustedContact,
   deleteTrustedContact,
   type TrustedContact,
 } from './src/contacts';

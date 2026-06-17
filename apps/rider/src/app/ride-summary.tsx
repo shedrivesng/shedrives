@@ -89,6 +89,8 @@ export default function RideSummaryScreen() {
   const accountNumber = ride?.driver_account_number ?? null;
   const bankName = ride?.driver_bank_name ?? null;
   const accountName = ride?.driver_account_name ?? null;
+  // How the rider chose to pay (defaults to cash). Drives what this card shows.
+  const paymentMethod = ride?.payment_method ?? 'cash';
 
   const copyAccount = async () => {
     if (!accountNumber) return;
@@ -120,46 +122,58 @@ export default function RideSummaryScreen() {
           <View style={styles.payCard}>
             <View style={styles.payHeader}>
               <View style={styles.payIcon}>
-                <Ionicons name="cash-outline" size={20} color={Colors.primary} />
+                <Ionicons
+                  name={paymentMethod === 'transfer' ? 'card-outline' : 'cash-outline'}
+                  size={20}
+                  color={Colors.primary}
+                />
               </View>
               <View style={styles.payHeaderText}>
-                <Text style={styles.payTitle}>Pay {firstName}</Text>
+                <Text style={styles.payTitle}>
+                  Pay {firstName} {paymentMethod === 'transfer' ? 'by transfer' : 'in cash'}
+                </Text>
                 <Text style={styles.payAmount}>{formatNaira(fare)}</Text>
               </View>
             </View>
 
-            {accountNumber ? (
-              <View style={styles.payDetails}>
-                {bankName ? <PayRow label="Bank" value={bankName} /> : null}
-                <View style={styles.acctRow}>
-                  <View style={styles.acctTextWrap}>
-                    <Text style={styles.payRowLabel}>Account number</Text>
-                    <Text style={styles.acctNumber} selectable>
-                      {accountNumber}
-                    </Text>
+            {paymentMethod === 'transfer' ? (
+              accountNumber ? (
+                <View style={styles.payDetails}>
+                  {bankName ? <PayRow label="Bank" value={bankName} /> : null}
+                  <View style={styles.acctRow}>
+                    <View style={styles.acctTextWrap}>
+                      <Text style={styles.payRowLabel}>Account number</Text>
+                      <Text style={styles.acctNumber} selectable>
+                        {accountNumber}
+                      </Text>
+                    </View>
+                    <Pressable onPress={copyAccount} hitSlop={8} style={styles.copyBtn}>
+                      <Ionicons
+                        name={copied ? 'checkmark' : 'copy-outline'}
+                        size={16}
+                        color={Colors.primary}
+                      />
+                      <Text style={styles.copyText}>{copied ? 'Copied' : 'Copy'}</Text>
+                    </Pressable>
                   </View>
-                  <Pressable onPress={copyAccount} hitSlop={8} style={styles.copyBtn}>
-                    <Ionicons
-                      name={copied ? 'checkmark' : 'copy-outline'}
-                      size={16}
-                      color={Colors.primary}
-                    />
-                    <Text style={styles.copyText}>{copied ? 'Copied' : 'Copy'}</Text>
-                  </Pressable>
+                  {accountName ? <PayRow label="Account name" value={accountName} /> : null}
                 </View>
-                {accountName ? <PayRow label="Account name" value={accountName} /> : null}
-              </View>
+              ) : (
+                <Text style={styles.payFallback}>
+                  {firstName} hasn't added a payout account yet — ask for their bank details to
+                  transfer, or pay in cash.
+                </Text>
+              )
             ) : (
               <Text style={styles.payFallback}>
-                {firstName} hasn't added a payout account yet — ask for their bank details, or pay
-                in cash.
+                Hand {firstName} {formatNaira(fare)} in cash at the end of your trip.
               </Text>
             )}
 
             <View style={styles.payDisclaimerRow}>
               <Ionicons name="information-circle-outline" size={14} color={Colors.mutedText} />
               <Text style={styles.payDisclaimer}>
-                Pay your driver directly by transfer or cash.
+                You pay your driver directly — SheDrives doesn't handle the payment.
               </Text>
             </View>
           </View>

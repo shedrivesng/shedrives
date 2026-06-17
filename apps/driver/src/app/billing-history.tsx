@@ -1,10 +1,11 @@
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -19,6 +20,7 @@ import {
 import { ScreenHeader } from "@shedrives/ui/components/shared/screen-header";
 import { EmptyState } from "@shedrives/ui/components/ui/empty-state";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
+import { usePullRefresh } from "@shedrives/ui/lib/use-pull-refresh";
 
 // Time windows the driver can narrow the ledger to. "week"/"month" mean the
 // rolling last 7 / 30 days, which is what a driver scanning recent charges
@@ -63,22 +65,26 @@ export default function BillingHistoryScreen() {
     [payments, range],
   );
 
+  const load = useCallback(async () => {
+    try {
+      const rows = await listSubscriptionPayments();
+      setPayments(rows);
+    } catch {
+      // keep current list
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-    listSubscriptionPayments()
-      .then((rows) => {
-        if (active) setPayments(rows);
-      })
-      .catch(() => {
-        if (active) setPayments([]);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    load().finally(() => {
+      if (active) setLoading(false);
+    });
     return () => {
       active = false;
     };
-  }, []);
+  }, [load]);
+
+  const { refreshing, onRefresh } = usePullRefresh(load);
 
   return (
     <View style={styles.root}>
@@ -94,7 +100,10 @@ export default function BillingHistoryScreen() {
       ) : (
         <ScrollView
           contentContainerStyle={styles.listWrap}
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+          }>
           {payments.length > 0 ? (
             <View style={styles.segment}>
               {FILTERS.map((f) => {

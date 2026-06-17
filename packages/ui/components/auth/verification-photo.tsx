@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
+import FaceDetection from '@react-native-ml-kit/face-detection';
 import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
 import { useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts, Radius, Spacing } from '../../constants/theme';
 
@@ -23,6 +24,8 @@ export function VerificationPhoto({ onDone, description }: Props) {
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [photoBase64, setPhotoBase64] = useState<string | null>(null);
   const [capturing, setCapturing] = useState(false);
+  const [detecting, setDetecting] = useState(false);
+  const [faceError, setFaceError] = useState<string | null>(null);
 
   const note = description ?? DEFAULT_NOTE;
 
@@ -48,18 +51,42 @@ export function VerificationPhoto({ onDone, description }: Props) {
   }
 
   const capture = async () => {
-    if (capturing) return;
+    if (capturing || detecting) return;
     setCapturing(true);
+    setFaceError(null);
     try {
       const photo = await cameraRef.current?.takePictureAsync({ quality: 0.6, base64: true });
-      if (photo?.uri) {
-        setPhotoUri(photo.uri);
-        setPhotoBase64(photo.base64 ?? null);
+      if (!photo?.uri) return;
+
+      // Confirm the shot actually contains a visible face, so the verification
+      // team is never handed a blank or obscured photo. If the detector itself
+      // can't run (e.g. before a native rebuild), we fail open rather than block.
+      setDetecting(true);
+      let hasFace = true;
+      try {
+        const faces = await FaceDetection.detect(photo.uri, {
+          performanceMode: 'accurate',
+          minFaceSize: 0.15,
+        });
+        hasFace = faces.length > 0;
+      } catch {
+        hasFace = true;
+      } finally {
+        setDetecting(false);
       }
+
+      if (!hasFace) {
+        setFaceError('We couldn’t see your face clearly. Center your face in the oval and try again.');
+        return;
+      }
+
+      setPhotoUri(photo.uri);
+      setPhotoBase64(photo.base64 ?? null);
     } catch {
       // Ignore — the shutter can be tapped before the camera is ready.
+    } finally {
+      setCapturing(false);
     }
-    setCapturing(false);
   };
 
   // Preview the captured photo with retake / use actions.
@@ -95,15 +122,25 @@ export function VerificationPhoto({ onDone, description }: Props) {
     <View style={styles.root}>
       <View style={styles.frame}>
         <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing={facing} />
-        <View style={styles.oval} pointerEvents="none" />
+        <View style={[styles.oval, faceError && styles.ovalError]} pointerEvents="none" />
+        {detecting ? (
+          <View style={styles.detectOverlay} pointerEvents="none">
+            <ActivityIndicator color={Colors.white} />
+            <Text style={styles.detectText}>Checking for your face…</Text>
+          </View>
+        ) : null}
       </View>
-      <Text style={styles.note}>{note}</Text>
+      {faceError ? (
+        <Text style={styles.errorText}>{faceError}</Text>
+      ) : (
+        <Text style={styles.note}>{note}</Text>
+      )}
       <View style={styles.captureBar}>
         <View style={styles.sideSlot} />
         <Pressable
           style={styles.shutter}
           onPress={capture}
-          disabled={capturing}
+          disabled={capturing || detecting}
           hitSlop={8}>
           <View style={styles.shutterInner} />
         </Pressable>
@@ -150,6 +187,28 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: Colors.mutedText,
     textAlign: 'center',
+  },
+  errorText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.danger,
+    textAlign: 'center',
+  },
+  ovalError: {
+    borderColor: Colors.danger,
+  },
+  detectOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+  },
+  detectText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 13,
+    color: Colors.white,
   },
   captureBar: {
     flexDirection: 'row',

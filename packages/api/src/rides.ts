@@ -31,6 +31,8 @@ export type Ride = {
   fare: number;
   distance_km: number | null;
   duration_min: number | null;
+  // How the rider chose to pay the driver for this ride (SheDrives takes no money).
+  payment_method: 'cash' | 'transfer';
   driver_name: string | null;
   driver_phone: string | null;
   driver_avatar_url: string | null;
@@ -58,6 +60,7 @@ export type NewRide = {
   fare: number;
   distance_km?: number | null;
   duration_min?: number | null;
+  payment_method?: 'cash' | 'transfer';
 };
 
 // Active (not yet finished) statuses, shared by the "current ride" lookups.
@@ -91,6 +94,7 @@ export async function createRide(input: NewRide): Promise<Ride> {
       fare: input.fare,
       distance_km: input.distance_km ?? null,
       duration_min: input.duration_min ?? null,
+      payment_method: input.payment_method ?? 'cash',
       rider_id: auth.user.id,
       rider_name: me?.full_name ?? null,
       rider_phone: me?.phone ?? null,

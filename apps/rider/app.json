@@ -59,6 +59,12 @@
         {
           "locationWhenInUsePermission": "SheDrives uses your location to set your pickup point and find rides near you."
         }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "SheDrives uses your contacts so you can quickly pick trusted emergency contacts from your phonebook."
+        }
       ]
     ],
     "experiments": {

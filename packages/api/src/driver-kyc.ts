@@ -21,6 +21,8 @@ export type DriverKycInput = {
   lastName: string;
   dateOfBirth: string | null; // ISO 'YYYY-MM-DD' or null
   gender: string | null;
+  homeAddress: string;
+  nin: string;
   licenseNumber: string;
   profilePhoto: DocInput;
   licenseFront: DocInput;
@@ -94,6 +96,8 @@ export async function saveDriverKyc(input: DriverKycInput): Promise<void> {
     full_name: `${input.firstName} ${input.lastName}`.trim(),
     date_of_birth: input.dateOfBirth,
     gender: input.gender,
+    home_address: input.homeAddress || null,
+    nin: input.nin,
     license_number: input.licenseNumber,
     profile_photo_url: profilePhotoUrl,
     avatar_url: avatarUrl,

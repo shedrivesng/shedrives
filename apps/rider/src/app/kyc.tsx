@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { saveRiderKyc } from '@shedrives/api';
+import { saveRiderKyc, verifyNin } from '@shedrives/api';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
@@ -32,12 +32,38 @@ function formatDob(text: string): string {
 }
 
 // DD/MM/YYYY (the display format) -> ISO YYYY-MM-DD for the `date` column.
-// Returns null if the field wasn't fully filled (DOB is optional).
+// Returns null if the field wasn't fully filled.
 function dobToIso(dob: string): string | null {
   const m = dob.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   if (!m) return null;
   const [, dd, mm, yyyy] = m;
   return `${yyyy}-${mm}-${dd}`;
+}
+
+const MIN_AGE = 18;
+const MAX_AGE = 80;
+
+// Validate the DD/MM/YYYY date of birth and enforce an 18–80 age range (no
+// minors, plus a sane upper bound). Returns an error message, or null if valid.
+function dobAgeError(dob: string): string | null {
+  const m = dob.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!m) return 'Enter your date of birth as DD/MM/YYYY.';
+  const dd = Number(m[1]);
+  const mm = Number(m[2]);
+  const yyyy = Number(m[3]);
+  const date = new Date(yyyy, mm - 1, dd);
+  // JS rolls impossible dates over (e.g. 31/02 → 03/03), so compare back.
+  if (date.getFullYear() !== yyyy || date.getMonth() !== mm - 1 || date.getDate() !== dd) {
+    return 'Enter a valid date of birth.';
+  }
+  const today = new Date();
+  let age = today.getFullYear() - yyyy;
+  const hadBirthday =
+    today.getMonth() > mm - 1 || (today.getMonth() === mm - 1 && today.getDate() >= dd);
+  if (!hadBirthday) age -= 1;
+  if (age < MIN_AGE) return `You must be at least ${MIN_AGE} to use SheDrives.`;
+  if (age > MAX_AGE) return `Please enter a valid date of birth (age ${MIN_AGE}–${MAX_AGE}).`;
+  return null;
 }
 
 export default function KycScreen() {
@@ -51,13 +77,14 @@ export default function KycScreen() {
   const [address, setAddress] = useState('');
   const [nin, setNin] = useState('');
 
-  // Step 2 — Next of kin
+  // Step 2 — Emergency contact (saved as the rider's first trusted contact)
   const [kinName, setKinName] = useState('');
   const [kinPhone, setKinPhone] = useState('');
   const [kinRelationship, setKinRelationship] = useState('');
 
   // Loading sheet shown after final submit
   const [submitting, setSubmitting] = useState(false);
+  const [verifyingNin, setVerifyingNin] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleBack = () => {
@@ -67,6 +94,30 @@ export default function KycScreen() {
 
   const handleNext = async () => {
     if (step === 1) {
+      // Verify the NIN with the identity provider and confirm the official name
+      // matches what they entered before letting them continue.
+      if (verifyingNin) return;
+      setError(null);
+      setVerifyingNin(true);
+      try {
+        const result = await verifyNin(nin.trim(), `${firstName.trim()} ${lastName.trim()}`);
+        if (!result.verified) {
+          setError(result.reason ?? 'We could not verify that NIN. Please check and try again.');
+          return;
+        }
+        if (!result.matched) {
+          setError(
+            result.reason ??
+              'The name on this NIN does not match the name you entered. Please use your own NIN.',
+          );
+          return;
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Could not verify your NIN. Please try again.');
+        return;
+      } finally {
+        setVerifyingNin(false);
+      }
       setStep(2);
       return;
     }
@@ -82,9 +133,9 @@ export default function KycScreen() {
         gender,
         homeAddress: address.trim(),
         nin: nin.trim(),
-        nextOfKinName: kinName.trim(),
-        nextOfKinPhone: kinPhone.trim(),
-        nextOfKinRelationship: kinRelationship.trim(),
+        emergencyContactName: kinName.trim(),
+        emergencyContactPhone: kinPhone.trim(),
+        emergencyContactRelationship: kinRelationship.trim(),
       });
       router.replace('/home');
     } catch (e) {
@@ -93,9 +144,12 @@ export default function KycScreen() {
     }
   };
 
+  const dobErr = dobAgeError(dob);
+
   const isStep1Valid =
     firstName.trim().length > 0 &&
     lastName.trim().length > 0 &&
+    dobErr === null &&
     nin.trim().length === 11;
 
   const isStep2Valid =
@@ -164,12 +218,16 @@ export default function KycScreen() {
 
                 <TextField
                   label="Date of Birth"
+                  required
                   value={dob}
                   onChangeText={(t) => setDob(formatDob(t))}
                   placeholder="DD/MM/YYYY"
                   keyboardType="number-pad"
                   maxLength={10}
                 />
+                {dob.length > 0 && dobErr ? (
+                  <Text style={[styles.helperText, { color: Colors.danger }]}>{dobErr}</Text>
+                ) : null}
 
                 <View style={styles.fieldWrapper}>
                   <Text style={styles.fieldLabel}>Gender</Text>
@@ -209,10 +267,10 @@ export default function KycScreen() {
             {step === 2 && (
               <View style={styles.stepContainer}>
                 <View style={styles.headingBlock}>
-                  <Text style={styles.title}>Next of kin</Text>
+                  <Text style={styles.title}>Emergency contact</Text>
                   <Text style={styles.subtitle}>
-                    In the unlikely event of an emergency, we may need to reach someone on your
-                    behalf.
+                    Someone we can alert if you ever need help. You can add more anytime from
+                    Emergency Contacts.
                   </Text>
                 </View>
 
@@ -250,9 +308,16 @@ export default function KycScreen() {
           <View style={styles.footer}>
             {error ? <Text style={styles.errorText}>{error}</Text> : null}
             <PrimaryButton
-              label={step === 2 ? 'Finish & Submit' : 'Continue'}
+              label={
+                verifyingNin
+                  ? 'Verifying NIN…'
+                  : step === 2
+                    ? 'Finish & Submit'
+                    : 'Continue'
+              }
               onPress={handleNext}
-              disabled={!canContinue || submitting}
+              disabled={!canContinue || submitting || verifyingNin}
+              loading={verifyingNin}
             />
           </View>
         </KeyboardAvoidingView>
