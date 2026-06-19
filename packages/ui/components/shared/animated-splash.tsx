@@ -1,137 +1,172 @@
+import MaskedView from '@react-native-masked-view/masked-view';
 import { Image } from 'expo-image';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
 import {
-  Animated,
-  Easing,
-  StyleSheet,
-  type ImageSourcePropType,
   Dimensions,
+  StyleSheet,
+  View,
+  type ImageSourcePropType,
 } from 'react-native';
+import Reanimated, {
+  Easing,
+  useAnimatedProps,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+import Svg, { Circle, Defs, Mask, Rect } from 'react-native-svg';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { Colors } from '../../constants/theme';
 
 const { width, height } = Dimensions.get('window');
+// The hole opens from the centre, so it has to reach the farthest corner — half
+// the screen diagonal — for full coverage. Extra headroom keeps the edges clean
+// on big tablets and after rotation.
+const MAX_RADIUS = (Math.sqrt(width * width + height * height) / 2) * 1.2;
+
+// Phase durations (ms). Logo eases in, holds, then fully clears the screen
+// before the reveal circle starts growing.
+const LOGO_IN = 280;
+const LOGO_HOLD = 420;
+const LOGO_OUT = 260;
+const REVEAL = 750;
+// Navigate to the real destination during the hold, so it's mounted and ready
+// behind the brand overlay before the hole opens onto it.
+const READY_AT = LOGO_IN + LOGO_HOLD * 0.4;
+
+const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
 
 type Props = {
   logo: ImageSourcePropType;
-  // Called once the zoom-out finishes — navigate onward from here.
+  // Fired once the destination should be prepared (e.g. session check +
+  // navigation). The screen mounts behind the overlay while the logo still shows.
+  onReady?: () => void;
+  // Fired when the reveal finishes and the overlay can be removed.
   onFinish: () => void;
+  // The brand colour the screen opens on / the circle reveals through.
   backgroundColor?: string;
-  // How long the logo holds still before it zooms into the app (ms).
-  holdMs?: number;
 };
 
-// Natural, organic splash animation — smooth fade-in, subtle breathing,
-// then a clean exit that feels like the app opens from the logo.
+// Launch overlay: opens on the brand colour with the logo, the logo clears, then
+// a circular hole grows through the brand colour to reveal the live app mounted
+// underneath. Render this on top of the app's navigator (not as its own route).
 export function AnimatedSplash({
   logo,
+  onReady,
   onFinish,
   backgroundColor = Colors.primary,
-  holdMs = 700,
 }: Props) {
-  const opacity = useRef(new Animated.Value(0)).current;
-  const scale = useRef(new Animated.Value(0.85)).current;
-  const translateY = useRef(new Animated.Value(30)).current;
+  const radius = useSharedValue(0);
+  const logoOpacity = useSharedValue(0);
+  const logoScale = useSharedValue(0.9);
 
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
 
+  // Hand off from the OS splash to this overlay only once our first frame is
+  // laid out. The native splash and this frame share the same logo + brand
+  // colour, so swapping them is seamless — no white flash, no jump.
+  const handedOff = useRef(false);
+  const handOff = () => {
+    if (handedOff.current) return;
+    handedOff.current = true;
+    SplashScreen.hideAsync().catch(() => {});
+  };
+
   useEffect(() => {
-    const animation = Animated.sequence([
-      // Gentle reveal — logo fades in and settles into place
-      Animated.parallel([
-        Animated.timing(opacity, {
-          toValue: 1,
-          duration: 500,
-          easing: Easing.bezier(0.2, 0.9, 0.4, 1.1),
-          useNativeDriver: true,
-        }),
-        Animated.timing(scale, {
-          toValue: 1,
-          duration: 600,
-          easing: Easing.bezier(0.34, 1.2, 0.64, 1),
-          useNativeDriver: true,
-        }),
-        Animated.timing(translateY, {
-          toValue: 0,
-          duration: 550,
-          easing: Easing.bezier(0.2, 0.9, 0.4, 1),
-          useNativeDriver: true,
-        }),
-      ]),
+    const fireReady = () => onReadyRef.current?.();
+    const fireFinish = () => onFinishRef.current();
 
-      // Hold — logo rests peacefully
-      Animated.delay(holdMs),
-
-      // Subtle "breath" in — slight scale and position anticipation
-      Animated.parallel([
-        Animated.timing(scale, {
-          toValue: 0.96,
-          duration: 280,
-          easing: Easing.bezier(0.4, 0, 0.2, 1),
-          useNativeDriver: true,
-        }),
-        Animated.timing(translateY, {
-          toValue: -8,
-          duration: 280,
-          easing: Easing.bezier(0.4, 0, 0.2, 1),
-          useNativeDriver: true,
-        }),
-      ]),
-
-      // Clean exit — logo gently moves up and fades out
-      Animated.parallel([
-        Animated.timing(scale, {
-          toValue: 1.15,
-          duration: 480,
-          easing: Easing.bezier(0.4, 0, 0.6, 1),
-          useNativeDriver: true,
-        }),
-        Animated.timing(translateY, {
-          toValue: -height * 0.15,
-          duration: 480,
-          easing: Easing.bezier(0.4, 0, 0.6, 1),
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacity, {
-          toValue: 0,
-          duration: 450,
-          delay: 80,
-          easing: Easing.bezier(0.4, 0, 0.6, 1),
-          useNativeDriver: true,
-        }),
-      ]),
-    ]);
-
-    animation.start(({ finished }) => {
-      if (finished) onFinishRef.current();
+    // Logo: ease in, hold, ease out.
+    logoScale.value = withTiming(1, {
+      duration: LOGO_IN,
+      easing: Easing.bezier(0.34, 1.2, 0.64, 1),
     });
+    logoOpacity.value = withSequence(
+      withTiming(1, { duration: LOGO_IN, easing: Easing.out(Easing.quad) }),
+      withDelay(
+        LOGO_HOLD,
+        withTiming(0, { duration: LOGO_OUT, easing: Easing.in(Easing.quad) }),
+      ),
+    );
 
-    return () => animation.stop();
-  }, [opacity, scale, translateY, holdMs]);
+    // Reveal: grow the hole once the logo has cleared, then hand back control.
+    radius.value = withDelay(
+      LOGO_IN + LOGO_HOLD + LOGO_OUT,
+      withTiming(
+        MAX_RADIUS,
+        { duration: REVEAL, easing: Easing.bezier(0.45, 0, 0.2, 1) },
+        (finished) => {
+          'worklet';
+          if (finished) scheduleOnRN(fireFinish);
+        },
+      ),
+    );
+
+    const readyTimer = setTimeout(fireReady, READY_AT);
+    return () => clearTimeout(readyTimer);
+  }, [logoOpacity, logoScale, radius]);
+
+  const circleProps = useAnimatedProps(() => ({ r: radius.value }));
+  const logoStyle = useAnimatedStyle(() => ({
+    opacity: logoOpacity.value,
+    transform: [{ scale: logoScale.value }],
+  }));
 
   return (
-    <Animated.View style={[styles.root, { backgroundColor }]}>
+    // Transparent container so wherever the brand colour is masked away, the
+    // live app behind the overlay shows through. It still captures touches so the
+    // user can't tap the half-revealed app before the splash clears.
+    <View style={styles.root} onLayout={handOff}>
       <StatusBar style="light" />
-      <Animated.View
-        style={[
-          styles.logoContainer,
-          {
-            opacity,
-            transform: [{ scale }, { translateY }],
-          },
-        ]}
+
+      <MaskedView
+        style={StyleSheet.absoluteFill}
+        maskElement={
+          <Svg width={width} height={height}>
+            <Defs>
+              <Mask id="reveal">
+                {/* White = keep the brand colour; the black circle punches a
+                    growing transparent hole that reveals the app beneath. */}
+                <Rect width={width} height={height} fill="white" />
+                <AnimatedCircle
+                  cx={width / 2}
+                  cy={height / 2}
+                  r={0}
+                  fill="black"
+                  animatedProps={circleProps}
+                />
+              </Mask>
+            </Defs>
+            <Rect
+              width={width}
+              height={height}
+              fill="white"
+              mask="url(#reveal)"
+            />
+          </Svg>
+        }
       >
+        <View style={[StyleSheet.absoluteFill, { backgroundColor }]} />
+      </MaskedView>
+
+      <Reanimated.View style={[styles.logoContainer, logoStyle]}>
         <Image source={logo} style={styles.logo} contentFit="contain" />
-      </Animated.View>
-    </Animated.View>
+      </Reanimated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
-    flex: 1,
+    ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
   },
