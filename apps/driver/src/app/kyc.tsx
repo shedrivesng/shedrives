@@ -19,6 +19,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { saveDriverKyc, verifyNin } from "@shedrives/api";
 import { TextField } from "@shedrives/ui/components/auth/text-field";
+import { AddressAutocomplete } from "@shedrives/ui/components/shared/address-autocomplete";
 import { PrimaryButton } from "@shedrives/ui/components/ui/primary-button";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
@@ -26,7 +27,7 @@ import { FileUpload } from "@/components/auth/file-upload";
 import { MultiFileUpload } from "@/components/auth/multi-file-upload";
 import { Dropdown } from "@/components/shared/dropdown";
 import { readUpload, readUploads } from "@/lib/files";
-import { vehicleData, vehicleColors, vehicleYears } from "../data/onboarding";
+import { vehicleColors, vehicleData, vehicleYears } from "../data/onboarding";
 
 type ViewSheetData = {
   uri: string;
@@ -77,16 +78,23 @@ function dobAgeError(dob: string): string | null {
   const yyyy = Number(m[3]);
   const date = new Date(yyyy, mm - 1, dd);
   // JS rolls impossible dates over (e.g. 31/02 → 03/03), so compare back.
-  if (date.getFullYear() !== yyyy || date.getMonth() !== mm - 1 || date.getDate() !== dd) {
+  if (
+    date.getFullYear() !== yyyy ||
+    date.getMonth() !== mm - 1 ||
+    date.getDate() !== dd
+  ) {
     return "Enter a valid date of birth.";
   }
   const today = new Date();
   let age = today.getFullYear() - yyyy;
   const hadBirthday =
-    today.getMonth() > mm - 1 || (today.getMonth() === mm - 1 && today.getDate() >= dd);
+    today.getMonth() > mm - 1 ||
+    (today.getMonth() === mm - 1 && today.getDate() >= dd);
   if (!hadBirthday) age -= 1;
-  if (age < MIN_AGE) return `You must be at least ${MIN_AGE} to drive with SheDrives.`;
-  if (age > MAX_AGE) return `Please enter a valid date of birth (age ${MIN_AGE}–${MAX_AGE}).`;
+  if (age < MIN_AGE)
+    return `You must be at least ${MIN_AGE} to drive with SheDrives.`;
+  if (age > MAX_AGE)
+    return `Please enter a valid date of birth (age ${MIN_AGE}–${MAX_AGE}).`;
   return null;
 }
 
@@ -147,9 +155,15 @@ export default function KycScreen() {
       setStep2Error(null);
       setVerifyingNin(true);
       try {
-        const result = await verifyNin(nin.trim(), `${firstName.trim()} ${lastName.trim()}`);
+        const result = await verifyNin(
+          nin.trim(),
+          `${firstName.trim()} ${lastName.trim()}`,
+        );
         if (!result.verified) {
-          setStep2Error(result.reason ?? "We could not verify that NIN. Please check and try again.");
+          setStep2Error(
+            result.reason ??
+              "We could not verify that NIN. Please check and try again later.",
+          );
           return;
         }
         if (!result.matched) {
@@ -160,7 +174,11 @@ export default function KycScreen() {
           return;
         }
       } catch (e) {
-        setStep2Error(e instanceof Error ? e.message : "Could not verify your NIN. Please try again.");
+        setStep2Error(
+          e instanceof Error
+            ? e.message
+            : "Could not verify your NIN. Please try again later.",
+        );
         return;
       } finally {
         setVerifyingNin(false);
@@ -215,7 +233,9 @@ export default function KycScreen() {
       setSubmitting(false);
       Alert.alert(
         "Could not submit",
-        e instanceof Error ? e.message : "Something went wrong. Please try again.",
+        e instanceof Error
+          ? e.message
+          : "Something went wrong. Please try again.",
       );
     }
   };
@@ -341,7 +361,9 @@ export default function KycScreen() {
                   maxLength={10}
                 />
                 {dob.length > 0 && dobErr ? (
-                  <Text style={[styles.helperText, { color: Colors.danger }]}>{dobErr}</Text>
+                  <Text style={[styles.helperText, { color: Colors.danger }]}>
+                    {dobErr}
+                  </Text>
                 ) : null}
 
                 <View style={styles.fieldWrapper}>
@@ -354,12 +376,12 @@ export default function KycScreen() {
                   />
                 </View>
 
-                <TextField
+                <AddressAutocomplete
                   label="Home Address"
                   required
                   value={address}
                   onChangeText={setAddress}
-                  placeholder="Street, city, state"
+                  placeholder="Enter address"
                   autoCapitalize="words"
                 />
 
@@ -367,18 +389,23 @@ export default function KycScreen() {
                   label="National Identification Number (NIN)"
                   required
                   value={nin}
-                  onChangeText={(t) => setNin(t.replace(/\D/g, "").slice(0, 11))}
+                  onChangeText={(t) =>
+                    setNin(t.replace(/\D/g, "").slice(0, 11))
+                  }
                   placeholder="12345678901"
                   keyboardType="number-pad"
                   maxLength={11}
                 />
                 <Text style={styles.helperText}>
-                  Your 11-digit NIN is found on your National ID card, Voter&apos;s card, or NIMC
-                  slip. We verify it matches your name.
+                  Your 11-digit NIN is found on your National ID card,
+                  Voter&apos;s card, or NIMC slip. We verify it matches your
+                  name.
                 </Text>
 
                 {step2Error ? (
-                  <Text style={[styles.helperText, { color: Colors.danger }]}>{step2Error}</Text>
+                  <Text style={[styles.helperText, { color: Colors.danger }]}>
+                    {step2Error}
+                  </Text>
                 ) : null}
               </View>
             )}
@@ -427,7 +454,7 @@ export default function KycScreen() {
                     onChange={setProfilePhoto}
                     showRemove={false}
                   /> */}
-                   <FileUpload
+                  <FileUpload
                     variant="compact"
                     value={profilePhoto}
                     onChange={setProfilePhoto}
@@ -530,9 +557,10 @@ export default function KycScreen() {
                       onChange={setModel}
                       // placeholder="Select model"
                     />
-                     <Text style={styles.helperText}>
-                    If you don't know your vehicle model from the list then let us know at info@shedrives.ng
-                  </Text>
+                    <Text style={styles.helperText}>
+                      If you don't know your vehicle model from the list then
+                      let us know at info@shedrives.ng
+                    </Text>
                   </View>
                 ) : null}
 
@@ -578,7 +606,7 @@ export default function KycScreen() {
                     <Text style={styles.asterisk}>*</Text>
                   </Text>
                   <Text style={styles.helperText}>
-                    Provide a clear interior photo of your vehicle. Visit {" "}
+                    Provide a clear interior photo of your vehicle. Visit{" "}
                     <Text style={styles.inlineLink}>Sample Interior Photo</Text>
                   </Text>
                   <MultiFileUpload
@@ -595,8 +623,7 @@ export default function KycScreen() {
                     <Text style={styles.asterisk}>*</Text>
                   </Text>
                   <Text style={styles.helperText}>
-                    Provide clear exterior photos of your vehicle.
-                    Visit {" "}
+                    Provide clear exterior photos of your vehicle. Visit{" "}
                     <Text style={styles.inlineLink}>Sample Exterior Photo</Text>
                   </Text>
                   <MultiFileUpload
@@ -642,7 +669,11 @@ export default function KycScreen() {
           <View style={styles.footer}>
             <PrimaryButton
               label={
-                verifyingNin ? "Verifying NIN…" : step === 4 ? "Finish & Submit" : "Continue"
+                verifyingNin
+                  ? "Verifying NIN…"
+                  : step === 4
+                    ? "Finish & Submit"
+                    : "Continue"
               }
               onPress={handleNext}
               disabled={!canContinue || verifyingNin}

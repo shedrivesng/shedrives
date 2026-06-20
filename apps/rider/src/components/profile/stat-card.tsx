@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Radius, Shadows, Spacing } from '@shedrives/ui/constants/theme';
 
 type Props = {
   label: string;
@@ -22,7 +22,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: '#f0e6eb',
+    borderColor: Colors.cardBorder,
+    ...Shadows.card,
     paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.lg,
     gap: Spacing.sm,

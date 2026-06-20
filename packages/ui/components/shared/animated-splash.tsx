@@ -1,4 +1,5 @@
 import MaskedView from '@react-native-masked-view/masked-view';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -19,9 +20,16 @@ import Reanimated, {
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Mask, Rect } from 'react-native-svg';
-import { scheduleOnRN } from 'react-native-worklets';
 
 import { Colors } from '../../constants/theme';
+
+// Expo Go runs a generic prebuilt binary: it shows its own OS splash and can't
+// apply our native splash config, so the seamless reveal is meaningless there —
+// and the reanimated/SVG-mask reveal isn't worth fighting the Go runtime over.
+// Detect it and use a no-op fast path so functionality testing isn't blocked by
+// the splash. Real dev/EAS builds automatically get the full reveal — no revert.
+const isExpoGo =
+  Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
 const { width, height } = Dimensions.get('window');
 // The hole opens from the centre, so it has to reach the farthest corner — half
@@ -55,7 +63,7 @@ type Props = {
 // Launch overlay: opens on the brand colour with the logo, the logo clears, then
 // a circular hole grows through the brand colour to reveal the live app mounted
 // underneath. Render this on top of the app's navigator (not as its own route).
-export function AnimatedSplash({
+function FullSplash({
   logo,
   onReady,
   onFinish,
@@ -97,21 +105,27 @@ export function AnimatedSplash({
       ),
     );
 
-    // Reveal: grow the hole once the logo has cleared, then hand back control.
+    // Reveal: grow the hole once the logo has cleared.
     radius.value = withDelay(
       LOGO_IN + LOGO_HOLD + LOGO_OUT,
-      withTiming(
-        MAX_RADIUS,
-        { duration: REVEAL, easing: Easing.bezier(0.45, 0, 0.2, 1) },
-        (finished) => {
-          'worklet';
-          if (finished) scheduleOnRN(fireFinish);
-        },
-      ),
+      withTiming(MAX_RADIUS, {
+        duration: REVEAL,
+        easing: Easing.bezier(0.45, 0, 0.2, 1),
+      }),
     );
 
+    // Hand back control on the JS thread with timers rather than a worklet
+    // completion callback — this keeps the splash independent of the
+    // react-native-worklets API version, so it behaves the same in every runtime.
     const readyTimer = setTimeout(fireReady, READY_AT);
-    return () => clearTimeout(readyTimer);
+    const finishTimer = setTimeout(
+      fireFinish,
+      LOGO_IN + LOGO_HOLD + LOGO_OUT + REVEAL,
+    );
+    return () => {
+      clearTimeout(readyTimer);
+      clearTimeout(finishTimer);
+    };
   }, [logoOpacity, logoScale, radius]);
 
   const circleProps = useAnimatedProps(() => ({ r: radius.value }));
@@ -162,6 +176,33 @@ export function AnimatedSplash({
       </Reanimated.View>
     </View>
   );
+}
+
+// Expo Go fast path: no native splash, no reveal — just prepare the destination
+// and hand off immediately so the live app shows for functionality testing.
+function ExpoGoSplash({
+  onReady,
+  onFinish,
+  backgroundColor = Colors.primary,
+}: Props) {
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current) return;
+    done.current = true;
+    // Expo Go holds the native splash because _layout called
+    // preventAutoHideAsync(); FullSplash's onLayout handoff is skipped on this
+    // path, so we must dismiss it ourselves or the app stays hidden underneath.
+    SplashScreen.hideAsync().catch(() => {});
+    onReady?.();
+    onFinish();
+  }, [onReady, onFinish]);
+  return <View style={{ flex: 1, backgroundColor }} />;
+}
+
+// Public entry: pick the splash that fits the runtime. Expo Go gets the no-op
+// fast path; real dev/EAS builds get the full animated reveal.
+export function AnimatedSplash(props: Props) {
+  return isExpoGo ? <ExpoGoSplash {...props} /> : <FullSplash {...props} />;
 }
 
 const styles = StyleSheet.create({

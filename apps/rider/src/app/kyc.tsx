@@ -1,7 +1,7 @@
-import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -12,20 +12,22 @@ import {
   StyleSheet,
   Text,
   View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-import { saveRiderKyc, verifyNin } from '@shedrives/api';
-import { TextField } from '@shedrives/ui/components/auth/text-field';
-import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { saveRiderKyc, verifyNin } from "@shedrives/api";
+import { TextField } from "@shedrives/ui/components/auth/text-field";
+import { AddressAutocomplete } from "@shedrives/ui/components/shared/address-autocomplete";
+import { ImportContactsSheet } from "@shedrives/ui/components/shared/import-contacts-sheet";
+import { PrimaryButton } from "@shedrives/ui/components/ui/primary-button";
+import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
-import { Dropdown } from '@/components/shared/dropdown';
+import { Dropdown } from "@/components/shared/dropdown";
 
 // Auto-format DOB as DD/MM/YY for consistent input.
 function formatDob(text: string): string {
-  const digits = text.replace(/\D/g, '').slice(0, 8);
-   if (digits.length >= 5)
+  const digits = text.replace(/\D/g, "").slice(0, 8);
+  if (digits.length >= 5)
     return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4, 8)}`;
   if (digits.length >= 3) return `${digits.slice(0, 2)}/${digits.slice(2, 4)}`;
   return digits;
@@ -47,22 +49,28 @@ const MAX_AGE = 80;
 // minors, plus a sane upper bound). Returns an error message, or null if valid.
 function dobAgeError(dob: string): string | null {
   const m = dob.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (!m) return 'Enter your date of birth as DD/MM/YYYY.';
+  if (!m) return "Enter your date of birth as DD/MM/YYYY.";
   const dd = Number(m[1]);
   const mm = Number(m[2]);
   const yyyy = Number(m[3]);
   const date = new Date(yyyy, mm - 1, dd);
   // JS rolls impossible dates over (e.g. 31/02 → 03/03), so compare back.
-  if (date.getFullYear() !== yyyy || date.getMonth() !== mm - 1 || date.getDate() !== dd) {
-    return 'Enter a valid date of birth.';
+  if (
+    date.getFullYear() !== yyyy ||
+    date.getMonth() !== mm - 1 ||
+    date.getDate() !== dd
+  ) {
+    return "Enter a valid date of birth.";
   }
   const today = new Date();
   let age = today.getFullYear() - yyyy;
   const hadBirthday =
-    today.getMonth() > mm - 1 || (today.getMonth() === mm - 1 && today.getDate() >= dd);
+    today.getMonth() > mm - 1 ||
+    (today.getMonth() === mm - 1 && today.getDate() >= dd);
   if (!hadBirthday) age -= 1;
   if (age < MIN_AGE) return `You must be at least ${MIN_AGE} to use SheDrives.`;
-  if (age > MAX_AGE) return `Please enter a valid date of birth (age ${MIN_AGE}–${MAX_AGE}).`;
+  if (age > MAX_AGE)
+    return `Please enter a valid date of birth (age ${MIN_AGE}–${MAX_AGE}).`;
   return null;
 }
 
@@ -70,17 +78,18 @@ export default function KycScreen() {
   const [step, setStep] = useState<1 | 2>(1);
 
   // Step 1 — Personal info
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [dob, setDob] = useState('');
-  const [gender, setGender] = useState('');
-  const [address, setAddress] = useState('');
-  const [nin, setNin] = useState('');
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [dob, setDob] = useState("");
+  const [gender, setGender] = useState("");
+  const [address, setAddress] = useState("");
+  const [nin, setNin] = useState("");
 
-  // Step 2 — Emergency contact (saved as the rider's first trusted contact)
-  const [kinName, setKinName] = useState('');
-  const [kinPhone, setKinPhone] = useState('');
-  const [kinRelationship, setKinRelationship] = useState('');
+  // Step 2 — Trusted contact (saved as the rider's first trusted contact)
+  const [kinName, setKinName] = useState("");
+  const [kinPhone, setKinPhone] = useState("");
+  const [kinRelationship, setKinRelationship] = useState("");
+  const [showContactImport, setShowContactImport] = useState(false);
 
   // Loading sheet shown after final submit
   const [submitting, setSubmitting] = useState(false);
@@ -100,20 +109,30 @@ export default function KycScreen() {
       setError(null);
       setVerifyingNin(true);
       try {
-        const result = await verifyNin(nin.trim(), `${firstName.trim()} ${lastName.trim()}`);
+        const result = await verifyNin(
+          nin.trim(),
+          `${firstName.trim()} ${lastName.trim()}`,
+        );
         if (!result.verified) {
-          setError(result.reason ?? 'We could not verify that NIN. Please check and try again.');
+          setError(
+            result.reason ??
+              "We could not verify that NIN. Please check and try again.",
+          );
           return;
         }
         if (!result.matched) {
           setError(
             result.reason ??
-              'The name on this NIN does not match the name you entered. Please use your own NIN.',
+              "The name on this NIN does not match the name you entered. Please use your own NIN.",
           );
           return;
         }
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Could not verify your NIN. Please try again.');
+        setError(
+          e instanceof Error
+            ? e.message
+            : "Could not verify your NIN. Please try again.",
+        );
         return;
       } finally {
         setVerifyingNin(false);
@@ -137,10 +156,14 @@ export default function KycScreen() {
         emergencyContactPhone: kinPhone.trim(),
         emergencyContactRelationship: kinRelationship.trim(),
       });
-      router.replace('/home');
+      router.replace("/home");
     } catch (e) {
       setSubmitting(false);
-      setError(e instanceof Error ? e.message : 'Could not save your details. Please try again.');
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Could not save your details. Please try again.",
+      );
     }
   };
 
@@ -162,13 +185,16 @@ export default function KycScreen() {
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
-      <SafeAreaView edges={['top']} style={styles.headerArea}>
+      <SafeAreaView edges={["top"]} style={styles.headerArea}>
         <View style={styles.customHeader}>
           <Text style={styles.headerTitle}>Verify your identity</Text>
           <Pressable onPress={handleBack} hitSlop={12} style={styles.backBtn}>
             <Ionicons name="arrow-back" size={24} color={Colors.black} />
           </Pressable>
-          <Pressable onPress={() => router.replace('/home')} hitSlop={12} style={styles.closeBtn}>
+          <Pressable
+            onPress={() => router.replace("/home")}
+            hitSlop={12}
+            style={styles.closeBtn}>
             <Ionicons name="close" size={24} color={Colors.black} />
           </Pressable>
         </View>
@@ -177,24 +203,25 @@ export default function KycScreen() {
       <View style={styles.sheet}>
         <View style={styles.progressBar}>
           <View style={[styles.progressSegment, styles.progressActive]} />
-          <View style={[styles.progressSegment, step >= 2 && styles.progressActive]} />
+          <View
+            style={[styles.progressSegment, step >= 2 && styles.progressActive]}
+          />
         </View>
 
         <KeyboardAvoidingView
           style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <ScrollView
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
-
             {step === 1 && (
               <View style={styles.stepContainer}>
                 <View style={styles.headingBlock}>
                   <Text style={styles.title}>Personal information</Text>
                   <Text style={styles.subtitle}>
-                    We use these details to verify your identity and keep the SheDrives community
-                    safe.
+                    We use these details to verify your identity and keep the
+                    SheDrives community safe.
                   </Text>
                 </View>
 
@@ -226,40 +253,43 @@ export default function KycScreen() {
                   maxLength={10}
                 />
                 {dob.length > 0 && dobErr ? (
-                  <Text style={[styles.helperText, { color: Colors.danger }]}>{dobErr}</Text>
+                  <Text style={[styles.helperText, { color: Colors.danger }]}>
+                    {dobErr}
+                  </Text>
                 ) : null}
 
                 <View style={styles.fieldWrapper}>
                   <Text style={styles.fieldLabel}>Gender</Text>
                   <Dropdown
                     value={gender}
-                    options={['Female', 'Male']}
+                    options={["Female", "Male"]}
                     onChange={setGender}
                     placeholder="Select gender"
                   />
                 </View>
 
-                <TextField
+                <AddressAutocomplete
                   label="Home address"
                   value={address}
                   onChangeText={setAddress}
-                  placeholder="e.g. 12 Adeola Street, Ikeja, Lagos"
-                  multiline
-                  style={styles.multiline}
+                  placeholder="Enter address"
+                  autoCapitalize="words"
                 />
 
                 <TextField
                   label="National Identification Number (NIN)"
                   required
                   value={nin}
-                  onChangeText={(t) => setNin(t.replace(/\D/g, '').slice(0, 11))}
+                  onChangeText={(t) =>
+                    setNin(t.replace(/\D/g, "").slice(0, 11))
+                  }
                   placeholder="12345678901"
                   keyboardType="number-pad"
                   maxLength={11}
                 />
                 <Text style={styles.helperText}>
-                  Your 11-digit NIN is found on your National ID card, Voter's card, or NIMC slip.
-                  It will be kept strictly private.
+                  Your 11-digit NIN is found on your National ID card, Voter's
+                  card, or NIMC slip. It will be kept strictly private.
                 </Text>
               </View>
             )}
@@ -267,12 +297,26 @@ export default function KycScreen() {
             {step === 2 && (
               <View style={styles.stepContainer}>
                 <View style={styles.headingBlock}>
-                  <Text style={styles.title}>Emergency contact</Text>
+                  <Text style={styles.title}>Trusted contact</Text>
                   <Text style={styles.subtitle}>
-                    Someone we can alert if you ever need help. You can add more anytime from
-                    Emergency Contacts.
+                    Someone we can alert if you ever need help. You can add more
+                    anytime from Trusted Contacts.
                   </Text>
                 </View>
+
+                <Pressable
+                  onPress={() => setShowContactImport(true)}
+                  style={({ pressed }) => [
+                    styles.importBtn,
+                    pressed && styles.importBtnPressed,
+                  ]}>
+                  <Ionicons
+                    name="person-add-outline"
+                    size={18}
+                    color={Colors.primary}
+                  />
+                  <Text style={styles.importBtnText}>Import from contacts</Text>
+                </Pressable>
 
                 <TextField
                   label="Full name"
@@ -287,7 +331,9 @@ export default function KycScreen() {
                   label="Phone number"
                   required
                   value={kinPhone}
-                  onChangeText={(t) => setKinPhone(t.replace(/\D/g, '').slice(0, 11))}
+                  onChangeText={(t) =>
+                    setKinPhone(t.replace(/\D/g, "").slice(0, 11))
+                  }
                   placeholder="e.g. 08012345678"
                   keyboardType="phone-pad"
                   maxLength={11}
@@ -310,10 +356,10 @@ export default function KycScreen() {
             <PrimaryButton
               label={
                 verifyingNin
-                  ? 'Verifying NIN…'
+                  ? "Verifying NIN…"
                   : step === 2
-                    ? 'Finish & Submit'
-                    : 'Continue'
+                    ? "Finish & Submit"
+                    : "Continue"
               }
               onPress={handleNext}
               disabled={!canContinue || submitting || verifyingNin}
@@ -322,6 +368,23 @@ export default function KycScreen() {
           </View>
         </KeyboardAvoidingView>
       </View>
+
+      <ImportContactsSheet
+        visible={showContactImport}
+        onClose={() => setShowContactImport(false)}
+        remaining={1}
+        onImport={(selected) => {
+          const c = selected[0];
+          if (!c) return;
+          setKinName(c.name);
+          const digits = c.phone.replace(/\D/g, "");
+          // Normalise an international NG number (+234…) back to local 0… form.
+          const local = digits.startsWith("234")
+            ? `0${digits.slice(3)}`
+            : digits;
+          setKinPhone(local.slice(0, 11));
+        }}
+      />
 
       {/* Loading overlay after Finish & Submit */}
       <Modal visible={submitting} transparent animationType="fade">
@@ -345,9 +408,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.lightGray,
   },
   customHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     height: 56,
   },
   headerTitle: {
@@ -356,11 +419,11 @@ const styles = StyleSheet.create({
     color: Colors.black,
   },
   backBtn: {
-    position: 'absolute',
+    position: "absolute",
     left: Spacing.xl,
   },
   closeBtn: {
-    position: 'absolute',
+    position: "absolute",
     right: Spacing.xl,
   },
   sheet: {
@@ -368,11 +431,11 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
-    overflow: 'hidden',
+    overflow: "hidden",
   },
   progressBar: {
-    flexDirection: 'row',
-    justifyContent: 'center',
+    flexDirection: "row",
+    justifyContent: "center",
     gap: 8,
     paddingTop: Spacing.lg,
   },
@@ -380,7 +443,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#e0e0e0',
+    backgroundColor: "#e0e0e0",
   },
   progressActive: {
     backgroundColor: Colors.primary,
@@ -419,10 +482,25 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.black,
   },
-  multiline: {
-    minHeight: 72,
-    textAlignVertical: 'top',
-    paddingTop: 12,
+  importBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.pillBackground,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+  },
+  importBtnPressed: {
+    opacity: 0.85,
+  },
+  importBtnText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 14,
+    color: Colors.primary,
   },
   helperText: {
     fontFamily: Fonts.regular,
@@ -441,20 +519,20 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.regular,
     fontSize: 13,
     color: Colors.danger,
-    textAlign: 'center',
+    textAlign: "center",
   },
   loadingBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: "rgba(0,0,0,0.4)",
+    alignItems: "center",
+    justifyContent: "center",
   },
   loadingCard: {
     backgroundColor: Colors.white,
     borderRadius: Radius.lg,
     paddingVertical: Spacing.xxl,
     paddingHorizontal: Spacing.xxxl,
-    alignItems: 'center',
+    alignItems: "center",
     gap: Spacing.md,
     minWidth: 180,
   },

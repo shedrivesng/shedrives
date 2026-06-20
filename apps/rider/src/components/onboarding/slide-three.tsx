@@ -67,7 +67,6 @@ export function SlideThree({ onCta }: Props) {
           <PrimaryButton
             label="Get Started"
             onPress={onCta}
-            trailingIcon={<Ionicons name="arrow-forward" size={18} color={Colors.white} />}
           />
         </View>
       </ScrollView>

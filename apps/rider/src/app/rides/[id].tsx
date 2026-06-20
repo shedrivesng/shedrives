@@ -232,7 +232,6 @@ export default function RideDetailsScreen() {
           <PrimaryButton
             label="Rebook this ride"
             onPress={rebook}
-            trailingIcon={<Ionicons name="repeat" size={18} color={Colors.white} />}
           />
           <Pressable onPress={() => setHelpOpen(true)} hitSlop={6} style={styles.helpLink}>
             <Ionicons name="help-buoy-outline" size={16} color={Colors.primary} />

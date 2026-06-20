@@ -26,6 +26,7 @@ import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 import { useEmailVerification } from '@shedrives/ui/lib/email-verification';
+import { TrustedContactsSection } from '@/components/profile/trusted-contacts-section';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -271,23 +272,9 @@ export default function PersonalInfoScreen() {
               )}
             </View>
 
-            {/* Emergency contacts are managed on their own screen (the single
-                source of truth — migration 0034), so here we just link out. */}
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Emergency Contacts</Text>
-              <Pressable
-                style={styles.linkRow}
-                onPress={() => router.push('/trusted-contacts')}>
-                <View style={styles.linkRowIcon}>
-                  <Ionicons name="shield-checkmark-outline" size={20} color={Colors.primary} />
-                </View>
-                <View style={styles.linkRowText}>
-                  <Text style={styles.linkRowTitle}>Manage emergency contacts</Text>
-                  <Text style={styles.linkRowSubtitle}>People we'll alert if you tap SOS</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={20} color={Colors.mutedText} />
-              </Pressable>
-            </View>
+            {/* Trusted contacts managed inline (the trusted_contacts table is the
+                single source of truth — migration 0034). */}
+            <TrustedContactsSection />
           </ScrollView>
         </KeyboardAvoidingView>
       )}
@@ -458,39 +445,5 @@ const styles = StyleSheet.create({
   addressInput: {
     minHeight: 72,
     textAlignVertical: 'top',
-  },
-
-  // Emergency-contacts link row
-  linkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.inputBorder,
-    borderRadius: 12,
-  },
-  linkRowIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.pillBackground,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  linkRowText: {
-    flex: 1,
-    gap: 2,
-  },
-  linkRowTitle: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 15,
-    color: Colors.black,
-  },
-  linkRowSubtitle: {
-    fontFamily: Fonts.regular,
-    fontSize: 13,
-    color: Colors.mutedText,
   },
 });

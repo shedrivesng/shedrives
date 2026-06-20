@@ -6,7 +6,7 @@ import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TabsHeader } from '@/components/shared/tabs-header';
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Radius, Shadows, Spacing } from '@shedrives/ui/constants/theme';
 import { LANGUAGES, type Language } from '@/data/profile';
 import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
 
@@ -105,7 +105,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: '#f0e6eb',
+    borderColor: Colors.cardBorder,
+    ...Shadows.card,
   },
   rowSelected: {
     borderColor: Colors.primary,

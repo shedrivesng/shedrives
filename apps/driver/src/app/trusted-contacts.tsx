@@ -204,7 +204,6 @@ export default function TrustedContactsScreen() {
       <View style={styles.footer}>
         <OutlineButton
           label="Import from contacts"
-          leadingIcon="people-outline"
           fullWidth
           disabled={atLimit}
           onPress={() => setImportOpen(true)}

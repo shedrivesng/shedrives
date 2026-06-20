@@ -1,0 +1,347 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
+import {
+  createTrustedContact,
+  createTrustedContacts,
+  deleteTrustedContact,
+  listTrustedContacts,
+} from '@shedrives/api';
+import { TextField } from '@shedrives/ui/components/auth/text-field';
+import { ImportContactsSheet } from '@shedrives/ui/components/shared/import-contacts-sheet';
+import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
+import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
+import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import {
+  getTrustedContacts,
+  setTrustedContacts,
+  type TrustedContact,
+} from '@shedrives/ui/lib/trusted-contacts';
+
+const MAX_CONTACTS = 5;
+const digitsOnly = (phone: string) => phone.replace(/[^\d]/g, '');
+
+// Inline trusted-contacts manager embedded in Personal info (no navigation to a
+// separate screen). Deliberately simpler than the standalone screen: a flat list
+// with an "X" to remove each person, and Import / Add side by side beneath it.
+export function TrustedContactsSection() {
+  const [contacts, setContacts] = useState<TrustedContact[]>(() => [...getTrustedContacts()]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [draftName, setDraftName] = useState('');
+  const [draftPhone, setDraftPhone] = useState('');
+
+  const atLimit = contacts.length >= MAX_CONTACTS;
+  const canSave = draftName.trim().length >= 2 && draftPhone.trim().length >= 7;
+
+  // Keep local state and the shared SOS cache in sync.
+  const sync = (next: TrustedContact[]) => {
+    setContacts(next);
+    setTrustedContacts(next);
+  };
+
+  const load = useCallback(async () => {
+    try {
+      const rows = await listTrustedContacts();
+      sync(rows.map((r) => ({ id: r.id, name: r.name, phone: r.phone, relationship: r.relationship })));
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load your contacts.');
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    load().finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [load]);
+
+  const closeModal = () => {
+    setModalOpen(false);
+    setDraftName('');
+    setDraftPhone('');
+  };
+
+  const handleAdd = async () => {
+    if (!canSave || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const created = await createTrustedContact({ name: draftName.trim(), phone: draftPhone.trim() });
+      sync([
+        ...contacts,
+        { id: created.id, name: created.name, phone: created.phone, relationship: created.relationship },
+      ]);
+      closeModal();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not add this contact. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRemove = async (id: string) => {
+    const previous = contacts;
+    sync(contacts.filter((c) => c.id !== id));
+    try {
+      await deleteTrustedContact(id);
+    } catch (e) {
+      sync(previous);
+      setError(e instanceof Error ? e.message : 'Could not remove this contact.');
+    }
+  };
+
+  const handleImport = async (picked: { name: string; phone: string }[]) => {
+    const existing = new Set(contacts.map((c) => digitsOnly(c.phone)));
+    const fresh = picked.filter((p) => !existing.has(digitsOnly(p.phone)));
+    if (fresh.length === 0) return;
+    setError(null);
+    try {
+      const created = await createTrustedContacts(fresh);
+      sync([
+        ...contacts,
+        ...created.map((c) => ({ id: c.id, name: c.name, phone: c.phone, relationship: c.relationship })),
+      ]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not import those contacts. Please try again.');
+    }
+  };
+
+  return (
+    <View style={styles.section}>
+      <Text style={styles.title}>Trusted contacts</Text>
+      <Text style={styles.subtitle}>People we&apos;ll alert if you tap SOS (up to 5).</Text>
+
+      {loading ? (
+        <View style={styles.loadingBox}>
+          <ActivityIndicator color={Colors.primary} />
+        </View>
+      ) : contacts.length > 0 ? (
+        <View style={styles.list}>
+          {contacts.map((contact, i) => (
+            <View key={contact.id} style={[styles.row, i > 0 && styles.rowBorder]}>
+              <View style={styles.rowText}>
+                <Text style={styles.rowName} numberOfLines={1}>
+                  {contact.name}
+                </Text>
+                <Text style={styles.rowPhone} numberOfLines={1}>
+                  {contact.relationship ? `${contact.relationship} · ${contact.phone}` : contact.phone}
+                </Text>
+              </View>
+              <Pressable onPress={() => handleRemove(contact.id)} hitSlop={8} style={styles.xButton}>
+                <Ionicons name="close" size={18} color={Colors.mutedText} />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      ) : (
+        <Text style={styles.emptyText}>No trusted contacts yet.</Text>
+      )}
+
+      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+      <View style={styles.buttonRow}>
+        <View style={styles.buttonFlex}>
+          <OutlineButton label="Import" fullWidth disabled={atLimit} onPress={() => setImportOpen(true)} />
+        </View>
+        <View style={styles.buttonFlex}>
+          <PrimaryButton label="Add" onPress={() => setModalOpen(true)} disabled={atLimit} />
+        </View>
+      </View>
+
+      <ImportContactsSheet
+        visible={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImport={handleImport}
+        remaining={Math.max(0, MAX_CONTACTS - contacts.length)}
+      />
+
+      <Modal visible={modalOpen} animationType="slide" transparent onRequestClose={closeModal}>
+        <View style={styles.modalBackdrop}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={styles.modalKeyboardWrap}>
+            <View style={styles.modalCard}>
+              <View style={styles.modalHandle} />
+              <Text style={styles.modalTitle}>Add trusted contact</Text>
+              <Text style={styles.modalSubtitle}>
+                We&apos;ll alert them if you ever need help during a ride.
+              </Text>
+
+              <View style={styles.modalForm}>
+                <TextField
+                  label="Full name"
+                  value={draftName}
+                  onChangeText={setDraftName}
+                  placeholder="e.g. Adaeze Chinda"
+                  autoCapitalize="words"
+                />
+                <TextField
+                  label="Phone number"
+                  value={draftPhone}
+                  onChangeText={setDraftPhone}
+                  placeholder="+234 802 000 0000"
+                  keyboardType="phone-pad"
+                />
+              </View>
+
+              <View style={styles.modalActions}>
+                <OutlineButton label="Cancel" onPress={closeModal} fullWidth />
+                <View style={styles.buttonFlex}>
+                  <PrimaryButton
+                    label={saving ? 'Saving…' : 'Save'}
+                    onPress={handleAdd}
+                    disabled={!canSave || saving}
+                  />
+                </View>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  section: {
+    gap: Spacing.md,
+  },
+  title: {
+    fontFamily: Fonts.bold,
+    fontSize: 13,
+    color: Colors.darkGray,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  subtitle: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.mutedText,
+    marginTop: -Spacing.xs,
+  },
+  loadingBox: {
+    paddingVertical: Spacing.lg,
+    alignItems: 'center',
+  },
+  emptyText: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.mutedText,
+    paddingVertical: Spacing.sm,
+  },
+  list: {
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    borderRadius: Radius.md,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+  },
+  rowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: Colors.cardBorder,
+  },
+  rowText: {
+    flex: 1,
+    gap: 2,
+  },
+  rowName: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 15,
+    color: Colors.black,
+  },
+  rowPhone: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.mutedText,
+  },
+  xButton: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: Colors.lightGray,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorText: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.danger,
+  },
+  buttonRow: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+  },
+  buttonFlex: {
+    flex: 1,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'flex-end',
+  },
+  modalKeyboardWrap: {
+    width: '100%',
+  },
+  modalCard: {
+    backgroundColor: Colors.white,
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.md,
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.inactiveDot,
+    alignSelf: 'center',
+    marginBottom: Spacing.sm,
+  },
+  modalTitle: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 20,
+    color: Colors.black,
+  },
+  modalSubtitle: {
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    color: Colors.mutedText,
+    lineHeight: 20,
+  },
+  modalForm: {
+    gap: Spacing.md,
+    paddingTop: Spacing.sm,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingTop: Spacing.md,
+  },
+});

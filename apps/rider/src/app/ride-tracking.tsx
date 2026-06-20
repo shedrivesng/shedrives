@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams, useNavigation, type Href } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams, useNavigation, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -20,7 +20,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { cancelRide, getRide, supabase, type Ride } from '@shedrives/api';
 import { PulseMarker } from '@shedrives/ui/components/map/pulse-marker';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Radius, Shadows, Spacing } from '@shedrives/ui/constants/theme';
 import { haversineKm } from '@/lib/fare';
 import { getRoute, type LatLng } from '@/lib/location';
 import { riderRideRedirect } from '@/lib/ride-routing';
@@ -53,6 +53,20 @@ export default function RideTrackingScreen() {
   const navigation = useNavigation();
   // Latest ride status, read synchronously by the abandon-cancel listener below.
   const statusRef = useRef<Ride['status'] | null>(null);
+  // Whether this screen is the one currently on top. A ride screen left mounted
+  // in the stack (e.g. the rider pushed the cancel-ride survey over it, then
+  // navigated elsewhere) must NOT issue redirects — otherwise its safety poll /
+  // realtime sub would yank the rider back to home "after some seconds" wherever
+  // they are once the ride hits a terminal status. Only redirect while focused.
+  const focusedRef = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      focusedRef.current = true;
+      return () => {
+        focusedRef.current = false;
+      };
+    }, []),
+  );
   const [now, setNow] = useState(Date.now());
   const [route, setRoute] = useState<LatLng[] | null>(null);
   const mapRef = useRef<MapView>(null);
@@ -145,8 +159,10 @@ export default function RideTrackingScreen() {
       // driver confirms they go to chat, once the trip starts they're on this
       // map, and on completion/cancel they're routed out. Tracking covers the
       // 'requested' (finding) and 'in_progress' states, so we only redirect away.
+      // Guarded by focus so a backgrounded copy of this screen (left in the
+      // stack) can't navigate the rider away from wherever they actually are.
       const redirect = riderRideRedirect(r, 'tracking');
-      if (redirect) router.replace(redirect);
+      if (redirect && focusedRef.current) router.replace(redirect);
     };
 
     getRide(rideId)
@@ -532,7 +548,8 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg,
     backgroundColor: Colors.white,
     borderWidth: 1,
-    borderColor: '#f0e6eb',
+    borderColor: Colors.cardBorder,
+    ...Shadows.card,
   },
   avatar: {
     width: 56,

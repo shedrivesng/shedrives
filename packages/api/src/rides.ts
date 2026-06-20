@@ -208,14 +208,23 @@ export async function cancelRide(id: string, reason?: string): Promise<void> {
 }
 
 /** The rider's current active ride (request/accepted/arrived/in_progress), if any. */
+// No real ride stays "active" longer than this. A 'requested' that never got a
+// driver, or an 'in_progress' the driver never completed, would otherwise live
+// forever and keep dragging the rider back into the ride-tracking flow on every
+// app focus. So we only treat *recent* rides as resumable; older ones are stale
+// and ignored (they stay in the DB as history, just not "active").
+const ACTIVE_RIDE_MAX_AGE_MS = 6 * 60 * 60 * 1000; // 6 hours
+
 export async function getMyActiveRide(): Promise<Ride | null> {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) throw new Error('Not signed in.');
+  const cutoff = new Date(Date.now() - ACTIVE_RIDE_MAX_AGE_MS).toISOString();
   const { data, error } = await supabase
     .from('rides')
     .select('*')
     .eq('rider_id', auth.user.id)
     .in('status', ACTIVE_STATUSES)
+    .gte('created_at', cutoff)
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();

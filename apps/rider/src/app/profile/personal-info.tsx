@@ -23,6 +23,7 @@ import { useEmailVerification } from '@shedrives/ui/lib/email-verification';
 
 import { TabsHeader } from '@/components/shared/tabs-header';
 
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function PersonalInfoScreen() {
@@ -292,24 +293,6 @@ export default function PersonalInfoScreen() {
               <InfoRow label="NIN" value={nin} />
             )}
           </View>
-
-          {/* Emergency contacts are managed on their own screen (the single
-              source of truth — migration 0034), so here we just link out. */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Emergency contacts</Text>
-            <Pressable
-              style={styles.linkRow}
-              onPress={() => router.push('/profile/trusted-contacts')}>
-              <View style={styles.linkRowIcon}>
-                <Ionicons name="shield-checkmark-outline" size={20} color={Colors.primary} />
-              </View>
-              <View style={styles.linkRowText}>
-                <Text style={styles.linkRowTitle}>Manage emergency contacts</Text>
-                <Text style={styles.linkRowSubtitle}>People we'll alert if you tap SOS</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color={Colors.mutedText} />
-            </Pressable>
-          </View>
         </ScrollView>
       </KeyboardAvoidingView>
       )}
@@ -508,39 +491,5 @@ const styles = StyleSheet.create({
   addressInput: {
     minHeight: 72,
     textAlignVertical: 'top',
-  },
-
-  // Emergency-contacts link row
-  linkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.inputBorder,
-    borderRadius: 12,
-  },
-  linkRowIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.pillBackground,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  linkRowText: {
-    flex: 1,
-    gap: 2,
-  },
-  linkRowTitle: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 15,
-    color: Colors.black,
-  },
-  linkRowSubtitle: {
-    fontFamily: Fonts.regular,
-    fontSize: 13,
-    color: Colors.mutedText,
   },
 });

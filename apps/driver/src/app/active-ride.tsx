@@ -15,12 +15,14 @@ import {
   type Ride,
 } from '@shedrives/api';
 import { MapBackground } from '@shedrives/ui/components/map/map-background';
+import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import { EndRideModal } from '@/components/rides/end-ride-modal';
 import { formatClock, smoothSpeed } from '@/lib/fare';
 import { haversineKm, type LatLng } from '@/lib/location';
 import { useGpsSpeedKmh } from '@/lib/use-trip-speed';
+import { useRiderCancelWatch } from '@/lib/use-rider-cancel-watch';
 
 export default function ActiveRideScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -52,12 +54,24 @@ export default function ActiveRideScreen() {
   // The tier's per-minute rate, locked onto the ride at booking (fallback by id).
   const perMinute = ride?.rate_per_min ?? ratePerMinuteFor(ride?.ride_type);
 
+  const toast = useToast();
+
   useEffect(() => {
     if (!id) return;
     getRide(id)
       .then((r) => setRide(r))
       .catch(() => {});
   }, [id]);
+
+  // If the rider cancels mid-trip, drop the driver back to home with a heads-up
+  // rather than leaving them on a dead fare meter.
+  useRiderCancelWatch(
+    id,
+    useCallback(() => {
+      router.replace('/(tabs)/home');
+      toast.show({ message: 'The rider cancelled this ride.', tone: 'info' });
+    }, [toast]),
+  );
 
   // Interpolated trip position at elapsed second `t` — drives both the car pin
   // and the simulated speed the meter falls back to when GPS is flat.

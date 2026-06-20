@@ -163,23 +163,4 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.6,
   },
-  empty: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.xl,
-    gap: Spacing.sm,
-  },
-  emptyTitle: {
-    fontFamily: Fonts.bold,
-    fontSize: 18,
-    color: Colors.black,
-    marginTop: Spacing.md,
-  },
-  emptyBody: {
-    fontFamily: Fonts.regular,
-    fontSize: 14,
-    color: Colors.mutedText,
-    textAlign: 'center',
-  },
 });

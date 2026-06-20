@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { deleteMyAccount } from '@shedrives/api';
 import { DeleteAccountSection } from '@shedrives/ui/components/shared/delete-account-section';
 import { TabsHeader } from '@/components/shared/tabs-header';
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Radius, Shadows, Spacing } from '@shedrives/ui/constants/theme';
 import { SETTING_TOGGLES, type SettingToggle } from '@/data/profile';
 import { authenticate, isBiometricAvailable } from '@/lib/biometric';
 import { useSettings, type SettingId } from '@/lib/settings';
@@ -143,7 +143,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: '#f0e6eb',
+    borderColor: Colors.cardBorder,
+    ...Shadows.card,
   },
   iconCircle: {
     width: 40,

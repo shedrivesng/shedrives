@@ -195,7 +195,6 @@ export default function ProfileScreen() {
         <View style={styles.logoutWrap}>
           <OutlineButton
             label={loggingOut ? 'Logging out…' : 'Logout'}
-            leadingIcon="log-out-outline"
             tone="danger"
             fullWidth
             onPress={confirmLogout}

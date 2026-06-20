@@ -28,7 +28,7 @@ import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { TabsHeader } from '@/components/shared/tabs-header';
 import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Radius, Shadows, Spacing } from '@shedrives/ui/constants/theme';
 import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 import {
   getTrustedContacts,
@@ -211,7 +211,6 @@ export default function TrustedContactsScreen() {
       <View style={styles.footer}>
         <OutlineButton
           label="Import from contacts"
-          leadingIcon="people-outline"
           fullWidth
           disabled={atLimit}
           onPress={() => setImportOpen(true)}
@@ -220,7 +219,6 @@ export default function TrustedContactsScreen() {
           label="Add Trusted Contact"
           onPress={() => setModalOpen(true)}
           disabled={atLimit}
-          trailingIcon={<Ionicons name="add" size={20} color={Colors.white} />}
         />
       </View>
 
@@ -343,7 +341,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: '#f0e6eb',
+    borderColor: Colors.cardBorder,
+    ...Shadows.card,
   },
   avatar: {
     width: 40,
@@ -380,7 +379,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.md,
     gap: Spacing.md,
     borderTopWidth: 1,
-    borderTopColor: '#f3e6ed',
+    borderTopColor: Colors.cardBorder,
     backgroundColor: Colors.white,
   },
   modalBackdrop: {

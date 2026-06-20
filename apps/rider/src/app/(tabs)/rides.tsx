@@ -184,15 +184,10 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: '#f0f0f0',
+    backgroundColor: Colors.cardBorder,
   },
   empty: {
     paddingTop: Spacing.xxxl,
     alignItems: 'center',
-  },
-  emptyText: {
-    fontFamily: Fonts.regular,
-    fontSize: 14,
-    color: Colors.mutedText,
   },
 });

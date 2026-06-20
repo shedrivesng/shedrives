@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -44,6 +44,17 @@ export default function ChatScreen() {
   const [otherOnline, setOtherOnline] = useState(false);
   const [draft, setDraft] = useState('');
   const scrollRef = useRef<ScrollView>(null);
+  // Only redirect while this screen is on top — a chat left mounted in the stack
+  // must not yank the rider to home when its realtime sub sees a terminal status.
+  const focusedRef = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      focusedRef.current = true;
+      return () => {
+        focusedRef.current = false;
+      };
+    }, []),
+  );
 
   // Append a message, ignoring one we already have (the Realtime echo of our own
   // insert arrives after we've already appended the returned row).
@@ -64,7 +75,7 @@ export default function ChatScreen() {
     const applyStatus = (r: Ride) => {
       if (!active) return;
       const redirect = riderRideRedirect(r, 'chat');
-      if (redirect) router.replace(redirect);
+      if (redirect && focusedRef.current) router.replace(redirect);
     };
     getRide(id)
       .then((ride) => {

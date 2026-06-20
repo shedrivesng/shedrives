@@ -179,7 +179,7 @@ export async function verifyNin(nin: string, fullName: string): Promise<NinVerif
   const { data, error } = await supabase.functions.invoke('verify-nin', {
     body: { nin, fullName },
   });
-  if (error) throw new Error('Could not verify your NIN right now. Please try again.');
+  if (error) throw new Error('Could not verify your NIN right now. Please try again later.');
   if (data?.error) throw new Error(data.error);
   return data as NinVerification;
 }

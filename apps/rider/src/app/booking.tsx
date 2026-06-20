@@ -33,6 +33,7 @@ import {
   ScheduleTimeSheet,
   type SchedulePayload,
 } from '@/components/schedule/schedule-time-sheet';
+import { Dropdown } from '@/components/shared/dropdown';
 import { estimateFare, estimateTripMinutes, haversineKm } from '@/lib/fare';
 import { getCurrentLocation, getRoute, reverseGeocode, type LatLng } from '@/lib/location';
 import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
@@ -419,7 +420,7 @@ export default function BookingScreen() {
               rideTypes={rideTypes}
               rideTypeId={rideTypeId}
               onChangeRideType={setRideTypeId}
-              estimated={tripMinutes == null}
+              tripMinutes={tripMinutes}
               onContinue={() => setStep('order')}
             />
           ) : step === 'order' && selectedRideType ? (
@@ -548,20 +549,21 @@ type RideStepProps = {
   rideTypes: UiRideType[];
   rideTypeId: string;
   onChangeRideType: (id: string) => void;
-  // True when we couldn't compute distance, so the shown fares are rough.
-  estimated: boolean;
+  // Estimated trip duration in minutes, or null when we couldn't compute the
+  // route (no pickup/drop-off coords) — in which case the fares are rough too.
+  tripMinutes: number | null;
   onContinue: () => void;
 };
 
-function RideStep({ rideTypes, rideTypeId, onChangeRideType, estimated, onContinue }: RideStepProps) {
+function RideStep({ rideTypes, rideTypeId, onChangeRideType, tripMinutes, onContinue }: RideStepProps) {
   return (
     <View style={styles.stepContent}>
       <View style={styles.titleBlock}>
         <Text style={styles.title}>Choose a ride</Text>
         <Text style={styles.subtitle}>
-          {estimated
+          {tripMinutes == null
             ? 'Fares are estimates — set your pickup for an exact quote.'
-            : 'Fares are based on the trip distance and time.'}
+            : `About ${tripMinutes} min trip · fares by distance and time.`}
         </Text>
       </View>
 
@@ -619,7 +621,7 @@ function RideTypeRow({
         />
         <View style={styles.rideInfo}>
           <Text style={[styles.rideName, selected && styles.rideNameSelected]}>{type.name}</Text>
-          <Text style={styles.rideMeta}>≈ {type.waitMins} min away</Text>
+          <Text style={styles.rideMeta}>{type.description}</Text>
         </View>
         <Text style={[styles.ridePrice, selected && styles.ridePriceSelected]}>
           {priceLabel(type.priceNgn)}
@@ -678,54 +680,29 @@ function OrderStep({
         </View>
       </View>
 
+      {/* Just the chosen ride + its fare — the fare is the ride's price, so a
+          separate "estimated fare" total would only repeat it. */}
       <View style={styles.orderSummary}>
         <View style={styles.orderRow}>
           <View style={styles.orderRowLeft}>
             <Image source={rideTypeImage(rideType.id)} style={styles.orderImage} contentFit="contain" />
             <Text style={styles.orderLabel}>{rideType.name}</Text>
           </View>
-          <Text style={styles.orderValue}>{priceLabel(rideType.priceNgn)}</Text>
-        </View>
-        <View style={styles.orderDivider} />
-        <View style={styles.orderRow}>
-          <Text style={styles.orderTotalLabel}>Estimated fare</Text>
           <Text style={styles.orderTotalValue}>{priceLabel(rideType.priceNgn)}</Text>
         </View>
       </View>
 
-      {/* Rider picks how they'll pay the driver for this ride. */}
+      {/* Rider picks how they'll pay the driver for this ride. Cash by default. */}
       <View style={styles.paySection}>
         <Text style={styles.payTitle}>How will you pay?</Text>
-        <View style={styles.payOptions}>
-          <Pressable
-            style={[styles.payOption, paymentMethod === 'cash' && styles.payOptionActive]}
-            onPress={() => onChangePaymentMethod('cash')}>
-            <Ionicons
-              name="cash-outline"
-              size={18}
-              color={paymentMethod === 'cash' ? Colors.primary : Colors.mutedText}
-            />
-            <Text style={[styles.payOptionText, paymentMethod === 'cash' && styles.payOptionTextActive]}>
-              Cash
-            </Text>
-          </Pressable>
-          <Pressable
-            style={[styles.payOption, paymentMethod === 'transfer' && styles.payOptionActive]}
-            onPress={() => onChangePaymentMethod('transfer')}>
-            <Ionicons
-              name="card-outline"
-              size={18}
-              color={paymentMethod === 'transfer' ? Colors.primary : Colors.mutedText}
-            />
-            <Text
-              style={[styles.payOptionText, paymentMethod === 'transfer' && styles.payOptionTextActive]}>
-              Transfer
-            </Text>
-          </Pressable>
-        </View>
+        <Dropdown
+          value={paymentMethod === 'transfer' ? 'Transfer' : 'Cash'}
+          options={['Cash', 'Transfer']}
+          onChange={(label) => onChangePaymentMethod(label === 'Transfer' ? 'transfer' : 'cash')}
+        />
         <Text style={styles.payHint}>
           You pay your driver directly at the end of the trip
-          {paymentMethod === 'transfer' ? " — we'll show their account details then." : '.'}
+          {paymentMethod === 'transfer' ? " via transfer." : '.'}
         </Text>
       </View>
 
@@ -891,34 +868,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.semiBold,
     fontSize: 14,
     color: Colors.black,
-  },
-  payOptions: {
-    flexDirection: 'row',
-    gap: Spacing.md,
-  },
-  payOption: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-    paddingVertical: 14,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.inputBorder,
-    backgroundColor: Colors.inputBackground,
-  },
-  payOptionActive: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.pillBackground,
-  },
-  payOptionText: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 14,
-    color: Colors.mutedText,
-  },
-  payOptionTextActive: {
-    color: Colors.primary,
   },
   payHint: {
     fontFamily: Fonts.regular,
@@ -1201,7 +1150,7 @@ const styles = StyleSheet.create({
   },
   rideName: {
     fontFamily: Fonts.semiBold,
-    fontSize: 14,
+    fontSize: 15,
     color: Colors.black,
   },
   rideNameSelected: {
@@ -1210,7 +1159,7 @@ const styles = StyleSheet.create({
   },
   rideMeta: {
     fontFamily: Fonts.regular,
-    fontSize: 12,
+    fontSize: 11,
     color: Colors.mutedText,
   },
   ridePrice: {
@@ -1260,24 +1209,10 @@ const styles = StyleSheet.create({
     color: Colors.black,
     flexShrink: 1,
   },
-  orderValue: {
-    fontFamily: Fonts.bold,
-    fontSize: 14,
-    color: Colors.black,
-  },
   orderMuted: {
     fontFamily: Fonts.regular,
     fontSize: 12,
     color: Colors.mutedText,
-  },
-  orderDivider: {
-    height: 1,
-    backgroundColor: Colors.inputBorder,
-  },
-  orderTotalLabel: {
-    fontFamily: Fonts.bold,
-    fontSize: 15,
-    color: Colors.black,
   },
   orderTotalValue: {
     fontFamily: Fonts.extraBold,

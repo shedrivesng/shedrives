@@ -200,6 +200,7 @@ export function ImportContactsSheet({ visible, onClose, onImport, remaining = In
                   data={filtered}
                   keyExtractor={(item) => item.key}
                   keyboardShouldPersistTaps="handled"
+                  style={styles.listScroll}
                   contentContainerStyle={styles.list}
                   showsVerticalScrollIndicator={false}
                   renderItem={({ item }) => {
@@ -272,6 +273,10 @@ const styles = StyleSheet.create({
   sheetInner: {
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.md,
+    // Allow the inner column to shrink to the sheet's maxHeight so the list
+    // (below) scrolls internally and the confirm button stays pinned/visible —
+    // without this the long list pushed the button off the bottom.
+    flexShrink: 1,
   },
   handle: {
     width: 40,
@@ -348,6 +353,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.mutedText,
     marginTop: Spacing.sm,
+  },
+  // flexShrink + minHeight:0 lets the list give up space (and scroll internally)
+  // so the confirm button below it is never pushed out of the sheet.
+  listScroll: {
+    flexShrink: 1,
+    minHeight: 0,
   },
   list: {
     paddingVertical: Spacing.md,
