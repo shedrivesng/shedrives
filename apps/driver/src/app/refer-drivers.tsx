@@ -3,13 +3,14 @@ import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 
 import {
   claimReferralBonus,
@@ -48,25 +49,32 @@ export default function ReferDriversScreen() {
   const [claiming, setClaiming] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  const load = useCallback(async () => {
+    try {
+      const [ref, list, b] = await Promise.all([
+        getMyReferral(),
+        listMyReferrals(),
+        getReferralBonus(),
+      ]);
+      setReferral(ref);
+      setDrivers(list);
+      setBonus(b);
+    } catch {
+      /* leave empty; the screen renders its no-code / no-referrals states */
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-    Promise.all([getMyReferral(), listMyReferrals(), getReferralBonus()])
-      .then(([ref, list, b]) => {
-        if (!active) return;
-        setReferral(ref);
-        setDrivers(list);
-        setBonus(b);
-      })
-      .catch(() => {
-        /* leave empty; the screen renders its no-code / no-referrals states */
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    load().finally(() => {
+      if (active) setLoading(false);
+    });
     return () => {
       active = false;
     };
-  }, []);
+  }, [load]);
+
+  const { refreshing, onRefresh } = usePullRefresh(load);
 
   const done = subscribedCount(drivers);
   const goal = referralProgram.required;
@@ -120,7 +128,10 @@ export default function ReferDriversScreen() {
       ) : (
         <ScrollView
           contentContainerStyle={styles.scroll}
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+          }>
           {/* Hero */}
           <View style={styles.hero}>
             <View style={styles.heroIcon}>

@@ -8,6 +8,7 @@ import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -26,6 +27,7 @@ import { ScreenHeader } from "@shedrives/ui/components/shared/screen-header";
 import { useToast } from "@shedrives/ui/components/shared/toast";
 import { PrimaryButton } from "@shedrives/ui/components/ui/primary-button";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
+import { usePullRefresh } from "@shedrives/ui/lib/use-pull-refresh";
 
 import { CancelSubscriptionModal } from "@/components/subscriptions/cancel-modal";
 import { plans, type SubscriptionPlan } from "@/data/subscriptions";
@@ -65,25 +67,29 @@ export default function SubscriptionsScreen() {
     null,
   );
 
-  const loadSubscription = useCallback(() => {
-    let active = true;
-    getMySubscription()
-      .then((sub) => {
-        if (active) setSubscription(sub);
-      })
-      .catch(() => {
-        if (active) setSubscription(null);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+  const reload = useCallback(async () => {
+    try {
+      const sub = await getMySubscription();
+      setSubscription(sub);
+    } catch {
+      setSubscription(null);
+    }
   }, []);
 
   // Reload every time the tab regains focus (e.g. after cancelling).
-  useFocusEffect(loadSubscription);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      reload().finally(() => {
+        if (active) setLoading(false);
+      });
+      return () => {
+        active = false;
+      };
+    }, [reload]),
+  );
+
+  const { refreshing, onRefresh } = usePullRefresh(reload);
 
   const isActive = subscription?.status === "active";
   const currentPlan = isActive
@@ -174,7 +180,10 @@ export default function SubscriptionsScreen() {
       ) : (
         <ScrollView
           contentContainerStyle={styles.scroll}
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+          }>
           <Text style={styles.intro}>
             Your subscription gives you full access to SheDrives. You keep 100% of
             your ride earnings.

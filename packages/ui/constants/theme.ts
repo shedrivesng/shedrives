@@ -12,6 +12,10 @@ export const Colors = {
   authBackground: '#fdf3f6',
   inputBorder: '#f3d7e2',
   inputBackground: '#ffffff',
+  // Soft hairline used for card outlines / dividers across list screens. Was
+  // scattered as '#f0e6eb' / '#f3e6ed' / '#f0f0f0' literals before — tokenised
+  // so every card reads the same.
+  cardBorder: '#f0e6eb',
   success: '#16a34a',
   danger: '#dc2626',
   warning: '#f97316',
@@ -41,4 +45,17 @@ export const Radius = {
   lg: 16,
   xl: 24,
   pill: 999,
+} as const;
+
+// Reusable elevation recipes. Spread into a card's style (`...Shadows.card`) so
+// list rows/cards lift off the surface consistently instead of reading as flat
+// outlines. Kept intentionally soft to stay in harmony with the brand.
+export const Shadows = {
+  card: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+  },
 } as const;

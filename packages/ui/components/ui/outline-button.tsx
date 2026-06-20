@@ -12,16 +12,25 @@ type Props = {
   leadingIcon?: React.ComponentProps<typeof Ionicons>['name'];
   fullWidth?: boolean;
   tone?: Tone;
+  disabled?: boolean;
 };
 
-export function OutlineButton({ label, onPress, leadingIcon, fullWidth, tone = 'primary' }: Props) {
+export function OutlineButton({
+  label,
+  onPress,
+  leadingIcon,
+  fullWidth,
+  tone = 'primary',
+  disabled = false,
+}: Props) {
   const color = tone === 'danger' ? Colors.danger : Colors.primary;
   const press = useAnimatedPress();
 
   return (
-    <Animated.View style={[press.style, fullWidth && styles.fullWidth]}>
+    <Animated.View style={[press.style, fullWidth && styles.fullWidth, disabled && styles.disabled]}>
       <Pressable
         onPress={onPress}
+        disabled={disabled}
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}
         style={({ pressed }) => [
@@ -49,6 +58,9 @@ const styles = StyleSheet.create({
   },
   fullWidth: {
     alignSelf: 'stretch',
+  },
+  disabled: {
+    opacity: 0.45,
   },
   pressed: {
     opacity: 0.85,

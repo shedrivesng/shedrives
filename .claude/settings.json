@@ -1,4 +1,14 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(node -e \"const w=require\\('./node_modules/react-native-worklets'\\); console.log\\('scheduleOnRN:', typeof w.scheduleOnRN, '| runOnJS:', typeof w.runOnJS\\)\")",
+      "Bash(git check-ignore *)",
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(eas build *)",
+      "mcp__supabase__execute_sql"
+    ]
+  },
   "enabledPlugins": {
     "expo@claude-plugins-official": true
   }

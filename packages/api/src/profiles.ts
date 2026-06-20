@@ -3,6 +3,7 @@
 // Row-Level Security guarantees a user can only ever touch their OWN row, so we
 // never pass a user id around — `auth.uid()` on the server scopes every query.
 import { supabase } from './client';
+import { createTrustedContact } from './contacts';
 
 export type Profile = {
   id: string;
@@ -27,9 +28,11 @@ export type Profile = {
   gender: string | null;
   home_address: string | null;
   nin: string | null;
-  next_of_kin_name: string | null;
-  next_of_kin_phone: string | null;
-  next_of_kin_relationship: string | null;
+  // Set by the verify-nin edge function once the NIN is confirmed with Dojah and
+  // the official name matches the registered name (migration 0038).
+  nin_verified: boolean;
+  // Next of kin was merged into trusted_contacts (the Emergency Contacts screen)
+  // in migration 0034 — the columns no longer exist on profiles.
   selfie_url: string | null;
   kyc_completed_at: string | null;
   rating: number | null;
@@ -115,7 +118,7 @@ export async function updateMyProfile(patch: Partial<Profile>): Promise<void> {
   }
 }
 
-/** Everything the rider KYC flow collects (next of kin included). */
+/** Everything the rider KYC flow collects, plus their first emergency contact. */
 export type RiderKycInput = {
   firstName: string;
   lastName: string;
@@ -123,15 +126,17 @@ export type RiderKycInput = {
   gender: string;
   homeAddress: string;
   nin: string;
-  nextOfKinName: string;
-  nextOfKinPhone: string;
-  nextOfKinRelationship: string;
+  emergencyContactName: string;
+  emergencyContactPhone: string;
+  emergencyContactRelationship: string;
 };
 
 /**
  * Save the rider's KYC details and stamp `kyc_completed_at`. Also fills
  * `full_name` from the first/last names so the rest of the app has a display
- * name (sign-up no longer asks for it).
+ * name (sign-up no longer asks for it). The emergency contact captured here is
+ * the rider's first trusted contact, so it's written to trusted_contacts — the
+ * single source of truth for the Emergency Contacts screen (migration 0034).
  */
 export async function saveRiderKyc(input: RiderKycInput): Promise<void> {
   await updateMyProfile({
@@ -142,9 +147,39 @@ export async function saveRiderKyc(input: RiderKycInput): Promise<void> {
     gender: input.gender || null,
     home_address: input.homeAddress || null,
     nin: input.nin,
-    next_of_kin_name: input.nextOfKinName,
-    next_of_kin_phone: input.nextOfKinPhone,
-    next_of_kin_relationship: input.nextOfKinRelationship,
     kyc_completed_at: new Date().toISOString(),
   });
+
+  if (input.emergencyContactName && input.emergencyContactPhone) {
+    await createTrustedContact({
+      name: input.emergencyContactName,
+      phone: input.emergencyContactPhone,
+      relationship: input.emergencyContactRelationship || null,
+    });
+  }
+}
+
+export type NinVerification = {
+  // The lookup itself succeeded (the NIN exists at the provider).
+  verified: boolean;
+  // The official name on the NIN matches the name the user registered with.
+  matched: boolean;
+  officialName?: string;
+  reason?: string;
+};
+
+/**
+ * Verify an 11-digit NIN against the identity provider (Dojah) and confirm the
+ * official name matches `fullName`. Runs server-side in the `verify-nin` edge
+ * function, which also stamps `nin_verified` on the profile when it matches.
+ * Throws only on transport/unexpected errors — a "wrong NIN" or "name doesn't
+ * match" comes back as `{ verified/matched: false, reason }`.
+ */
+export async function verifyNin(nin: string, fullName: string): Promise<NinVerification> {
+  const { data, error } = await supabase.functions.invoke('verify-nin', {
+    body: { nin, fullName },
+  });
+  if (error) throw new Error('Could not verify your NIN right now. Please try again later.');
+  if (data?.error) throw new Error(data.error);
+  return data as NinVerification;
 }

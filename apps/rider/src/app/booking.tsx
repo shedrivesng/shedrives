@@ -33,6 +33,7 @@ import {
   ScheduleTimeSheet,
   type SchedulePayload,
 } from '@/components/schedule/schedule-time-sheet';
+import { Dropdown } from '@/components/shared/dropdown';
 import { estimateFare, estimateTripMinutes, haversineKm } from '@/lib/fare';
 import { getCurrentLocation, getRoute, reverseGeocode, type LatLng } from '@/lib/location';
 import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
@@ -43,7 +44,6 @@ type RawRideType = {
   name: string;
   description: string;
   perMinute: number;
-  basePrice: number;
   waitMins: number;
 };
 
@@ -92,6 +92,13 @@ const PH_REGION = {
 // ─────────────────────────────────────────────────────────────────────────────
 type Step = 'confirm' | 'ride' | 'order';
 
+// Show the real, distance-based fare — or "Calculating…" until we have one. We
+// never fall back to the ride_types base_price (client ask: a ride price must
+// always reflect the trip, never a default/base figure).
+function priceLabel(priceNgn: number): string {
+  return priceNgn > 0 ? formatNaira(priceNgn) : 'Calculating…';
+}
+
 function formatNaira(amount: number): string {
   return `₦${amount.toLocaleString('en-NG')}`;
 }
@@ -119,6 +126,8 @@ export default function BookingScreen() {
 
   const [step, setStep] = useState<Step>('confirm');
   const [scheduling, setScheduling] = useState(false);
+  // How the rider will pay the driver for THIS ride (SheDrives takes no money).
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'transfer'>('cash');
   // Tapped the calendar button on the order step → pick a date/time in place
   // (reusing the drop-off already entered, so the rider never re-types it).
   const [scheduleSheet, setScheduleSheet] = useState(false);
@@ -135,6 +144,10 @@ export default function BookingScreen() {
   const [pickup, setPickup] = useState('Locating you…');
   const [pickupCoord, setPickupCoord] = useState<LatLng | null>(null);
   const [editingPickup, setEditingPickup] = useState(false);
+  // True while we're resolving the rider's current location — the Continue
+  // button stays disabled until we have a pickup so they can't advance with an
+  // unresolved "Locating you…" pickup.
+  const [locating, setLocating] = useState(true);
 
   useEffect(() => {
     listRideTypes()
@@ -144,7 +157,6 @@ export default function BookingScreen() {
           name: r.name,
           description: r.description ?? '',
           perMinute: r.per_minute,
-          basePrice: r.base_price,
           waitMins: r.wait_mins ?? 0,
         }));
         setRideTypesRaw(mapped);
@@ -152,15 +164,18 @@ export default function BookingScreen() {
       })
       .catch(() => {});
 
-    getCurrentLocation().then(async (coord) => {
-      if (!coord) {
-        setPickup('Set pickup location');
-        return;
-      }
-      setPickupCoord(coord);
-      const addr = await reverseGeocode(coord);
-      setPickup(addr ?? 'Current location');
-    });
+    getCurrentLocation()
+      .then(async (coord) => {
+        if (!coord) {
+          setPickup('Set pickup location');
+          return;
+        }
+        setPickupCoord(coord);
+        const addr = await reverseGeocode(coord);
+        setPickup(addr ?? 'Current location');
+      })
+      .catch(() => setPickup('Set pickup location'))
+      .finally(() => setLocating(false));
   }, []);
 
   // Fetch the real, road-following route once both ends are known. Falls back
@@ -206,8 +221,9 @@ export default function BookingScreen() {
     [pickupCoord, dropoffCoord],
   );
 
-  // Price each tier at its per-minute rate × trip minutes, or the base_price
-  // fallback when we can't compute distance yet.
+  // Price each tier at its per-minute rate × trip minutes. Until we can compute
+  // the trip distance the price is 0 (shown as "Calculating…") — we never show
+  // the base_price as a stand-in.
   const rideTypes: UiRideType[] = useMemo(
     () =>
       rideTypesRaw.map((t) => ({
@@ -216,7 +232,7 @@ export default function BookingScreen() {
         description: t.description,
         perMinute: t.perMinute,
         waitMins: t.waitMins,
-        priceNgn: tripMinutes != null ? estimateFare(tripMinutes, t.perMinute) : t.basePrice,
+        priceNgn: tripMinutes != null ? estimateFare(tripMinutes, t.perMinute) : 0,
       })),
     [rideTypesRaw, tripMinutes],
   );
@@ -295,6 +311,7 @@ export default function BookingScreen() {
         fare: selectedRideType.priceNgn,
         distance_km: distanceKm,
         duration_min: tripMinutes,
+        payment_method: paymentMethod,
       });
       rideId = ride.id;
     } catch (e) {
@@ -396,13 +413,14 @@ export default function BookingScreen() {
               scheduledWindow={isScheduled ? windowLabel : undefined}
               onEditPickup={() => setEditingPickup(true)}
               onContinue={handleContinue}
+              locating={locating}
             />
           ) : step === 'ride' ? (
             <RideStep
               rideTypes={rideTypes}
               rideTypeId={rideTypeId}
               onChangeRideType={setRideTypeId}
-              estimated={tripMinutes == null}
+              tripMinutes={tripMinutes}
               onContinue={() => setStep('order')}
             />
           ) : step === 'order' && selectedRideType ? (
@@ -410,6 +428,8 @@ export default function BookingScreen() {
               pickup={pickup}
               destination={destination}
               rideType={selectedRideType}
+              paymentMethod={paymentMethod}
+              onChangePaymentMethod={setPaymentMethod}
               onConfirm={handleConfirmRide}
               onSchedule={isScheduled ? undefined : openSchedule}
             />
@@ -428,13 +448,19 @@ export default function BookingScreen() {
         onUseCurrent={async () => {
           setEditingPickup(false);
           setPickup('Locating you…');
-          const coord = await getCurrentLocation();
-          if (!coord) {
-            setPickup('Set pickup location');
-            return;
+          setLocating(true);
+          try {
+            const coord = await getCurrentLocation();
+            if (!coord) {
+              setPickup('Set pickup location');
+              return;
+            }
+            setPickupCoord(coord);
+            const addr = await reverseGeocode(coord);
+            setPickup(addr ?? 'Current location');
+          } finally {
+            setLocating(false);
           }
-          const addr = await reverseGeocode(coord);
-          setPickup(addr ?? 'Current location');
         }}
         onSave={(value) => {
           setPickup(value);
@@ -459,6 +485,7 @@ type ConfirmStepProps = {
   scheduledWindow?: string;
   onEditPickup: () => void;
   onContinue: () => void;
+  locating: boolean;
 };
 
 function ConfirmStep({
@@ -468,6 +495,7 @@ function ConfirmStep({
   scheduledWindow,
   onEditPickup,
   onContinue,
+  locating,
 }: ConfirmStepProps) {
   return (
     <View style={styles.stepContent}>
@@ -507,7 +535,12 @@ function ConfirmStep({
         </View>
       </View>
 
-      <PrimaryButton label="Continue" onPress={onContinue} />
+      <PrimaryButton
+        label={locating ? 'Locating you…' : 'Continue'}
+        onPress={onContinue}
+        disabled={locating}
+        loading={locating}
+      />
     </View>
   );
 }
@@ -516,20 +549,21 @@ type RideStepProps = {
   rideTypes: UiRideType[];
   rideTypeId: string;
   onChangeRideType: (id: string) => void;
-  // True when we couldn't compute distance, so the shown fares are rough.
-  estimated: boolean;
+  // Estimated trip duration in minutes, or null when we couldn't compute the
+  // route (no pickup/drop-off coords) — in which case the fares are rough too.
+  tripMinutes: number | null;
   onContinue: () => void;
 };
 
-function RideStep({ rideTypes, rideTypeId, onChangeRideType, estimated, onContinue }: RideStepProps) {
+function RideStep({ rideTypes, rideTypeId, onChangeRideType, tripMinutes, onContinue }: RideStepProps) {
   return (
     <View style={styles.stepContent}>
       <View style={styles.titleBlock}>
         <Text style={styles.title}>Choose a ride</Text>
         <Text style={styles.subtitle}>
-          {estimated
+          {tripMinutes == null
             ? 'Fares are estimates — set your pickup for an exact quote.'
-            : 'Fares are based on the trip distance and time.'}
+            : `About ${tripMinutes} min trip · fares by distance and time.`}
         </Text>
       </View>
 
@@ -587,10 +621,10 @@ function RideTypeRow({
         />
         <View style={styles.rideInfo}>
           <Text style={[styles.rideName, selected && styles.rideNameSelected]}>{type.name}</Text>
-          <Text style={styles.rideMeta}>Wait: {type.waitMins} {type.waitMins === 1 ? 'min' : 'mins'}</Text>
+          <Text style={styles.rideMeta}>{type.description}</Text>
         </View>
         <Text style={[styles.ridePrice, selected && styles.ridePriceSelected]}>
-          {formatNaira(type.priceNgn)}
+          {priceLabel(type.priceNgn)}
         </Text>
       </Pressable>
     </Animated.View>
@@ -601,6 +635,8 @@ type OrderStepProps = {
   pickup: string;
   destination: string;
   rideType: UiRideType;
+  paymentMethod: 'cash' | 'transfer';
+  onChangePaymentMethod: (m: 'cash' | 'transfer') => void;
   onConfirm: () => void;
   // When provided (i.e. not already a scheduled booking), show a calendar button
   // beside Confirm so the rider can switch to scheduling this trip for later.
@@ -608,7 +644,15 @@ type OrderStepProps = {
 };
 
 // Step 3 — the rider re-confirms the whole order before a driver is matched.
-function OrderStep({ pickup, destination, rideType, onConfirm, onSchedule }: OrderStepProps) {
+function OrderStep({
+  pickup,
+  destination,
+  rideType,
+  paymentMethod,
+  onChangePaymentMethod,
+  onConfirm,
+  onSchedule,
+}: OrderStepProps) {
   return (
     <View style={styles.stepContent}>
       <View style={styles.titleBlock}>
@@ -636,22 +680,31 @@ function OrderStep({ pickup, destination, rideType, onConfirm, onSchedule }: Ord
         </View>
       </View>
 
+      {/* Just the chosen ride + its fare — the fare is the ride's price, so a
+          separate "estimated fare" total would only repeat it. */}
       <View style={styles.orderSummary}>
         <View style={styles.orderRow}>
           <View style={styles.orderRowLeft}>
             <Image source={rideTypeImage(rideType.id)} style={styles.orderImage} contentFit="contain" />
             <Text style={styles.orderLabel}>{rideType.name}</Text>
           </View>
-          <Text style={styles.orderValue}>{formatNaira(rideType.priceNgn)}</Text>
-        </View>
-        <View style={styles.orderDivider} />
-        <View style={styles.orderRow}>
-          <Text style={styles.orderTotalLabel}>Estimated fare</Text>
-          <Text style={styles.orderTotalValue}>{formatNaira(rideType.priceNgn)}</Text>
+          <Text style={styles.orderTotalValue}>{priceLabel(rideType.priceNgn)}</Text>
         </View>
       </View>
 
-      <PayNote />
+      {/* Rider picks how they'll pay the driver for this ride. Cash by default. */}
+      <View style={styles.paySection}>
+        <Text style={styles.payTitle}>How will you pay?</Text>
+        <Dropdown
+          value={paymentMethod === 'transfer' ? 'Transfer' : 'Cash'}
+          options={['Cash', 'Transfer']}
+          onChange={(label) => onChangePaymentMethod(label === 'Transfer' ? 'transfer' : 'cash')}
+        />
+        <Text style={styles.payHint}>
+          You pay your driver directly at the end of the trip
+          {paymentMethod === 'transfer' ? " via transfer." : '.'}
+        </Text>
+      </View>
 
       <View style={styles.ctaRow}>
         <View style={styles.ctaFlex}>
@@ -807,6 +860,20 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: Colors.darkGray,
+  },
+  paySection: {
+    gap: Spacing.sm,
+  },
+  payTitle: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 14,
+    color: Colors.black,
+  },
+  payHint: {
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: Colors.mutedText,
   },
   pickupHeader: {
     flexDirection: 'row',
@@ -1083,7 +1150,7 @@ const styles = StyleSheet.create({
   },
   rideName: {
     fontFamily: Fonts.semiBold,
-    fontSize: 14,
+    fontSize: 15,
     color: Colors.black,
   },
   rideNameSelected: {
@@ -1092,7 +1159,7 @@ const styles = StyleSheet.create({
   },
   rideMeta: {
     fontFamily: Fonts.regular,
-    fontSize: 12,
+    fontSize: 11,
     color: Colors.mutedText,
   },
   ridePrice: {
@@ -1142,24 +1209,10 @@ const styles = StyleSheet.create({
     color: Colors.black,
     flexShrink: 1,
   },
-  orderValue: {
-    fontFamily: Fonts.bold,
-    fontSize: 14,
-    color: Colors.black,
-  },
   orderMuted: {
     fontFamily: Fonts.regular,
     fontSize: 12,
     color: Colors.mutedText,
-  },
-  orderDivider: {
-    height: 1,
-    backgroundColor: Colors.inputBorder,
-  },
-  orderTotalLabel: {
-    fontFamily: Fonts.bold,
-    fontSize: 15,
-    color: Colors.black,
   },
   orderTotalValue: {
     fontFamily: Fonts.extraBold,

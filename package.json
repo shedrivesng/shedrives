@@ -12,5 +12,12 @@
   },
   "dependencies": {
     "expo-updates": "~29.0.18"
+  },
+  "comments": {
+    "overrides": "Pin to the Expo SDK 54 baseline so the app runs in Expo Go (its native binary is built for these exact versions). reanimated ~4.1.1 had drifted to 4.1.7, pulling worklets 0.8.3 and breaking Expo Go's JSI."
+  },
+  "overrides": {
+    "react-native-reanimated": "4.1.1",
+    "react-native-worklets": "0.5.1"
   }
 }

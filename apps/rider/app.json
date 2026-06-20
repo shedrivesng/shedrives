@@ -4,7 +4,7 @@
     "slug": "shedrives",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/logo.png",
     "scheme": "shedrives",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -28,15 +28,15 @@
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/logo.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash.jpeg",
-          "imageWidth": 260,
+          "image": "./assets/images/logo-bw.png",
+          "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#ff1493"
         }
@@ -58,6 +58,12 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "SheDrives uses your location to set your pickup point and find rides near you."
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "SheDrives uses your contacts so you can quickly pick trusted emergency contacts from your phonebook."
         }
       ]
     ],

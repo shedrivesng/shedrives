@@ -2,13 +2,14 @@ import * as Haptics from "expo-haptics";
 import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Fragment, useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { listDriverRides, type Ride } from "@shedrives/api";
 import { EmptyState } from "@shedrives/ui/components/ui/empty-state";
 import { ScreenHeader } from "@shedrives/ui/components/shared/screen-header";
 import { Colors, Spacing } from "@shedrives/ui/constants/theme";
+import { usePullRefresh } from "@shedrives/ui/lib/use-pull-refresh";
 
 import { HistoryFilterChip } from "@/components/rides/history-filter-chip";
 import { TripHistoryItem } from "@/components/rides/trip-history-item";
@@ -56,22 +57,28 @@ export default function TripHistoryScreen() {
   const [sort, setSort] = useState<Sort>("Newest");
   const [status, setStatus] = useState<Status>("All");
 
+  const load = useCallback(async () => {
+    try {
+      const rows = await listDriverRides();
+      setRides(rows);
+    } catch {
+      // keep current list
+    }
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      listDriverRides()
-        .then((rows) => {
-          if (active) setRides(rows);
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (active) setLoading(false);
-        });
+      load().finally(() => {
+        if (active) setLoading(false);
+      });
       return () => {
         active = false;
       };
-    }, []),
+    }, [load]),
   );
+
+  const { refreshing, onRefresh } = usePullRefresh(load);
 
   // Apply status + date-range filters, then sort, then map to row view-models.
   const entries = useMemo<TripHistoryEntry[]>(() => {
@@ -151,7 +158,10 @@ export default function TripHistoryScreen() {
       ) : (
         <ScrollView
           contentContainerStyle={styles.listWrap}
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+          }>
           {entries.map((entry, i) => (
             <Fragment key={entry.id}>
               <TripHistoryItem entry={entry} onPress={() => handleItemPress(entry)} />

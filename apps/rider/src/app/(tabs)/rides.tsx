@@ -1,11 +1,12 @@
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Fragment, useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { listMyRides, type Ride as DbRide } from '@shedrives/api';
 import { EmptyState } from '@shedrives/ui/components/ui/empty-state';
+import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 import { FilterChips, type RideFilter } from '@/components/rides/filter-chips';
 import { RideCard, type Ride } from '@/components/rides/ride-card';
 import { TabsHeader } from '@/components/shared/tabs-header';
@@ -59,23 +60,29 @@ export default function RidesScreen() {
   const [rides, setRides] = useState<RideWithSection[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const load = useCallback(async () => {
+    try {
+      const rows = await listMyRides();
+      setRides(rows.map(toRideWithSection));
+    } catch {
+      // keep whatever's already shown
+    }
+  }, []);
+
   // Reload on focus so a ride just completed/cancelled shows up.
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      listMyRides()
-        .then((rows) => {
-          if (active) setRides(rows.map(toRideWithSection));
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (active) setLoading(false);
-        });
+      load().finally(() => {
+        if (active) setLoading(false);
+      });
       return () => {
         active = false;
       };
-    }, []),
+    }, [load]),
   );
+
+  const { refreshing, onRefresh } = usePullRefresh(load);
 
   const filtered = useMemo(() => {
     if (filter === 'all') return rides;
@@ -109,7 +116,10 @@ export default function RidesScreen() {
 
       <ScrollView
         contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+        }>
         {loading ? (
           <View style={styles.empty}>
             <ActivityIndicator size="large" color={Colors.primary} />
@@ -174,15 +184,10 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: '#f0f0f0',
+    backgroundColor: Colors.cardBorder,
   },
   empty: {
     paddingTop: Spacing.xxxl,
     alignItems: 'center',
-  },
-  emptyText: {
-    fontFamily: Fonts.regular,
-    fontSize: 14,
-    color: Colors.mutedText,
   },
 });

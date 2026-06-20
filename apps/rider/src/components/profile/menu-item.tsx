@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Radius, Shadows, Spacing } from '@shedrives/ui/constants/theme';
 import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
 
 type Props = {
@@ -43,7 +43,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: '#f0e6eb',
+    borderColor: Colors.cardBorder,
+    ...Shadows.card,
   },
   iconCircle: {
     width: 40,

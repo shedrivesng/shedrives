@@ -3,7 +3,7 @@ import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 
 import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Radius, Shadows, Spacing } from '@shedrives/ui/constants/theme';
 
 import { formatNaira, regionForRide, type ScheduledRide } from '@/data/scheduled-rides';
 
@@ -102,13 +102,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: Radius.lg,
     borderWidth: 1,
-    borderColor: '#f0e6eb',
+    borderColor: Colors.cardBorder,
     padding: Spacing.lg,
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 8,
-    elevation: 2,
+    ...Shadows.card,
   },
   pressable: {
     gap: Spacing.lg,

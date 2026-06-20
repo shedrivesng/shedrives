@@ -1,14 +1,15 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { useToast } from '@shedrives/ui/components/shared/toast';
 import { EmptyState } from '@shedrives/ui/components/ui/empty-state';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
+import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 
 import { ConfirmRideSheet } from '@/components/rides/confirm-ride-sheet';
 import { ScheduledRideCard } from '@/components/rides/scheduled-ride-card';
@@ -27,22 +28,27 @@ export default function ScheduledRidesScreen() {
   const [error, setError] = useState<string | null>(null);
   const { show } = useToast();
 
+  const load = useCallback(async () => {
+    try {
+      const data = await getScheduledRides();
+      setRides(data);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load scheduled rides.');
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-    getScheduledRides()
-      .then((data) => {
-        if (active) setRides(data);
-      })
-      .catch((e) => {
-        if (active) setError(e instanceof Error ? e.message : 'Could not load scheduled rides.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    load().finally(() => {
+      if (active) setLoading(false);
+    });
     return () => {
       active = false;
     };
-  }, []);
+  }, [load]);
+
+  const { refreshing, onRefresh } = usePullRefresh(load);
 
   // Tap an inactive chip to sort ascending; tap the active one to flip direction.
   const toggleSort = (key: SortKey) => {
@@ -139,7 +145,10 @@ export default function ScheduledRidesScreen() {
       ) : (
         <ScrollView
           contentContainerStyle={styles.list}
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+          }>
           {groups.map(([day, dayRides]) => (
             <View key={day} style={styles.group}>
               <Text style={styles.groupTitle}>{day}</Text>

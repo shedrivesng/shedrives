@@ -1,14 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getDriverRatingSummary, type DriverRatingReview, type DriverRatingSummary } from '@shedrives/api';
 import { EmptyState } from '@shedrives/ui/components/ui/empty-state';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 
 const STAR_COLOR = '#f5a623';
 
@@ -36,22 +37,27 @@ export default function StarRatingScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const load = useCallback(async () => {
+    try {
+      const s = await getDriverRatingSummary();
+      setSummary(s);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load your ratings.');
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-    getDriverRatingSummary()
-      .then((s) => {
-        if (active) setSummary(s);
-      })
-      .catch((e) => {
-        if (active) setError(e instanceof Error ? e.message : 'Failed to load your ratings.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    load().finally(() => {
+      if (active) setLoading(false);
+    });
     return () => {
       active = false;
     };
-  }, []);
+  }, [load]);
+
+  const { refreshing, onRefresh } = usePullRefresh(load);
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
@@ -73,7 +79,12 @@ export default function StarRatingScreen() {
           body="Ratings from riders will appear here after you complete trips."
         />
       ) : (
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+          }>
           {/* Average */}
           <View style={styles.summaryBlock}>
             <Text style={styles.average}>{summary.average.toFixed(2)}</Text>

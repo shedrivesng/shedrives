@@ -26,6 +26,7 @@ import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 import { useEmailVerification } from '@shedrives/ui/lib/email-verification';
+import { TrustedContactsSection } from '@/components/profile/trusted-contacts-section';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -48,9 +49,6 @@ export default function PersonalInfoScreen() {
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [nin, setNin] = useState('');
-  const [kinName, setKinName] = useState('');
-  const [kinPhone, setKinPhone] = useState('');
-  const [kinRelationship, setKinRelationship] = useState('');
 
   // Copy a profile's values into the editable field state.
   const applyProfile = useCallback(
@@ -60,9 +58,6 @@ export default function PersonalInfoScreen() {
       setPhone(p.phone ?? '');
       setAddress(p.home_address ?? '');
       setNin(p.nin ?? '');
-      setKinName(p.next_of_kin_name ?? '');
-      setKinPhone(p.next_of_kin_phone ?? '');
-      setKinRelationship(p.next_of_kin_relationship ?? '');
       const e = p.email ?? '';
       setEmailDraft(e);
       if (e && e !== email) setEmail(e);
@@ -102,10 +97,7 @@ export default function PersonalInfoScreen() {
     name.trim().length >= 2 &&
     EMAIL_RE.test(emailDraft.trim()) &&
     address.trim().length >= 3 &&
-    nin.trim().length === 11 &&
-    kinName.trim().length >= 2 &&
-    kinPhone.trim().length >= 5 &&
-    kinRelationship.trim().length >= 2;
+    nin.trim().length === 11;
 
   const startEdit = () => {
     setSaveError(null);
@@ -128,9 +120,6 @@ export default function PersonalInfoScreen() {
         email: nextEmail,
         home_address: address.trim(),
         nin: nin.trim(),
-        next_of_kin_name: kinName.trim(),
-        next_of_kin_phone: kinPhone.trim(),
-        next_of_kin_relationship: kinRelationship.trim(),
         ...(emailChanged ? { email_verified: false } : {}),
       });
 
@@ -142,9 +131,6 @@ export default function PersonalInfoScreen() {
               email: nextEmail,
               home_address: address.trim(),
               nin: nin.trim(),
-              next_of_kin_name: kinName.trim(),
-              next_of_kin_phone: kinPhone.trim(),
-              next_of_kin_relationship: kinRelationship.trim(),
               email_verified: emailChanged ? false : prev.email_verified,
             }
           : prev,
@@ -286,33 +272,9 @@ export default function PersonalInfoScreen() {
               )}
             </View>
 
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Emergency Contacts</Text>
-
-              {editing ? (
-                <TextField label="Full Name" value={kinName} onChangeText={setKinName} autoCapitalize="words" />
-              ) : (
-                <InfoRow label="Full Name" value={kinName} />
-              )}
-
-              {editing ? (
-                <TextField label="Phone Number" value={kinPhone} onChangeText={setKinPhone} keyboardType="phone-pad" />
-              ) : (
-                <InfoRow label="Phone Number" value={kinPhone} />
-              )}
-
-              {editing ? (
-                <TextField
-                  label="Relationship"
-                  value={kinRelationship}
-                  onChangeText={setKinRelationship}
-                  autoCapitalize="words"
-                  placeholder="e.g. Sister, Mother, Friend"
-                />
-              ) : (
-                <InfoRow label="Relationship" value={kinRelationship} />
-              )}
-            </View>
+            {/* Trusted contacts managed inline (the trusted_contacts table is the
+                single source of truth — migration 0034). */}
+            <TrustedContactsSection />
           </ScrollView>
         </KeyboardAvoidingView>
       )}

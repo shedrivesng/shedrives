@@ -23,6 +23,7 @@ import { useEmailVerification } from '@shedrives/ui/lib/email-verification';
 
 import { TabsHeader } from '@/components/shared/tabs-header';
 
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function PersonalInfoScreen() {
@@ -45,9 +46,6 @@ export default function PersonalInfoScreen() {
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [nin, setNin] = useState('');
-  const [kinName, setKinName] = useState('');
-  const [kinPhone, setKinPhone] = useState('');
-  const [kinRelationship, setKinRelationship] = useState('');
 
   // Copy a profile's values into the editable field state.
   const applyProfile = useCallback(
@@ -57,9 +55,6 @@ export default function PersonalInfoScreen() {
       setPhone(p.phone ?? '');
       setAddress(p.home_address ?? '');
       setNin(p.nin ?? '');
-      setKinName(p.next_of_kin_name ?? '');
-      setKinPhone(p.next_of_kin_phone ?? '');
-      setKinRelationship(p.next_of_kin_relationship ?? '');
       const e = p.email ?? '';
       setEmailDraft(e);
       // Seed the shared email-verification state from the DB.
@@ -100,10 +95,7 @@ export default function PersonalInfoScreen() {
     name.trim().length >= 2 &&
     EMAIL_RE.test(emailDraft.trim()) &&
     address.trim().length >= 3 &&
-    nin.trim().length === 11 &&
-    kinName.trim().length >= 2 &&
-    kinPhone.trim().length >= 5 &&
-    kinRelationship.trim().length >= 2;
+    nin.trim().length === 11;
 
   const startEdit = () => {
     setSaveError(null);
@@ -124,9 +116,6 @@ export default function PersonalInfoScreen() {
         email: nextEmail,
         home_address: address.trim(),
         nin: nin.trim(),
-        next_of_kin_name: kinName.trim(),
-        next_of_kin_phone: kinPhone.trim(),
-        next_of_kin_relationship: kinRelationship.trim(),
         ...(emailChanged ? { email_verified: false } : {}),
       });
       // Reflect the saved values locally + in the shared email state.
@@ -138,9 +127,6 @@ export default function PersonalInfoScreen() {
               email: nextEmail,
               home_address: address.trim(),
               nin: nin.trim(),
-              next_of_kin_name: kinName.trim(),
-              next_of_kin_phone: kinPhone.trim(),
-              next_of_kin_relationship: kinRelationship.trim(),
               email_verified: emailChanged ? false : prev.email_verified,
             }
           : prev,
@@ -305,34 +291,6 @@ export default function PersonalInfoScreen() {
               />
             ) : (
               <InfoRow label="NIN" value={nin} />
-            )}
-          </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Next of kin</Text>
-
-            {editing ? (
-              <TextField label="Full Name" value={kinName} onChangeText={setKinName} autoCapitalize="words" />
-            ) : (
-              <InfoRow label="Full Name" value={kinName} />
-            )}
-
-            {editing ? (
-              <TextField label="Phone Number" value={kinPhone} onChangeText={setKinPhone} keyboardType="phone-pad" />
-            ) : (
-              <InfoRow label="Phone Number" value={kinPhone} />
-            )}
-
-            {editing ? (
-              <TextField
-                label="Relationship"
-                value={kinRelationship}
-                onChangeText={setKinRelationship}
-                autoCapitalize="words"
-                placeholder="e.g. Sister, Mother, Friend"
-              />
-            ) : (
-              <InfoRow label="Relationship" value={kinRelationship} />
             )}
           </View>
         </ScrollView>

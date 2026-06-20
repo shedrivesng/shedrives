@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,7 +23,8 @@ import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { TabsHeader } from '@/components/shared/tabs-header';
 import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Radius, Shadows, Spacing } from '@shedrives/ui/constants/theme';
+import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 import { resolvePlace, searchPlaces, type PlaceSuggestion } from '@/lib/location';
 import { type SavedPlace } from '@/data/profile';
 
@@ -81,24 +83,29 @@ export default function SavedPlacesScreen() {
     return () => clearTimeout(handle);
   }, [addrQuery, picked]);
 
-  // Load the user's saved places on mount. The stored rows have no icon column,
-  // so we derive the icon from the label here.
+  // Load the user's saved places. The stored rows have no icon column, so we
+  // derive the icon from the label here.
+  const load = useCallback(async () => {
+    try {
+      const rows = await listSavedPlaces();
+      setPlaces(rows.map((r) => ({ ...r, icon: pickIcon(r.label) })));
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load your saved places.');
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-    (async () => {
-      try {
-        const rows = await listSavedPlaces();
-        if (active) setPlaces(rows.map((r) => ({ ...r, icon: pickIcon(r.label) })));
-      } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : 'Failed to load your saved places.');
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
+    load().finally(() => {
+      if (active) setLoading(false);
+    });
     return () => {
       active = false;
     };
-  }, []);
+  }, [load]);
+
+  const { refreshing, onRefresh } = usePullRefresh(load);
 
   const closeModal = () => {
     setModalOpen(false);
@@ -161,7 +168,10 @@ export default function SavedPlacesScreen() {
 
       <ScrollView
         contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+        }>
         <Text style={styles.intro}>
           Save the places you visit often so you can book a ride in seconds.
         </Text>
@@ -207,7 +217,6 @@ export default function SavedPlacesScreen() {
         <PrimaryButton
           label="Add Saved Place"
           onPress={() => setModalOpen(true)}
-          trailingIcon={<Ionicons name="add" size={20} color={Colors.white} />}
         />
       </View>
 
@@ -358,7 +367,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: '#f0e6eb',
+    borderColor: Colors.cardBorder,
+    ...Shadows.card,
   },
   iconCircle: {
     width: 40,
@@ -394,7 +404,7 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.md,
     paddingBottom: Spacing.md,
     borderTopWidth: 1,
-    borderTopColor: '#f3e6ed',
+    borderTopColor: Colors.cardBorder,
     backgroundColor: Colors.white,
   },
   modalBackdrop: {
@@ -476,7 +486,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: '#f3f0f1',
+    borderBottomColor: Colors.cardBorder,
   },
   suggestionText: {
     flex: 1,

@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -10,6 +10,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,6 +23,7 @@ import { createComplaint, getRide, type Ride as DbRide } from '@shedrives/api';
 import { TabsHeader } from '@/components/shared/tabs-header';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 
 function formatNaira(amount: number): string {
   return `₦${amount.toLocaleString('en-NG')}`;
@@ -45,20 +47,26 @@ export default function RideDetailsScreen() {
   const [complaint, setComplaint] = useState('');
   const [sending, setSending] = useState(false);
 
+  const load = useCallback(async () => {
+    try {
+      const r = await getRide(id);
+      setRide(r);
+    } catch {
+      // keep current ride
+    }
+  }, [id]);
+
   useEffect(() => {
     let active = true;
-    getRide(id)
-      .then((r) => {
-        if (active) setRide(r);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    load().finally(() => {
+      if (active) setLoading(false);
+    });
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [load]);
+
+  const { refreshing, onRefresh } = usePullRefresh(load);
 
   const rebook = () => {
     if (!ride) return;
@@ -138,7 +146,10 @@ export default function RideDetailsScreen() {
 
       <ScrollView
         contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+        }>
         <View style={styles.driverCard}>
           {ride.driver_avatar_url ? (
             <Image source={{ uri: ride.driver_avatar_url }} style={styles.avatar} contentFit="cover" />
@@ -221,7 +232,6 @@ export default function RideDetailsScreen() {
           <PrimaryButton
             label="Rebook this ride"
             onPress={rebook}
-            trailingIcon={<Ionicons name="repeat" size={18} color={Colors.white} />}
           />
           <Pressable onPress={() => setHelpOpen(true)} hitSlop={6} style={styles.helpLink}>
             <Ionicons name="help-buoy-outline" size={16} color={Colors.primary} />

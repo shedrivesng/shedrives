@@ -15,12 +15,14 @@ import {
   type Ride,
 } from '@shedrives/api';
 import { MapBackground } from '@shedrives/ui/components/map/map-background';
+import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import { EndRideModal } from '@/components/rides/end-ride-modal';
 import { formatClock, smoothSpeed } from '@/lib/fare';
 import { haversineKm, type LatLng } from '@/lib/location';
 import { useGpsSpeedKmh } from '@/lib/use-trip-speed';
+import { useRiderCancelWatch } from '@/lib/use-rider-cancel-watch';
 
 export default function ActiveRideScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -52,12 +54,24 @@ export default function ActiveRideScreen() {
   // The tier's per-minute rate, locked onto the ride at booking (fallback by id).
   const perMinute = ride?.rate_per_min ?? ratePerMinuteFor(ride?.ride_type);
 
+  const toast = useToast();
+
   useEffect(() => {
     if (!id) return;
     getRide(id)
       .then((r) => setRide(r))
       .catch(() => {});
   }, [id]);
+
+  // If the rider cancels mid-trip, drop the driver back to home with a heads-up
+  // rather than leaving them on a dead fare meter.
+  useRiderCancelWatch(
+    id,
+    useCallback(() => {
+      router.replace('/(tabs)/home');
+      toast.show({ message: 'The rider cancelled this ride.', tone: 'info' });
+    }, [toast]),
+  );
 
   // Interpolated trip position at elapsed second `t` — drives both the car pin
   // and the simulated speed the meter falls back to when GPS is flat.
@@ -133,9 +147,6 @@ export default function ActiveRideScreen() {
     });
   };
 
-  // Rate shown in the pill — halved while in slow traffic.
-  const shownRate = inTraffic ? Math.round(perMinute * 0.5) : perMinute;
-
   // Car pin position, re-derived from the elapsed seconds each render.
   const carCoord = posAt(seconds);
 
@@ -180,7 +191,9 @@ export default function ActiveRideScreen() {
         ) : null}
       </SafeAreaView>
 
-      {/* Live fare panel */}
+      {/* Trip panel — route + elapsed only. The fare is metered in the
+          background (used for the final amount at completion) but intentionally
+          NOT shown during the trip (client ask: just the map + directions). */}
       <SafeAreaView edges={['bottom']} style={styles.bottomWrap}>
         <View style={styles.fareCard}>
           <View style={styles.routeRow}>
@@ -199,11 +212,6 @@ export default function ActiveRideScreen() {
                 <Text style={styles.routeText} numberOfLines={1}>{dropoff}</Text>
               </View>
             </View>
-            <View style={[styles.ratePill, inTraffic && styles.ratePillTraffic]}>
-              <Text style={[styles.rateText, inTraffic && styles.rateTextTraffic]}>
-                ₦{shownRate}/min
-              </Text>
-            </View>
           </View>
 
           <View style={styles.fareRow}>
@@ -211,26 +219,6 @@ export default function ActiveRideScreen() {
               <Text style={styles.fareLabel}>Elapsed</Text>
               <Text style={styles.fareValue}>{formatClock(seconds)}</Text>
             </View>
-            <View style={styles.divider} />
-            <View style={styles.fareItem}>
-              <Text style={styles.fareLabel}>Fare so far</Text>
-              <Text style={[styles.fareValue, styles.fareAmount]}>
-                ₦{fare.toLocaleString()}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.fareNoteRow}>
-            <Ionicons
-              name={inTraffic ? 'car' : 'information-circle-outline'}
-              size={14}
-              color={inTraffic ? Colors.warning : Colors.mutedText}
-            />
-            <Text style={styles.fareNote}>
-              {inTraffic
-                ? 'Slow traffic detected (below 15 km/h) — billing at half rate.'
-                : 'Time-based fare. Any stretch below 15 km/h is billed at half rate automatically.'}
-            </Text>
           </View>
         </View>
       </SafeAreaView>

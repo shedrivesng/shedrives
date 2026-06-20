@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams, useNavigation, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -17,12 +17,13 @@ import {
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getRide, ratePerMinuteFor, supabase, type Ride } from '@shedrives/api';
+import { cancelRide, getRide, supabase, type Ride } from '@shedrives/api';
 import { PulseMarker } from '@shedrives/ui/components/map/pulse-marker';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Radius, Shadows, Spacing } from '@shedrives/ui/constants/theme';
 import { haversineKm } from '@/lib/fare';
 import { getRoute, type LatLng } from '@/lib/location';
+import { riderRideRedirect } from '@/lib/ride-routing';
 import { useLiveLocation } from '@/lib/use-live-location';
 
 const PH_REGION = {
@@ -49,6 +50,23 @@ export default function RideTrackingScreen() {
 
   const [ride, setRide] = useState<Ride | null>(null);
   const [cancelVisible, setCancelVisible] = useState(false);
+  const navigation = useNavigation();
+  // Latest ride status, read synchronously by the abandon-cancel listener below.
+  const statusRef = useRef<Ride['status'] | null>(null);
+  // Whether this screen is the one currently on top. A ride screen left mounted
+  // in the stack (e.g. the rider pushed the cancel-ride survey over it, then
+  // navigated elsewhere) must NOT issue redirects — otherwise its safety poll /
+  // realtime sub would yank the rider back to home "after some seconds" wherever
+  // they are once the ride hits a terminal status. Only redirect while focused.
+  const focusedRef = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      focusedRef.current = true;
+      return () => {
+        focusedRef.current = false;
+      };
+    }, []),
+  );
   const [now, setNow] = useState(Date.now());
   const [route, setRoute] = useState<LatLng[] | null>(null);
   const mapRef = useRef<MapView>(null);
@@ -107,9 +125,8 @@ export default function RideTrackingScreen() {
   }, [route, live?.latitude, live?.longitude, pickupLat, pickupLng, dropoffLat, dropoffLng]);
 
   // While the trip is running, tick once a second so the rider sees a live
-  // running fare (elapsed minutes × the rate locked in at booking). This is an
-  // upper-bound estimate — the driver's meter halves any slow-traffic stretch,
-  // so the final fare on the summary may be a little lower.
+  // elapsed timer. The fare is intentionally NOT shown during the trip (client
+  // ask) — it appears only on the ride summary at the end.
   useEffect(() => {
     if (!inProgress) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -118,8 +135,6 @@ export default function RideTrackingScreen() {
 
   const startedMs = ride?.started_at ? Date.parse(ride.started_at) : null;
   const elapsedSec = startedMs ? Math.max(0, Math.floor((now - startedMs) / 1000)) : 0;
-  const perMinute = ride?.rate_per_min ?? ratePerMinuteFor(ride?.ride_type);
-  const liveFare = Math.round((elapsedSec / 60) * perMinute);
 
   // Keep the map centered (zoomed in) on the rider as they move.
   useEffect(() => {
@@ -138,21 +153,16 @@ export default function RideTrackingScreen() {
 
     const apply = (r: Ride) => {
       if (!active) return;
+      statusRef.current = r.status;
       setRide(r);
-      if (r.status === 'completed') {
-        router.replace({
-          pathname: '/ride-summary',
-          params: {
-            rideId: r.id,
-            driverId: r.driver_id ?? '',
-            rideTypeId: r.ride_type ?? '',
-            fare: String(r.fare ?? params.fare ?? ''),
-            driverName: r.driver_name ?? '',
-          },
-        } as Href);
-      } else if (r.status === 'cancelled') {
-        router.replace('/(tabs)/home' as Href);
-      }
+      // Keep the rider pinned to the right screen for the ride's status: once a
+      // driver confirms they go to chat, once the trip starts they're on this
+      // map, and on completion/cancel they're routed out. Tracking covers the
+      // 'requested' (finding) and 'in_progress' states, so we only redirect away.
+      // Guarded by focus so a backgrounded copy of this screen (left in the
+      // stack) can't navigate the rider away from wherever they actually are.
+      const redirect = riderRideRedirect(r, 'tracking');
+      if (redirect && focusedRef.current) router.replace(redirect);
     };
 
     getRide(rideId)
@@ -207,6 +217,20 @@ export default function RideTrackingScreen() {
     router.push({ pathname: '/cancel-ride', params: { rideId } } as Href);
   };
 
+  // If the rider leaves this screen while we're still finding a driver (no one
+  // has accepted yet), cancel the open request so it never reaches a driver —
+  // an abandoned booking shouldn't sit in the drivers' Requests tab. The
+  // status-driven redirects (accepted→chat, completed→summary, cancelled→home)
+  // all fire at non-'requested' statuses, so they won't trip this.
+  useEffect(() => {
+    const unsub = navigation.addListener('beforeRemove', () => {
+      if (statusRef.current === 'requested' && rideId) {
+        cancelRide(rideId).catch(() => {});
+      }
+    });
+    return unsub;
+  }, [navigation, rideId]);
+
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
@@ -257,8 +281,10 @@ export default function RideTrackingScreen() {
                 </Text>
               </>
             ) : inProgress ? (
-              // Trip-in-progress state — live running fare, no End button (only
-              // the driver ends the trip); message/call stay reachable.
+              // Trip-in-progress state — map + live status only, no fare (client
+              // ask: the running fare is hidden during the trip; the rider sees
+              // the final fare on the summary). No End button (only the driver
+              // ends the trip); message/call stay reachable.
               <>
                 <View style={styles.arrivalBlock}>
                   <View style={styles.progressTitleRow}>
@@ -273,18 +299,7 @@ export default function RideTrackingScreen() {
                     <Text style={styles.fareLabel}>Elapsed</Text>
                     <Text style={styles.fareValue}>{formatClock(elapsedSec)}</Text>
                   </View>
-                  <View style={styles.fareDivider} />
-                  <View style={styles.fareItem}>
-                    <Text style={styles.fareLabel}>Fare so far</Text>
-                    <Text style={[styles.fareValue, styles.fareAmount]}>
-                      ₦{liveFare.toLocaleString()}
-                    </Text>
-                  </View>
                 </View>
-                <Text style={styles.fareNote}>
-                  Estimate at ₦{perMinute}/min. Any stretch in slow traffic (below 15 km/h) is
-                  billed at half rate, so your final fare may be lower.
-                </Text>
               </>
             ) : (
               <>
@@ -533,7 +548,8 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg,
     backgroundColor: Colors.white,
     borderWidth: 1,
-    borderColor: '#f0e6eb',
+    borderColor: Colors.cardBorder,
+    ...Shadows.card,
   },
   avatar: {
     width: 56,

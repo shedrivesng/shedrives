@@ -5,7 +5,7 @@ import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
@@ -21,6 +21,7 @@ import { useToast } from "@shedrives/ui/components/shared/toast";
 import { EmptyState } from "@shedrives/ui/components/ui/empty-state";
 import { PrimaryButton } from "@shedrives/ui/components/ui/primary-button";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
+import { usePullRefresh } from "@shedrives/ui/lib/use-pull-refresh";
 
 const BRAND_LABELS: Record<string, string> = {
   visa: "Visa",
@@ -35,30 +36,31 @@ export default function ManagePaymentScreen() {
   const [loading, setLoading] = useState(true);
   const [replacing, setReplacing] = useState(false);
 
-  const load = useCallback(() => {
-    let active = true;
-    setLoading(true);
-    Promise.all([getPaymentInstrument(), getMySubscription()])
-      .then(([inst, sub]) => {
-        if (!active) return;
-        setInstrument(inst);
-        setSubscription(sub);
-      })
-      .catch(() => {
-        if (active) {
-          setInstrument(null);
-          setSubscription(null);
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+  const reload = useCallback(async () => {
+    try {
+      const [inst, sub] = await Promise.all([getPaymentInstrument(), getMySubscription()]);
+      setInstrument(inst);
+      setSubscription(sub);
+    } catch {
+      setInstrument(null);
+      setSubscription(null);
+    }
   }, []);
 
-  useFocusEffect(load);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      setLoading(true);
+      reload().finally(() => {
+        if (active) setLoading(false);
+      });
+      return () => {
+        active = false;
+      };
+    }, [reload]),
+  );
+
+  const { refreshing, onRefresh } = usePullRefresh(reload);
 
   const isDD = instrument?.type === "direct_debit";
 
@@ -138,7 +140,10 @@ export default function ManagePaymentScreen() {
       ) : (
         <ScrollView
           contentContainerStyle={styles.scroll}
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+          }>
           <Text style={styles.intro}>
             Your subscription auto-renews from this {isDD ? "bank account" : "card"}.
             Replacing renews your current plan now and saves the new{" "}

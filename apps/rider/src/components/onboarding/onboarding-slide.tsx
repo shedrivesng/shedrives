@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { ImageSourcePropType } from 'react-native';
@@ -34,7 +33,6 @@ export function OnboardingSlide({ image, title, description, ctaLabel = 'Next', 
         <PrimaryButton
           label={ctaLabel}
           onPress={onCta}
-          trailingIcon={<Ionicons name="arrow-forward" size={18} color={Colors.white} />}
         />
       </View>
     </View>

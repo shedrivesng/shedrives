@@ -1,24 +1,10 @@
-import { router } from 'expo-router';
+import { View } from 'react-native';
 
-import { getSession } from '@shedrives/api';
-import { AnimatedSplash } from '@shedrives/ui/components/shared/animated-splash';
+import { Colors } from '@shedrives/ui/constants/theme';
 
-export default function SplashScreen() {
-  // When the splash animation ends, send returning (signed-in) users straight
-  // into the app; everyone else starts at onboarding.
-  const handleFinish = async () => {
-    try {
-      const session = await getSession();
-      router.replace(session ? '/home' : '/onboarding');
-    } catch {
-      router.replace('/onboarding');
-    }
-  };
-
-  return (
-    <AnimatedSplash
-      logo={require('@/assets/images/logo-bw.png')}
-      onFinish={handleFinish}
-    />
-  );
+// Transient initial route. The animated splash overlay (in _layout) sits on top
+// and handles the session check + navigation, so this only needs to match the
+// brand colour underneath while that runs.
+export default function Index() {
+  return <View style={{ flex: 1, backgroundColor: Colors.primary }} />;
 }

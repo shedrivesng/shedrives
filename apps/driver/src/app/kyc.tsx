@@ -17,8 +17,9 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { saveDriverKyc } from "@shedrives/api";
+import { saveDriverKyc, verifyNin } from "@shedrives/api";
 import { TextField } from "@shedrives/ui/components/auth/text-field";
+import { AddressAutocomplete } from "@shedrives/ui/components/shared/address-autocomplete";
 import { PrimaryButton } from "@shedrives/ui/components/ui/primary-button";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
@@ -26,7 +27,7 @@ import { FileUpload } from "@/components/auth/file-upload";
 import { MultiFileUpload } from "@/components/auth/multi-file-upload";
 import { Dropdown } from "@/components/shared/dropdown";
 import { readUpload, readUploads } from "@/lib/files";
-import { vehicleData, vehicleColors, vehicleYears } from "../data/onboarding";
+import { vehicleColors, vehicleData, vehicleYears } from "../data/onboarding";
 
 type ViewSheetData = {
   uri: string;
@@ -64,6 +65,39 @@ function dobToISO(dob: string): string | null {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+const MIN_AGE = 18;
+const MAX_AGE = 80;
+
+// Validate the DD/MM/YYYY date of birth and enforce an 18–80 age range (no
+// minors, plus a sane upper bound). Returns an error message, or null if valid.
+function dobAgeError(dob: string): string | null {
+  const m = dob.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!m) return "Enter your date of birth as DD/MM/YYYY.";
+  const dd = Number(m[1]);
+  const mm = Number(m[2]);
+  const yyyy = Number(m[3]);
+  const date = new Date(yyyy, mm - 1, dd);
+  // JS rolls impossible dates over (e.g. 31/02 → 03/03), so compare back.
+  if (
+    date.getFullYear() !== yyyy ||
+    date.getMonth() !== mm - 1 ||
+    date.getDate() !== dd
+  ) {
+    return "Enter a valid date of birth.";
+  }
+  const today = new Date();
+  let age = today.getFullYear() - yyyy;
+  const hadBirthday =
+    today.getMonth() > mm - 1 ||
+    (today.getMonth() === mm - 1 && today.getDate() >= dd);
+  if (!hadBirthday) age -= 1;
+  if (age < MIN_AGE)
+    return `You must be at least ${MIN_AGE} to drive with SheDrives.`;
+  if (age > MAX_AGE)
+    return `Please enter a valid date of birth (age ${MIN_AGE}–${MAX_AGE}).`;
+  return null;
+}
+
 export default function KycScreen() {
   const [step, setStep] = useState<2 | 3 | 4>(2);
 
@@ -73,6 +107,10 @@ export default function KycScreen() {
   const [lastName, setLastName] = useState("");
   const [dob, setDob] = useState("");
   const [gender, setGender] = useState("");
+  const [address, setAddress] = useState("");
+  const [nin, setNin] = useState("");
+  const [verifyingNin, setVerifyingNin] = useState(false);
+  const [step2Error, setStep2Error] = useState<string | null>(null);
 
   // Driver Info (step 3)
   const [licenseNumber, setLicenseNumber] = useState("");
@@ -109,9 +147,44 @@ export default function KycScreen() {
     else router.back();
   };
 
-  const handleNext = () => {
-    if (step === 2) setStep(3);
-    else if (step === 3) setStep(4);
+  const handleNext = async () => {
+    if (step === 2) {
+      // Verify the NIN with the identity provider and confirm the official name
+      // matches what they entered before letting them continue.
+      if (verifyingNin) return;
+      setStep2Error(null);
+      setVerifyingNin(true);
+      try {
+        const result = await verifyNin(
+          nin.trim(),
+          `${firstName.trim()} ${lastName.trim()}`,
+        );
+        if (!result.verified) {
+          setStep2Error(
+            result.reason ??
+              "We could not verify that NIN. Please check and try again later.",
+          );
+          return;
+        }
+        if (!result.matched) {
+          setStep2Error(
+            result.reason ??
+              "The name on this NIN does not match the name you entered. Please use your own NIN.",
+          );
+          return;
+        }
+      } catch (e) {
+        setStep2Error(
+          e instanceof Error
+            ? e.message
+            : "Could not verify your NIN. Please try again later.",
+        );
+        return;
+      } finally {
+        setVerifyingNin(false);
+      }
+      setStep(3);
+    } else if (step === 3) setStep(4);
     else handleSubmit();
   };
 
@@ -137,6 +210,8 @@ export default function KycScreen() {
         lastName: lastName.trim(),
         dateOfBirth: dobToISO(dob),
         gender: gender || null,
+        homeAddress: address.trim(),
+        nin: nin.trim(),
         licenseNumber: licenseNumber.trim(),
         profilePhoto: photo,
         licenseFront: front,
@@ -158,13 +233,20 @@ export default function KycScreen() {
       setSubmitting(false);
       Alert.alert(
         "Could not submit",
-        e instanceof Error ? e.message : "Something went wrong. Please try again.",
+        e instanceof Error
+          ? e.message
+          : "Something went wrong. Please try again.",
       );
     }
   };
 
+  const dobErr = dobAgeError(dob);
   const isStep2Valid =
-    firstName.trim().length > 0 && lastName.trim().length > 0;
+    firstName.trim().length > 0 &&
+    lastName.trim().length > 0 &&
+    dobErr === null &&
+    address.trim().length >= 3 &&
+    nin.trim().length === 11;
   const isStep3Valid =
     licenseNumber.trim().length > 0 &&
     !!profilePhoto &&
@@ -271,12 +353,18 @@ export default function KycScreen() {
 
                 <TextField
                   label="Date of Birth"
+                  required
                   value={dob}
                   onChangeText={(t) => setDob(formatDob(t))}
                   placeholder="DD/MM/YYYY"
                   keyboardType="number-pad"
                   maxLength={10}
                 />
+                {dob.length > 0 && dobErr ? (
+                  <Text style={[styles.helperText, { color: Colors.danger }]}>
+                    {dobErr}
+                  </Text>
+                ) : null}
 
                 <View style={styles.fieldWrapper}>
                   <Text style={styles.fieldLabel}>Gender</Text>
@@ -287,6 +375,38 @@ export default function KycScreen() {
                     placeholder="Select gender"
                   />
                 </View>
+
+                <AddressAutocomplete
+                  label="Home Address"
+                  required
+                  value={address}
+                  onChangeText={setAddress}
+                  placeholder="Enter address"
+                  autoCapitalize="words"
+                />
+
+                <TextField
+                  label="National Identification Number (NIN)"
+                  required
+                  value={nin}
+                  onChangeText={(t) =>
+                    setNin(t.replace(/\D/g, "").slice(0, 11))
+                  }
+                  placeholder="12345678901"
+                  keyboardType="number-pad"
+                  maxLength={11}
+                />
+                <Text style={styles.helperText}>
+                  Your 11-digit NIN is found on your National ID card,
+                  Voter&apos;s card, or NIMC slip. We verify it matches your
+                  name.
+                </Text>
+
+                {step2Error ? (
+                  <Text style={[styles.helperText, { color: Colors.danger }]}>
+                    {step2Error}
+                  </Text>
+                ) : null}
               </View>
             )}
 
@@ -334,7 +454,7 @@ export default function KycScreen() {
                     onChange={setProfilePhoto}
                     showRemove={false}
                   /> */}
-                   <FileUpload
+                  <FileUpload
                     variant="compact"
                     value={profilePhoto}
                     onChange={setProfilePhoto}
@@ -437,9 +557,10 @@ export default function KycScreen() {
                       onChange={setModel}
                       // placeholder="Select model"
                     />
-                     <Text style={styles.helperText}>
-                    If you don't know your vehicle model from the list then let us know at info@shedrives.ng
-                  </Text>
+                    <Text style={styles.helperText}>
+                      If you don't know your vehicle model from the list then
+                      let us know at info@shedrives.ng
+                    </Text>
                   </View>
                 ) : null}
 
@@ -485,7 +606,7 @@ export default function KycScreen() {
                     <Text style={styles.asterisk}>*</Text>
                   </Text>
                   <Text style={styles.helperText}>
-                    Provide a clear interior photo of your vehicle. Visit {" "}
+                    Provide a clear interior photo of your vehicle. Visit{" "}
                     <Text style={styles.inlineLink}>Sample Interior Photo</Text>
                   </Text>
                   <MultiFileUpload
@@ -502,8 +623,7 @@ export default function KycScreen() {
                     <Text style={styles.asterisk}>*</Text>
                   </Text>
                   <Text style={styles.helperText}>
-                    Provide clear exterior photos of your vehicle.
-                    Visit {" "}
+                    Provide clear exterior photos of your vehicle. Visit{" "}
                     <Text style={styles.inlineLink}>Sample Exterior Photo</Text>
                   </Text>
                   <MultiFileUpload
@@ -548,9 +668,16 @@ export default function KycScreen() {
 
           <View style={styles.footer}>
             <PrimaryButton
-              label={step === 4 ? "Finish & Submit" : "Continue"}
+              label={
+                verifyingNin
+                  ? "Verifying NIN…"
+                  : step === 4
+                    ? "Finish & Submit"
+                    : "Continue"
+              }
               onPress={handleNext}
-              disabled={!canContinue}
+              disabled={!canContinue || verifyingNin}
+              loading={verifyingNin}
             />
           </View>
         </KeyboardAvoidingView>

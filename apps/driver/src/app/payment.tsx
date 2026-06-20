@@ -14,6 +14,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -23,6 +24,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ScreenHeader } from "@shedrives/ui/components/shared/screen-header";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
+import { usePullRefresh } from "@shedrives/ui/lib/use-pull-refresh";
 
 import { EarningsPieChart } from "@/components/payments/earnings-pie-chart";
 import {
@@ -62,31 +64,32 @@ export default function PaymentScreen() {
   } | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const loadEarnings = useCallback(async () => {
+    try {
+      const data = await getDriverEarnings(selectedFilter);
+      setEarnings({
+        total: data.total,
+        completedRides: data.completedRides,
+        pie: data.byType.map((slice, i) => ({
+          ...slice,
+          color: SLICE_COLORS[i % SLICE_COLORS.length],
+        })),
+      });
+    } catch {
+      setEarnings({ total: 0, completedRides: 0, pie: [] });
+    }
+  }, [selectedFilter]);
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    getDriverEarnings(selectedFilter)
-      .then((data) => {
-        if (cancelled) return;
-        setEarnings({
-          total: data.total,
-          completedRides: data.completedRides,
-          pie: data.byType.map((slice, i) => ({
-            ...slice,
-            color: SLICE_COLORS[i % SLICE_COLORS.length],
-          })),
-        });
-      })
-      .catch(() => {
-        if (!cancelled) setEarnings({ total: 0, completedRides: 0, pie: [] });
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    loadEarnings().finally(() => {
+      if (!cancelled) setLoading(false);
+    });
     return () => {
       cancelled = true;
     };
-  }, [selectedFilter]);
+  }, [loadEarnings]);
 
   // Arriving from the Home payout nudge (`/payment?add=1`) opens the sheet
   // straight away so the driver can add their account in one tap.
@@ -96,19 +99,25 @@ export default function PaymentScreen() {
   }, [add]);
 
   // Load the driver's saved payout account (null until they add one).
-  useEffect(() => {
-    let cancelled = false;
-    getPayoutAccount()
-      .then((acc) => {
-        if (!cancelled) setPayoutAccount(acc);
-      })
-      .catch(() => {
-        /* non-fatal: treat as "no account yet" so the add prompt shows */
-      });
-    return () => {
-      cancelled = true;
-    };
+  const loadPayout = useCallback(async () => {
+    try {
+      const acc = await getPayoutAccount();
+      setPayoutAccount(acc);
+    } catch {
+      /* non-fatal: treat as "no account yet" so the add prompt shows */
+    }
   }, []);
+
+  useEffect(() => {
+    loadPayout();
+  }, [loadPayout]);
+
+  // Pull-to-refresh refetches both the earnings and the payout account.
+  const { refreshing, onRefresh } = usePullRefresh(
+    useCallback(async () => {
+      await Promise.all([loadEarnings(), loadPayout()]);
+    }, [loadEarnings, loadPayout]),
+  );
 
   const handleSavePayoutAccount = useCallback((data: PayoutAccount) => {
     // Optimistic: reflect immediately, then persist.
@@ -132,7 +141,10 @@ export default function PaymentScreen() {
         <ScrollView
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+          }>
           {/* Filter Chips */}
           <FilterChip
             options={FILTER_OPTIONS}

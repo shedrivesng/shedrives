@@ -1,6 +1,6 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FeatureCard } from '@shedrives/ui/components/ui/feature-card';
@@ -20,7 +20,14 @@ export function SlideThree({ onCta }: Props) {
 
   return (
     <View style={[styles.slide, { width }]}>
-      <View style={[styles.body, { paddingTop: topPadding }]}>
+      {/* ScrollView (not a plain View) so the content + CTA stay reachable on
+          shorter devices where the image + feature cards overflow; flexGrow keeps
+          the pinned-to-bottom CTA look on tall screens. */}
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={[styles.body, { paddingTop: topPadding }]}
+        showsVerticalScrollIndicator={false}
+        bounces={false}>
         <View style={styles.topContent}>
           <Text style={styles.title}>Join the Movement</Text>
           <Text style={styles.description}>
@@ -60,10 +67,9 @@ export function SlideThree({ onCta }: Props) {
           <PrimaryButton
             label="Get Started"
             onPress={onCta}
-            trailingIcon={<Ionicons name="arrow-forward" size={18} color={Colors.white} />}
           />
         </View>
-      </View>
+      </ScrollView>
     </View>
   );
 }
@@ -73,9 +79,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.white,
   },
-  body: {
+  flex: {
     flex: 1,
+  },
+  body: {
+    flexGrow: 1,
     paddingHorizontal: Spacing.xl,
+    paddingBottom: Spacing.lg,
     justifyContent: 'space-between',
   },
   topContent: {

@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useMemo, useState, type ComponentProps } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -15,6 +15,7 @@ import {
 } from '@shedrives/api';
 import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 
 import { useDriverStatus } from '@/lib/driver-status';
 import { LocationPermissionSheet } from '@/components/home/location-permission-sheet';
@@ -46,7 +47,7 @@ function toRequest(r: Ride): RideRequest {
     etaMin: r.duration_min ?? 0,
     pickup: r.pickup ?? '—',
     dropoff: r.dropoff ?? '—',
-    payment: 'Cash',
+    payment: r.payment_method === 'transfer' ? 'Transfer' : 'Cash',
     gender: 'female',
   };
 }
@@ -113,6 +114,8 @@ export default function RequestsTab() {
       };
     }, [load]),
   );
+
+  const { refreshing, onRefresh } = usePullRefresh(load);
 
   // Off → nearest first (asc) → furthest first (desc) → back to nearest.
   const toggleDistance = useCallback(() => {
@@ -238,7 +241,12 @@ export default function RequestsTab() {
       {loading ? (
         <RidesSkeleton />
       ) : activeRide ? (
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+          }>
           <Entrance delay={0}>
             <ActiveRideCard
               riderName={activeRide.rider_name ?? 'Rider'}
@@ -257,7 +265,10 @@ export default function RequestsTab() {
       ) : hasRequests ? (
         <ScrollView
           contentContainerStyle={styles.scroll}
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+          }>
           <Entrance delay={0} style={styles.sectionRow}>
             <View style={styles.activePill}>
               <View style={styles.activeDot} />

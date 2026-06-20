@@ -27,9 +27,11 @@ import {
   subscribeToPresence,
   type ChatMessage,
 } from '@shedrives/api';
+import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import { StartRideModal } from '@/components/rides/start-ride-modal';
+import { useRiderCancelWatch } from '@/lib/use-rider-cancel-watch';
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -40,6 +42,17 @@ export default function ChatScreen() {
   const [riderPhone, setRiderPhone] = useState<string | null>(null);
   const [riderAvatar, setRiderAvatar] = useState<string | null>(null);
   const firstName = riderName.split(' ')[0];
+  const toast = useToast();
+
+  // If the rider cancels while the driver is coordinating here, send the driver
+  // back to home with a heads-up instead of leaving them in a stale chat.
+  useRiderCancelWatch(
+    id,
+    useCallback(() => {
+      router.replace('/(tabs)/home');
+      toast.show({ message: 'The rider cancelled this ride.', tone: 'info' });
+    }, [toast]),
+  );
 
   useEffect(() => {
     if (!id) return;

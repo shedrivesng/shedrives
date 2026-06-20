@@ -31,6 +31,8 @@ export type Ride = {
   fare: number;
   distance_km: number | null;
   duration_min: number | null;
+  // How the rider chose to pay the driver for this ride (SheDrives takes no money).
+  payment_method: 'cash' | 'transfer';
   driver_name: string | null;
   driver_phone: string | null;
   driver_avatar_url: string | null;
@@ -58,6 +60,7 @@ export type NewRide = {
   fare: number;
   distance_km?: number | null;
   duration_min?: number | null;
+  payment_method?: 'cash' | 'transfer';
 };
 
 // Active (not yet finished) statuses, shared by the "current ride" lookups.
@@ -91,6 +94,7 @@ export async function createRide(input: NewRide): Promise<Ride> {
       fare: input.fare,
       distance_km: input.distance_km ?? null,
       duration_min: input.duration_min ?? null,
+      payment_method: input.payment_method ?? 'cash',
       rider_id: auth.user.id,
       rider_name: me?.full_name ?? null,
       rider_phone: me?.phone ?? null,
@@ -204,14 +208,23 @@ export async function cancelRide(id: string, reason?: string): Promise<void> {
 }
 
 /** The rider's current active ride (request/accepted/arrived/in_progress), if any. */
+// No real ride stays "active" longer than this. A 'requested' that never got a
+// driver, or an 'in_progress' the driver never completed, would otherwise live
+// forever and keep dragging the rider back into the ride-tracking flow on every
+// app focus. So we only treat *recent* rides as resumable; older ones are stale
+// and ignored (they stay in the DB as history, just not "active").
+const ACTIVE_RIDE_MAX_AGE_MS = 6 * 60 * 60 * 1000; // 6 hours
+
 export async function getMyActiveRide(): Promise<Ride | null> {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) throw new Error('Not signed in.');
+  const cutoff = new Date(Date.now() - ACTIVE_RIDE_MAX_AGE_MS).toISOString();
   const { data, error } = await supabase
     .from('rides')
     .select('*')
     .eq('rider_id', auth.user.id)
     .in('status', ACTIVE_STATUSES)
+    .gte('created_at', cutoff)
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();

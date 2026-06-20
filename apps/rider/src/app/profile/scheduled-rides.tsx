@@ -1,11 +1,12 @@
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { supabase, type ScheduledRideRow } from '@shedrives/api';
 import { useToast } from '@shedrives/ui/components/shared/toast';
+import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 
 import { EmptyState } from '@shedrives/ui/components/ui/empty-state';
@@ -26,23 +27,28 @@ export default function ScheduledRidesScreen() {
     ridesRef.current = rides;
   }, [rides]);
 
+  const load = useCallback(async () => {
+    try {
+      const list = await getScheduledRides();
+      setRides(list);
+    } catch {
+      /* keep whatever we had; list just won't refresh */
+    }
+  }, []);
+
   // Pull the latest list whenever the screen regains focus, so a ride just
   // scheduled from the booking flow shows up here.
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      getScheduledRides()
-        .then((list) => {
-          if (active) setRides(list);
-        })
-        .catch(() => {
-          /* keep whatever we had; list just won't refresh */
-        });
+      if (active) load();
       return () => {
         active = false;
       };
-    }, [])
+    }, [load])
   );
+
+  const { refreshing, onRefresh } = usePullRefresh(load);
 
   // Live banner: when a driver claims one of these bookings, driver_name fills
   // in on the rider's row. Realtime enforces RLS, so we only ever hear about our
@@ -108,7 +114,10 @@ export default function ScheduledRidesScreen() {
       ) : (
         <ScrollView
           contentContainerStyle={styles.list}
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+          }>
           {groups.map(([day, dayRides]) => (
             <View key={day} style={styles.group}>
               <Text style={styles.groupTitle}>{day}</Text>
@@ -153,24 +162,5 @@ const styles = StyleSheet.create({
     color: Colors.mutedText,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
-  },
-  empty: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.xl,
-    gap: Spacing.sm,
-  },
-  emptyTitle: {
-    fontFamily: Fonts.bold,
-    fontSize: 18,
-    color: Colors.black,
-    marginTop: Spacing.md,
-  },
-  emptyBody: {
-    fontFamily: Fonts.regular,
-    fontSize: 14,
-    color: Colors.mutedText,
-    textAlign: 'center',
   },
 });

@@ -1,7 +1,9 @@
 // Persist the driver's 3-step KYC: upload every document to the PRIVATE
 // `driver-docs` bucket, patch the driver's profile, and upsert their vehicle.
-// The account stays verification_status='under_review' (set at sign-up) until an
-// inspector approves it — KYC just provides what they review.
+// Submitting KYC (re)sets verification_status to 'under_review' and clears any
+// prior rejection_reason, so a REJECTED driver who fixes their details and
+// resubmits is automatically re-queued for inspection (no longer stuck on the
+// review wall). An inspector still has the final say — only they set 'verified'.
 //
 // Files arrive as base64 (read on the app side via expo-file-system) and are
 // decoded to ArrayBuffers, the same RN-safe path as the rider avatar/selfie.
@@ -21,6 +23,8 @@ export type DriverKycInput = {
   lastName: string;
   dateOfBirth: string | null; // ISO 'YYYY-MM-DD' or null
   gender: string | null;
+  homeAddress: string;
+  nin: string;
   licenseNumber: string;
   profilePhoto: DocInput;
   licenseFront: DocInput;
@@ -94,12 +98,18 @@ export async function saveDriverKyc(input: DriverKycInput): Promise<void> {
     full_name: `${input.firstName} ${input.lastName}`.trim(),
     date_of_birth: input.dateOfBirth,
     gender: input.gender,
+    home_address: input.homeAddress || null,
+    nin: input.nin,
     license_number: input.licenseNumber,
     profile_photo_url: profilePhotoUrl,
     avatar_url: avatarUrl,
     license_front_url: licenseFrontUrl,
     license_back_url: licenseBackUrl,
     kyc_completed_at: new Date().toISOString(),
+    // Re-queue for inspection and wipe any previous rejection feedback. Harmless
+    // on first sign-up (already 'under_review'); the unblock for resubmissions.
+    verification_status: 'under_review',
+    rejection_reason: null,
   });
 
   // One vehicle per driver (unique index on driver_id makes this an upsert).

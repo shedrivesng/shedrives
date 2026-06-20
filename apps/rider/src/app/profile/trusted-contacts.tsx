@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,18 +16,28 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { createTrustedContact, deleteTrustedContact, listTrustedContacts } from '@shedrives/api';
+import {
+  createTrustedContact,
+  createTrustedContacts,
+  deleteTrustedContact,
+  listTrustedContacts,
+} from '@shedrives/api';
 import { EmptyState } from '@shedrives/ui/components/ui/empty-state';
+import { ImportContactsSheet } from '@shedrives/ui/components/shared/import-contacts-sheet';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { TabsHeader } from '@/components/shared/tabs-header';
 import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Radius, Shadows, Spacing } from '@shedrives/ui/constants/theme';
+import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 import {
   getTrustedContacts,
   setTrustedContacts,
   type TrustedContact,
 } from '@shedrives/ui/lib/trusted-contacts';
+
+const MAX_CONTACTS = 5;
+const digitsOnly = (phone: string) => phone.replace(/[^\d]/g, '');
 
 export default function TrustedContactsScreen() {
   // Seed from the cache (may already be warm from the tabs layout), then refresh.
@@ -36,8 +47,11 @@ export default function TrustedContactsScreen() {
   const [saving, setSaving] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftPhone, setDraftPhone] = useState('');
+
+  const atLimit = contacts.length >= MAX_CONTACTS;
 
   const canSave = draftName.trim().length >= 2 && draftPhone.trim().length >= 7;
 
@@ -47,22 +61,34 @@ export default function TrustedContactsScreen() {
     setTrustedContacts(next);
   };
 
+  const load = useCallback(async () => {
+    try {
+      const rows = await listTrustedContacts();
+      sync(
+        rows.map((r) => ({
+          id: r.id,
+          name: r.name,
+          phone: r.phone,
+          relationship: r.relationship,
+        })),
+      );
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load your contacts.');
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-    (async () => {
-      try {
-        const rows = await listTrustedContacts();
-        if (active) sync(rows.map((r) => ({ id: r.id, name: r.name, phone: r.phone })));
-      } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : 'Failed to load your contacts.');
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
+    load().finally(() => {
+      if (active) setLoading(false);
+    });
     return () => {
       active = false;
     };
-  }, []);
+  }, [load]);
+
+  const { refreshing, onRefresh } = usePullRefresh(load);
 
   const closeModal = () => {
     setModalOpen(false);
@@ -79,7 +105,10 @@ export default function TrustedContactsScreen() {
         name: draftName.trim(),
         phone: draftPhone.trim(),
       });
-      sync([...contacts, { id: created.id, name: created.name, phone: created.phone }]);
+      sync([
+        ...contacts,
+        { id: created.id, name: created.name, phone: created.phone, relationship: created.relationship },
+      ]);
       closeModal();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not add this contact. Please try again.');
@@ -99,6 +128,28 @@ export default function TrustedContactsScreen() {
     }
   };
 
+  // Bulk-add contacts picked from the phonebook, skipping any number already saved.
+  const handleImport = async (picked: { name: string; phone: string }[]) => {
+    const existing = new Set(contacts.map((c) => digitsOnly(c.phone)));
+    const fresh = picked.filter((p) => !existing.has(digitsOnly(p.phone)));
+    if (fresh.length === 0) return;
+    setError(null);
+    try {
+      const created = await createTrustedContacts(fresh);
+      sync([
+        ...contacts,
+        ...created.map((c) => ({
+          id: c.id,
+          name: c.name,
+          phone: c.phone,
+          relationship: c.relationship,
+        })),
+      ]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not import those contacts. Please try again.');
+    }
+  };
+
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
       <StatusBar style="dark" />
@@ -111,7 +162,10 @@ export default function TrustedContactsScreen() {
 
       <ScrollView
         contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+        }>
         <Text style={styles.intro}>
           Add up to 5 people who can be alerted in an emergency. They will receive your live trip
           when you tap SOS.
@@ -138,7 +192,9 @@ export default function TrustedContactsScreen() {
                 </View>
                 <View style={styles.rowText}>
                   <Text style={styles.rowName}>{contact.name}</Text>
-                  <Text style={styles.rowSubtitle}>{contact.phone}</Text>
+                  <Text style={styles.rowSubtitle}>
+                    {contact.relationship ? `${contact.relationship} · ${contact.phone}` : contact.phone}
+                  </Text>
                 </View>
                 <Pressable
                   onPress={() => handleRemove(contact.id)}
@@ -153,12 +209,25 @@ export default function TrustedContactsScreen() {
       </ScrollView>
 
       <View style={styles.footer}>
+        <OutlineButton
+          label="Import from contacts"
+          fullWidth
+          disabled={atLimit}
+          onPress={() => setImportOpen(true)}
+        />
         <PrimaryButton
           label="Add Trusted Contact"
           onPress={() => setModalOpen(true)}
-          trailingIcon={<Ionicons name="add" size={20} color={Colors.white} />}
+          disabled={atLimit}
         />
       </View>
+
+      <ImportContactsSheet
+        visible={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImport={handleImport}
+        remaining={Math.max(0, MAX_CONTACTS - contacts.length)}
+      />
 
       <Modal
         visible={modalOpen}
@@ -272,7 +341,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: '#f0e6eb',
+    borderColor: Colors.cardBorder,
+    ...Shadows.card,
   },
   avatar: {
     width: 40,
@@ -307,8 +377,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.md,
+    gap: Spacing.md,
     borderTopWidth: 1,
-    borderTopColor: '#f3e6ed',
+    borderTopColor: Colors.cardBorder,
     backgroundColor: Colors.white,
   },
   modalBackdrop: {
