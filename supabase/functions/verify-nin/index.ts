@@ -8,9 +8,11 @@
 // lookup we stamp profiles.nin_verified via the service role (the client can't
 // set it itself). Dojah credentials live in edge-function secrets:
 //   DOJAH_APP_ID, DOJAH_API_KEY, and optionally DOJAH_BASE_URL
-//   (defaults to the free sandbox: https://sandbox.dojah.io).
+//   (defaults to LIVE: https://api.dojah.io — set it to https://sandbox.dojah.io
+//   only for local/sandbox testing).
 // If the credentials are absent we fall back to a permissive stub so local/demo
 // sign-up still works — the real provider just drops in when the keys are set.
+// NEVER ship without keys in production: the stub passes every NIN.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -18,7 +20,7 @@ const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const DOJAH_APP_ID = Deno.env.get('DOJAH_APP_ID') ?? '';
 const DOJAH_API_KEY = Deno.env.get('DOJAH_API_KEY') ?? '';
-const DOJAH_BASE_URL = Deno.env.get('DOJAH_BASE_URL') ?? 'https://sandbox.dojah.io';
+const DOJAH_BASE_URL = Deno.env.get('DOJAH_BASE_URL') ?? 'https://api.dojah.io';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -86,6 +88,7 @@ Deno.serve(async (req) => {
 
     // --- Stub seam: no provider keys configured -----------------------------
     if (!DOJAH_APP_ID || !DOJAH_API_KEY) {
+      console.warn('[verify-nin] No Dojah keys set — running PERMISSIVE STUB (every NIN passes). Set DOJAH_APP_ID and DOJAH_API_KEY in production.');
       await admin
         .from('profiles')
         .update({ nin, nin_verified: true, nin_verified_at: new Date().toISOString() })
@@ -98,8 +101,24 @@ Deno.serve(async (req) => {
       headers: { AppId: DOJAH_APP_ID, Authorization: DOJAH_API_KEY },
     });
     if (!res.ok) {
-      // 404 / 400 from Dojah means the NIN wasn't found.
-      return json({ verified: false, matched: false, reason: 'We could not find that NIN.' });
+      // A 404 means the NIN genuinely doesn't exist — reject it as fake. Any
+      // other status is OUR problem (401 bad keys, 402/insufficient wallet,
+      // 5xx outage), so don't accuse a real NIN of being fake — surface a
+      // retryable service error instead and log the detail for the team.
+      if (res.status === 404) {
+        return json({
+          verified: false,
+          matched: false,
+          reason: 'We could not find that NIN. Please check the number and try again.',
+        });
+      }
+      const detail = await res.text().catch(() => '');
+      console.error(`[verify-nin] Dojah error ${res.status}: ${detail}`);
+      return json({
+        verified: false,
+        matched: false,
+        reason: 'NIN verification is temporarily unavailable. Please try again shortly.',
+      }, 503);
     }
     const payload = (await res.json()) as {
       entity?: { first_name?: string; last_name?: string; middle_name?: string };

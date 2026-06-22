@@ -1,24 +1,30 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { Webhook } from "https://esm.sh/standardwebhooks@1.0.0";
 
-// Supabase "Send SMS Hook": Auth calls this function with the OTP it generated,
-// and we deliver it via Twilio. Test phone numbers are short-circuited by Auth
-// and never reach here.
+// Supabase "Send SMS Hook": Auth generates the OTP and calls this function with
+// it; we deliver it via Termii. Test phone numbers are short-circuited by Auth
+// and never reach here. The app's OTP flow is unchanged — Supabase still owns
+// generating/verifying the code, this hook is only the delivery channel.
+//
+// Termii (not a native Supabase SMS provider, so it has to ride the hook):
+//   POST https://api.ng.termii.com/api/sms/send
+//   body { to, from, sms, type:"plain", channel:"dnd", api_key }
 //
 // Secrets (Supabase Dashboard -> Edge Functions -> Manage secrets):
-//   TWILIO_ACCOUNT_SID     - "AC..." from the Twilio console dashboard
-//   TWILIO_AUTH_TOKEN      - Auth token from the same dashboard
-//   TWILIO_FROM            - your Twilio number in E.164, e.g. "+12025550123"
-//                            (OR set TWILIO_MESSAGING_SERVICE_SID instead)
-//   TWILIO_MESSAGING_SERVICE_SID - optional; "MG..." Messaging Service SID,
-//                            used instead of TWILIO_FROM if present
-//   SEND_SMS_HOOK_SECRET   - signing secret Supabase shows when enabling the
-//                            hook (v1,whsec_...). When set, requests are verified.
+//   TERMII_API_KEY        - from Termii dashboard -> Settings -> API
+//   TERMII_SENDER_ID      - approved Sender ID. "N-Alert" is the generic OTP
+//                           sender (ACTIVE now); switch to "SheDrives" once that
+//                           Sender ID is approved.
+//   TERMII_CHANNEL        - optional; defaults to "dnd" (reaches Do-Not-Disturb
+//                           numbers, required for transactional OTP in NG).
+//   TERMII_BASE_URL       - optional; defaults to https://api.ng.termii.com
+//   SEND_SMS_HOOK_SECRET  - signing secret Supabase shows when enabling the
+//                           hook (v1,whsec_...). When set, requests are verified.
 
-const ACCOUNT_SID = Deno.env.get("TWILIO_ACCOUNT_SID") ?? "";
-const AUTH_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN") ?? "";
-const FROM = Deno.env.get("TWILIO_FROM") ?? "";
-const MESSAGING_SERVICE_SID = Deno.env.get("TWILIO_MESSAGING_SERVICE_SID") ?? "";
+const API_KEY = Deno.env.get("TERMII_API_KEY") ?? "";
+const SENDER_ID = Deno.env.get("TERMII_SENDER_ID") ?? "N-Alert";
+const CHANNEL = Deno.env.get("TERMII_CHANNEL") ?? "dnd";
+const BASE_URL = Deno.env.get("TERMII_BASE_URL") ?? "https://api.ng.termii.com";
 const HOOK_SECRET = Deno.env.get("SEND_SMS_HOOK_SECRET") ?? "";
 
 type HookPayload = {
@@ -52,43 +58,42 @@ Deno.serve(async (req) => {
   }
 
   const otp = payload?.sms?.otp;
-  // Twilio wants E.164 (with the leading +). Supabase gives us the number
-  // without it, so add it back.
-  const phone = "+" + (payload?.user?.phone ?? "").replace(/^\+/, "");
-  if (!otp || phone === "+") return jsonError("Missing phone or otp in payload.", 400);
-  if (!ACCOUNT_SID || !AUTH_TOKEN) return jsonError("Twilio credentials are not configured.", 500);
-  if (!FROM && !MESSAGING_SERVICE_SID) {
-    return jsonError("Set TWILIO_FROM or TWILIO_MESSAGING_SERVICE_SID.", 500);
-  }
+  // Termii wants international format WITHOUT the leading "+" (e.g.
+  // 2348012345678). Supabase already gives the number without it; strip a "+"
+  // just in case.
+  const to = (payload?.user?.phone ?? "").replace(/^\+/, "");
+  if (!otp || !to) return jsonError("Missing phone or otp in payload.", 400);
+  if (!API_KEY) return jsonError("TERMII_API_KEY is not configured.", 500);
 
-  const url = `https://api.twilio.com/2010-04-01/Accounts/${ACCOUNT_SID}/Messages.json`;
-  const form = new URLSearchParams({
-    To: phone,
-    Body: `Your SheDrives verification code is ${otp}. It expires in 10 minutes.`,
-  });
-  // Prefer a Messaging Service (handles sender selection) when configured.
-  if (MESSAGING_SERVICE_SID) form.set("MessagingServiceSid", MESSAGING_SERVICE_SID);
-  else form.set("From", FROM);
+  // Body matches the registered Sender-ID template so branded senders pass
+  // Termii's content review ("SheDrives" Sender ID usecase). N-Alert is generic
+  // and accepts it too.
+  const sms = `Hello, your OTP code from SheDrives is ${otp}. Do not share this code with anyone.`;
 
-  const res = await fetch(url, {
+  const res = await fetch(`${BASE_URL}/api/sms/send`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      Authorization: "Basic " + btoa(`${ACCOUNT_SID}:${AUTH_TOKEN}`),
-    },
-    body: form.toString(),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      to,
+      from: SENDER_ID,
+      sms,
+      type: "plain",
+      channel: CHANNEL,
+      api_key: API_KEY,
+    }),
   });
 
   const body = await res.json().catch(() => ({}));
 
-  // Twilio returns HTTP 201 with a `sid` on success; otherwise a JSON
-  // {code, message} (e.g. unverified trial number, no balance, bad number).
-  if (!res.ok || !body?.sid) {
-    const detail = body?.message ?? `Twilio responded ${res.status}`;
-    return jsonError(`Twilio send failed for ${phone}: ${detail}`, 502);
+  // Termii returns HTTP 200 with a `message_id` (and `code:"ok"`) on success;
+  // failures come back non-2xx with a `message` (bad key, no balance, sender not
+  // approved, DND on a non-dnd channel, etc.).
+  if (!res.ok || !body?.message_id) {
+    const detail = body?.message ?? `Termii responded ${res.status}`;
+    return jsonError(`Termii send failed for ${to}: ${detail}`, 502);
   }
 
-  console.log(`Twilio OTP sent to ${phone} (sid ${body.sid})`);
+  console.log(`Termii OTP sent to ${to} (message_id ${body.message_id})`);
   return new Response(JSON.stringify({}), {
     status: 200,
     headers: { "Content-Type": "application/json" },

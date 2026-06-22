@@ -19,6 +19,7 @@ import { saveRiderKyc, verifyNin } from "@shedrives/api";
 import { TextField } from "@shedrives/ui/components/auth/text-field";
 import { AddressAutocomplete } from "@shedrives/ui/components/shared/address-autocomplete";
 import { ImportContactsSheet } from "@shedrives/ui/components/shared/import-contacts-sheet";
+import { useToast } from "@shedrives/ui/components/shared/toast";
 import { PrimaryButton } from "@shedrives/ui/components/ui/primary-button";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
@@ -75,6 +76,7 @@ function dobAgeError(dob: string): string | null {
 }
 
 export default function KycScreen() {
+  const toast = useToast();
   const [step, setStep] = useState<1 | 2>(1);
 
   // Step 1 — Personal info
@@ -114,25 +116,29 @@ export default function KycScreen() {
           `${firstName.trim()} ${lastName.trim()}`,
         );
         if (!result.verified) {
-          setError(
+          const msg =
             result.reason ??
-              "We could not verify that NIN. Please check and try again.",
-          );
+            "We could not verify that NIN. Please check and try again.";
+          setError(msg);
+          toast.show({ message: msg, tone: "error" });
           return;
         }
         if (!result.matched) {
-          setError(
+          const msg =
             result.reason ??
-              "The name on this NIN does not match the name you entered. Please use your own NIN.",
-          );
+            "The name on this NIN does not match the name you entered. Please use your own NIN.";
+          setError(msg);
+          toast.show({ message: msg, tone: "error" });
           return;
         }
+        toast.show({ message: "NIN verified", tone: "success" });
       } catch (e) {
-        setError(
+        const msg =
           e instanceof Error
             ? e.message
-            : "Could not verify your NIN. Please try again.",
-        );
+            : "Could not verify your NIN. Please try again.";
+        setError(msg);
+        toast.show({ message: msg, tone: "error" });
         return;
       } finally {
         setVerifyingNin(false);

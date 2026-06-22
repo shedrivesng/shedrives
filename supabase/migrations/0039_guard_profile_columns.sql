@@ -31,10 +31,8 @@ begin
   end if;
 
   -- Strictly inspector/system-owned columns: never user-writable.
-  -- NOTE: `nin_verified` (added by 0038) is intentionally omitted — migrations
-  -- 0034–0038 are not yet deployed to the live DB, so that column doesn't exist
-  -- there. When 0038 is applied, extend this guard with:
-  --   new.nin_verified := old.nin_verified;
+  -- `nin_verified` is stamped only by the verify-nin edge function (service_role).
+  new.nin_verified        := old.nin_verified;
   new.is_active           := old.is_active;
   new.deactivation_reason := old.deactivation_reason;
   new.ride_type_id        := old.ride_type_id;

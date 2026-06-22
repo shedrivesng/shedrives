@@ -8,6 +8,7 @@ import { isIdentityBlocked, startPhoneSignUp } from '@shedrives/api';
 import { PhoneInput } from '@shedrives/ui/components/auth/phone-input';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { TermsAcceptance } from '@shedrives/ui/components/shared/terms-acceptance';
+import { useToast } from '@shedrives/ui/components/shared/toast';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Dropdown } from '@/components/shared/dropdown';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
@@ -56,6 +57,7 @@ const CITIES = [
 ];
 
 export default function SignUpStepOne() {
+  const toast = useToast();
   const [email, setEmail] = useState('');
   const [city, setCity] = useState('');
   const [phoneDigits, setPhoneDigits] = useState('');
@@ -79,12 +81,14 @@ export default function SignUpStepOne() {
     setError(null);
     setLoading(true);
     try {
-      // Block re-registration with a phone/email that left the platform. The DB
-      // trigger enforces this for real; this just shows a clear message first.
+      // Block re-registration for a DEACTIVATED account (a self-deleted user is
+      // allowed back). The DB trigger enforces this for real; this just shows a
+      // clear message first.
       if (await isIdentityBlocked(phone, email.trim())) {
-        setError(
-          'This phone number or email was used for a closed SheDrives account and can no longer be used to register.',
-        );
+        const msg =
+          'This phone number or email belongs to a deactivated SheDrives account and can no longer be used to register.';
+        setError(msg);
+        toast.show({ message: msg, tone: 'error' });
         return;
       }
       // Send the phone OTP and stash the driver's details as auth metadata; the
