@@ -55,7 +55,10 @@ export default function CancelSubscriptionSurvey() {
     try {
       await cancelMySubscription(reason || undefined);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      show({ message: "Your subscription has been cancelled.", tone: "success" });
+      show({
+        message: "Subscription cancelled. You keep access until your current period ends.",
+        tone: "success",
+      });
       router.replace("/(tabs)/subscriptions");
     } catch {
       show({ message: "Could not cancel right now. Please try again.", tone: "error" });

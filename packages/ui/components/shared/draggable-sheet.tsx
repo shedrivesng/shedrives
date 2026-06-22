@@ -11,66 +11,98 @@ import {
 import { Colors, Radius, Spacing } from '../../constants/theme';
 
 type Props = {
-  collapsedHeight: number;
-  expandedHeight: number;
   children: React.ReactNode;
-  // Optional slot rendered just above the sheet; it tracks the sheet's
-  // animated top edge so it slides up/down as the sheet opens/closes.
+  // Two ways to define the stops:
+  //  - collapsedHeight / expandedHeight: a simple two-stop sheet (home screens).
+  //  - snapPoints: an explicit list of heights for 3+ stops (the ride sheet).
+  collapsedHeight?: number;
+  expandedHeight?: number;
+  snapPoints?: number[];
+  // Which stop to rest at on first mount (index into the sorted stops).
+  initialSnapIndex?: number;
+  // Always-visible content directly under the handle. It's part of the drag
+  // area, so the user can grab the visible card — not just the thin handle —
+  // which is what makes the sheet actually feel draggable.
+  header?: React.ReactNode;
+  // Optional slot rendered just above the sheet; it tracks the sheet's animated
+  // top edge so it slides up/down as the sheet opens/closes.
   aboveContent?: React.ReactNode;
   aboveOffset?: number;
 };
 
 export function DraggableSheet({
+  children,
   collapsedHeight,
   expandedHeight,
-  children,
+  snapPoints,
+  initialSnapIndex = 0,
+  header,
   aboveContent,
   aboveOffset = 12,
 }: Props) {
-  const [expanded, setExpanded] = useState(false);
-  const heightAnim = useRef(new Animated.Value(collapsedHeight)).current;
-  const dragStartHeight = useRef(collapsedHeight);
+  // Resolve the stops: explicit snapPoints win; otherwise the collapsed/expanded
+  // pair (falling back to sensible defaults so the component never breaks).
+  const points = useMemo(() => {
+    const pts =
+      snapPoints && snapPoints.length > 0
+        ? snapPoints
+        : [collapsedHeight ?? 200, expandedHeight ?? 350];
+    return [...pts].sort((a, b) => a - b);
+  }, [snapPoints, collapsedHeight, expandedHeight]);
 
-  const animateTo = (target: number, newExpanded: boolean) => {
+  const minHeight = points[0];
+  const maxHeight = points[points.length - 1];
+  const startHeight = points[Math.min(initialSnapIndex, points.length - 1)];
+
+  const heightAnim = useRef(new Animated.Value(startHeight)).current;
+  // Mirror the animated value so the pan responder can read the live height
+  // synchronously when a drag begins.
+  const currentHeight = useRef(startHeight);
+  const [atTop, setAtTop] = useState(startHeight === maxHeight);
+
+  const animateTo = (target: number) => {
+    currentHeight.current = target;
+    setAtTop(target === maxHeight);
     Animated.spring(heightAnim, {
       toValue: target,
       useNativeDriver: false,
       bounciness: 4,
       speed: 14,
     }).start();
-    setExpanded(newExpanded);
   };
 
-  const togglePress = () => {
-    animateTo(expanded ? collapsedHeight : expandedHeight, !expanded);
-  };
+  // Tapping the handle toggles between the lowest and highest stop.
+  const togglePress = () => animateTo(atTop ? minHeight : maxHeight);
+
+  // Nearest stop to a released height (simple snap; good enough without velocity).
+  const nearestPoint = (height: number) =>
+    points.reduce((best, p) =>
+      Math.abs(p - height) < Math.abs(best - height) ? p : best,
+    );
 
   const panResponder = useMemo(
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 4,
         onPanResponderGrant: () => {
-          dragStartHeight.current = expanded ? expandedHeight : collapsedHeight;
+          heightAnim.stopAnimation((value) => {
+            currentHeight.current = value;
+          });
         },
         onPanResponderMove: (_, gesture) => {
           const next = Math.max(
-            collapsedHeight,
-            Math.min(expandedHeight, dragStartHeight.current - gesture.dy)
+            minHeight,
+            Math.min(maxHeight, currentHeight.current - gesture.dy),
           );
           heightAnim.setValue(next);
         },
         onPanResponderRelease: (_, gesture) => {
-          const released = dragStartHeight.current - gesture.dy;
-          const midpoint = (collapsedHeight + expandedHeight) / 2;
-          if (released > midpoint) {
-            animateTo(expandedHeight, true);
-          } else {
-            animateTo(collapsedHeight, false);
-          }
+          const released = currentHeight.current - gesture.dy;
+          animateTo(nearestPoint(released));
         },
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [expanded, collapsedHeight, expandedHeight]
+    [minHeight, maxHeight, points],
   );
 
   return (
@@ -78,15 +110,21 @@ export function DraggableSheet({
       {aboveContent ? (
         <Animated.View
           pointerEvents="box-none"
-          style={[styles.aboveContent, { bottom: Animated.add(heightAnim, new Animated.Value(aboveOffset)) }]}>
+          style={[
+            styles.aboveContent,
+            { bottom: Animated.add(heightAnim, new Animated.Value(aboveOffset)) },
+          ]}>
           {aboveContent}
         </Animated.View>
       ) : null}
 
       <Animated.View style={[styles.sheet, { height: heightAnim }]}>
-        <Pressable onPress={togglePress} {...panResponder.panHandlers} style={styles.dragArea}>
-          <View style={styles.handle} />
-        </Pressable>
+        <View {...panResponder.panHandlers}>
+          <Pressable onPress={togglePress} style={styles.dragArea} hitSlop={8}>
+            <View style={styles.handle} />
+          </Pressable>
+          {header ? <View style={styles.header}>{header}</View> : null}
+        </View>
         <ScrollView
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}>
@@ -116,7 +154,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   dragArea: {
-    paddingVertical: Spacing.sm,
+    // A generous full-width grab bar — the original 8px handle zone was too
+    // small to find, which is why the home sheets felt fixed.
+    paddingVertical: Spacing.md,
     alignItems: 'center',
   },
   handle: {
@@ -124,6 +164,9 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: 2,
     backgroundColor: Colors.primary,
+  },
+  header: {
+    paddingHorizontal: Spacing.xl,
   },
   content: {
     paddingHorizontal: Spacing.xl,

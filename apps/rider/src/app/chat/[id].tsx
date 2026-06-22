@@ -28,7 +28,7 @@ import {
   type Ride,
 } from '@shedrives/api';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
-import { riderRideRedirect } from '@/lib/ride-routing';
+import { riderChatRedirect } from '@/lib/ride-routing';
 
 export default function ChatScreen() {
   // `id` is the RIDE id (passed from ride-tracking). We look the ride up for the
@@ -69,12 +69,13 @@ export default function ChatScreen() {
     getCurrentUserId().then((uid) => {
       if (active) setMyUserId(uid);
     });
-    // While a driver is confirmed the rider is pinned to this chat; if the trip
-    // starts they go to the map, and on completion/cancel they're routed out —
-    // even if they reopened the app straight onto this screen.
+    // Chat is a screen the rider opens over the ride sheet. While the driver is
+    // still coordinating (accepted/arrived) we leave them here; once the trip
+    // starts they go to the map/sheet, and on completion/cancel they're routed
+    // out — even if they reopened the app straight onto this screen.
     const applyStatus = (r: Ride) => {
       if (!active) return;
-      const redirect = riderRideRedirect(r, 'chat');
+      const redirect = riderChatRedirect(r);
       if (redirect && focusedRef.current) router.replace(redirect);
     };
     getRide(id)

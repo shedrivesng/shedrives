@@ -20,10 +20,12 @@ import MapView, { Marker, Polyline } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { createRide, listRideTypes } from '@shedrives/api';
+import { PulseMarker } from '@shedrives/ui/components/map/pulse-marker';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { rideTypeImage } from '@/data/ride-type-images';
+import { useLiveLocation } from '@/lib/use-live-location';
 import {
   addScheduledRide,
   DEFAULT_DROPOFF_COORD,
@@ -92,13 +94,10 @@ const PH_REGION = {
 // ─────────────────────────────────────────────────────────────────────────────
 type Step = 'confirm' | 'ride' | 'order';
 
-// Show the real, distance-based fare — or "Calculating…" until we have one. We
+// The fare shown is the real, distance-based quote (per-minute rate × estimated
+// trip minutes); until we have the route it's 0 and the UI shows a spinner. We
 // never fall back to the ride_types base_price (client ask: a ride price must
 // always reflect the trip, never a default/base figure).
-function priceLabel(priceNgn: number): string {
-  return priceNgn > 0 ? formatNaira(priceNgn) : 'Calculating…';
-}
-
 function formatNaira(amount: number): string {
   return `₦${amount.toLocaleString('en-NG')}`;
 }
@@ -135,6 +134,9 @@ export default function BookingScreen() {
   // can't be fetched, in which case we fall back to a straight line).
   const [route, setRoute] = useState<LatLng[] | null>(null);
   const mapRef = useRef<MapView>(null);
+  // The rider's live position — the booking map stays centred on it (client ask:
+  // every map in the booking flow should show where the rider actually is).
+  const live = useLiveLocation();
 
   // Raw ride tiers from the backend; priced below once we know the trip length.
   const [rideTypesRaw, setRideTypesRaw] = useState<RawRideType[]>([]);
@@ -195,22 +197,26 @@ export default function BookingScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickupCoord?.latitude, pickupCoord?.longitude, dropoffCoord?.latitude, dropoffCoord?.longitude]);
 
-  // Once we know both ends, frame the map so the whole route is visible, leaving
-  // room for the bottom sheet.
+  // Keep the map centred on the rider's current location (the pickup) rather than
+  // framing the whole route — so the booking map always shows where they are. We
+  // nudge the centre slightly south so the pin sits above the bottom sheet.
   useEffect(() => {
-    if (!pickupCoord || !dropoffCoord) return;
-    const path = route ?? [pickupCoord, dropoffCoord];
+    const target = live ?? pickupCoord;
+    if (!target) return;
     const id = setTimeout(() => {
-      mapRef.current?.fitToCoordinates(path, {
-        // Tighter padding = the route fills more of the frame (less zoom-out).
-        // `bottom` still clears the booking sheet so the route isn't hidden.
-        edgePadding: { top: 70, right: 45, bottom: 320, left: 45 },
-        animated: true,
-      });
-    }, 350);
+      mapRef.current?.animateToRegion(
+        {
+          latitude: target.latitude - 0.0035,
+          longitude: target.longitude,
+          latitudeDelta: 0.012,
+          longitudeDelta: 0.012,
+        },
+        500,
+      );
+    }, 300);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pickupCoord?.latitude, pickupCoord?.longitude, dropoffCoord?.latitude, dropoffCoord?.longitude, route]);
+  }, [live?.latitude, live?.longitude, pickupCoord?.latitude, pickupCoord?.longitude]);
 
   // Open the in-place date/time sheet (keeps the drop-off the rider already set).
   const openSchedule = () => setScheduleSheet(true);
@@ -393,6 +399,7 @@ export default function BookingScreen() {
             </Marker>
           </>
         ) : null}
+        {live ? <PulseMarker coordinate={live} /> : null}
       </MapView>
 
       <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.topOverlay}>
@@ -623,9 +630,13 @@ function RideTypeRow({
           <Text style={[styles.rideName, selected && styles.rideNameSelected]}>{type.name}</Text>
           <Text style={styles.rideMeta}>{type.description}</Text>
         </View>
-        <Text style={[styles.ridePrice, selected && styles.ridePriceSelected]}>
-          {priceLabel(type.priceNgn)}
-        </Text>
+        {type.priceNgn > 0 ? (
+          <Text style={[styles.ridePrice, selected && styles.ridePriceSelected]}>
+            {formatNaira(type.priceNgn)}
+          </Text>
+        ) : (
+          <ActivityIndicator size="small" color={Colors.primary} />
+        )}
       </Pressable>
     </Animated.View>
   );
@@ -688,7 +699,11 @@ function OrderStep({
             <Image source={rideTypeImage(rideType.id)} style={styles.orderImage} contentFit="contain" />
             <Text style={styles.orderLabel}>{rideType.name}</Text>
           </View>
-          <Text style={styles.orderTotalValue}>{priceLabel(rideType.priceNgn)}</Text>
+          {rideType.priceNgn > 0 ? (
+            <Text style={styles.orderTotalValue}>{formatNaira(rideType.priceNgn)}</Text>
+          ) : (
+            <ActivityIndicator size="small" color={Colors.primary} />
+          )}
         </View>
       </View>
 
