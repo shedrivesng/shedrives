@@ -21,11 +21,15 @@ import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { EndRideModal } from '@/components/rides/end-ride-modal';
 import { formatClock, smoothSpeed } from '@/lib/fare';
 import { haversineKm, type LatLng } from '@/lib/location';
+import { useDriverLocationPublisher } from '@/lib/use-driver-location-publisher';
 import { useGpsSpeedKmh } from '@/lib/use-trip-speed';
 import { useRiderCancelWatch } from '@/lib/use-rider-cancel-watch';
 
 export default function ActiveRideScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  // Keep publishing the driver's live position through the trip so the rider's
+  // map tracks the car to the drop-off.
+  useDriverLocationPublisher(id, true);
   const [ride, setRide] = useState<Ride | null>(null);
   const pickup = ride?.pickup ?? 'Pickup point';
   const dropoff = ride?.dropoff ?? 'Drop-off';

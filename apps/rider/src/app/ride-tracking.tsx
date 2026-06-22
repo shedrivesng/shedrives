@@ -6,25 +6,27 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
-  Modal,
   Pressable,
-  ScrollView,
   Share,
   StyleSheet,
   Text,
+  TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { cancelRide, getRide, supabase, type Ride } from '@shedrives/api';
-import { PulseMarker } from '@shedrives/ui/components/map/pulse-marker';
-import { SosButton } from '@shedrives/ui/components/shared/sos-button';
-import { Colors, Fonts, Radius, Shadows, Spacing } from '@shedrives/ui/constants/theme';
 import { haversineKm } from '@/lib/fare';
 import { getRoute, type LatLng } from '@/lib/location';
 import { riderRideRedirect } from '@/lib/ride-routing';
 import { useLiveLocation } from '@/lib/use-live-location';
+import { cancelRide, getRide, supabase, updatePickupNotes, type Ride } from '@shedrives/api';
+import { PulseMarker } from '@shedrives/ui/components/map/pulse-marker';
+import { CancelConfirmSheet } from '@shedrives/ui/components/shared/cancel-confirm-sheet';
+import { DraggableSheet } from '@shedrives/ui/components/shared/draggable-sheet';
+import { SosButton } from '@shedrives/ui/components/shared/sos-button';
+import { Colors, Fonts, Radius, Shadows, Spacing } from '@shedrives/ui/constants/theme';
 
 const PH_REGION = {
   latitude: 4.8156,
@@ -36,6 +38,15 @@ const PH_REGION = {
 // Safety re-fetch interval, in case a realtime event is ever missed.
 const SAFETY_MS = 20000;
 
+// How long we look for a driver before giving up. If no one accepts in this
+// window we cancel the open request and tell the rider to try again. Kept
+// generous so a brief delay (or a live demo) doesn't cancel a valid search.
+const FIND_TIMEOUT_MS = 180000; // 3 minutes
+
+function formatNaira(amount: number): string {
+  return `₦${amount.toLocaleString('en-NG')}`;
+}
+
 // mm:ss clock for the live trip timer.
 function formatClock(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60);
@@ -43,21 +54,29 @@ function formatClock(totalSeconds: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+// Rough driving minutes for the driver→pickup approach (straight-line scaled for
+// roads at a typical city speed). It's an estimate, shown as "~N min".
+function approachMinutes(distanceKm: number): number {
+  return Math.max(1, Math.round((distanceKm * 1.3) / 26 * 60));
+}
+
 export default function RideTrackingScreen() {
   const params = useLocalSearchParams<{ rideId?: string; fare?: string }>();
   const rideId = params.rideId;
   const insets = useSafeAreaInsets();
+  const { height: screenH } = useWindowDimensions();
 
   const [ride, setRide] = useState<Ride | null>(null);
   const [cancelVisible, setCancelVisible] = useState(false);
+  // Set when no driver accepts within the search window — we cancel the open
+  // request and show a "no drivers" state instead of spinning forever. The ref
+  // lets the realtime/cancel handlers skip the auto-redirect once we've decided.
+  const [noDrivers, setNoDrivers] = useState(false);
+  const noDriversRef = useRef(false);
   const navigation = useNavigation();
-  // Latest ride status, read synchronously by the abandon-cancel listener below.
   const statusRef = useRef<Ride['status'] | null>(null);
-  // Whether this screen is the one currently on top. A ride screen left mounted
-  // in the stack (e.g. the rider pushed the cancel-ride survey over it, then
-  // navigated elsewhere) must NOT issue redirects — otherwise its safety poll /
-  // realtime sub would yank the rider back to home "after some seconds" wherever
-  // they are once the ride hits a terminal status. Only redirect while focused.
+  // Only the focused copy of this screen issues redirects (a backgrounded copy
+  // left in the stack must not yank the rider away from where they actually are).
   const focusedRef = useRef(true);
   useFocusEffect(
     useCallback(() => {
@@ -72,20 +91,37 @@ export default function RideTrackingScreen() {
   const mapRef = useRef<MapView>(null);
   const live = useLiveLocation();
 
-  const inProgress = ride?.status === 'in_progress';
+  // Rider's editable note to the driver. Seeded once from the ride row so live
+  // ride updates (e.g. the driver's moving position) never clobber what they're
+  // typing; saves are debounced.
+  const [notes, setNotes] = useState('');
+  const notesSeeded = useRef(false);
+  const notesTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Pickup / drop-off coords carried on the ride row (set at booking time).
+  const inProgress = ride?.status === 'in_progress';
+  const arrived = ride?.status === 'arrived';
+
   const pickupLat = ride?.pickup_lat ?? null;
   const pickupLng = ride?.pickup_lng ?? null;
   const dropoffLat = ride?.dropoff_lat ?? null;
   const dropoffLng = ride?.dropoff_lng ?? null;
+  const pickupCoord: LatLng | null =
+    pickupLat != null && pickupLng != null ? { latitude: pickupLat, longitude: pickupLng } : null;
   const dropoffCoord: LatLng | null =
-    dropoffLat != null && dropoffLng != null
-      ? { latitude: dropoffLat, longitude: dropoffLng }
+    dropoffLat != null && dropoffLng != null ? { latitude: dropoffLat, longitude: dropoffLng } : null;
+
+  // Live driver position (published by the driver app onto the ride row).
+  const driverCoord: LatLng | null =
+    ride?.driver_lat != null && ride?.driver_lng != null
+      ? { latitude: ride.driver_lat, longitude: ride.driver_lng }
       : null;
 
-  // Fetch the real road-following route once (pickup → drop-off). We then trim
-  // the already-travelled part below so the line "closes up" as the rider moves.
+  // Live distance / ETA of the driver to the pickup (pre-trip).
+  const distToPickupKm =
+    driverCoord && pickupCoord ? haversineKm(driverCoord, pickupCoord) : null;
+  const etaMin = distToPickupKm != null ? approachMinutes(distToPickupKm) : null;
+
+  // Fetch the real road-following route once (pickup → drop-off) for the trip.
   useEffect(() => {
     if (pickupLat == null || pickupLng == null || dropoffLat == null || dropoffLng == null) return;
     let active = true;
@@ -100,15 +136,12 @@ export default function RideTrackingScreen() {
     };
   }, [pickupLat, pickupLng, dropoffLat, dropoffLng]);
 
-  // Remaining path to draw: the full route (or a straight fallback) trimmed to
-  // start from the point nearest the rider, prefixed with their live position —
-  // so as they drive, the pink line shrinks toward the drop-off.
+  // In-progress: trim the trip route to the part still ahead of the rider so the
+  // pink line "closes up" as they move toward the drop-off.
   const remaining = useMemo<LatLng[] | null>(() => {
     const base =
       route ??
-      (pickupLat != null && pickupLng != null && dropoffCoord
-        ? [{ latitude: pickupLat, longitude: pickupLng }, dropoffCoord]
-        : null);
+      (pickupCoord && dropoffCoord ? [pickupCoord, dropoffCoord] : null);
     if (!base || base.length === 0) return null;
     if (!live) return base;
     let nearest = 0;
@@ -124,9 +157,7 @@ export default function RideTrackingScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route, live?.latitude, live?.longitude, pickupLat, pickupLng, dropoffLat, dropoffLng]);
 
-  // While the trip is running, tick once a second so the rider sees a live
-  // elapsed timer. The fare is intentionally NOT shown during the trip (client
-  // ask) — it appears only on the ride summary at the end.
+  // Trip timer ticks once a second (fare stays hidden during the trip).
   useEffect(() => {
     if (!inProgress) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -136,17 +167,34 @@ export default function RideTrackingScreen() {
   const startedMs = ride?.started_at ? Date.parse(ride.started_at) : null;
   const elapsedSec = startedMs ? Math.max(0, Math.floor((now - startedMs) / 1000)) : 0;
 
-  // Keep the map centered (zoomed in) on the rider as they move.
+  // Frame the map: in-progress follows the rider; pre-pickup keeps both the
+  // driver and the pickup in view so the rider watches the car approach.
   useEffect(() => {
-    if (!live) return;
-    mapRef.current?.animateToRegion(
-      { ...live, latitudeDelta: 0.008, longitudeDelta: 0.008 },
-      700,
-    );
-  }, [live?.latitude, live?.longitude]);
+    if (inProgress) {
+      if (live) {
+        mapRef.current?.animateToRegion(
+          { ...live, latitudeDelta: 0.008, longitudeDelta: 0.008 },
+          700,
+        );
+      }
+      return;
+    }
+    if (driverCoord && pickupCoord) {
+      mapRef.current?.fitToCoordinates([driverCoord, pickupCoord], {
+        edgePadding: { top: 90, right: 60, bottom: screenH * 0.45, left: 60 },
+        animated: true,
+      });
+    } else if (pickupCoord) {
+      mapRef.current?.animateToRegion(
+        { ...pickupCoord, latitudeDelta: 0.02, longitudeDelta: 0.02 },
+        700,
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inProgress, live?.latitude, live?.longitude, driverCoord?.latitude, driverCoord?.longitude, pickupLat, pickupLng]);
 
-  // Resolve who accepted (in real time) and auto-advance when the driver ends
-  // or cancels the trip. Realtime is primary; a slow timer is a safety net.
+  // Resolve who accepted (realtime) and keep the rider pinned for the ride's
+  // status. Realtime is primary; a slow timer is a safety net.
   useEffect(() => {
     if (!rideId) return;
     let active = true;
@@ -155,14 +203,15 @@ export default function RideTrackingScreen() {
       if (!active) return;
       statusRef.current = r.status;
       setRide(r);
-      // Keep the rider pinned to the right screen for the ride's status: once a
-      // driver confirms they go to chat, once the trip starts they're on this
-      // map, and on completion/cancel they're routed out. Tracking covers the
-      // 'requested' (finding) and 'in_progress' states, so we only redirect away.
-      // Guarded by focus so a backgrounded copy of this screen (left in the
-      // stack) can't navigate the rider away from wherever they actually are.
+      if (!notesSeeded.current) {
+        notesSeeded.current = true;
+        if (r.pickup_notes) setNotes(r.pickup_notes);
+      }
       const redirect = riderRideRedirect(r, 'tracking');
-      if (redirect && focusedRef.current) router.replace(redirect);
+      // Once we've given up on finding a driver, the cancel we issue flips the
+      // ride to 'cancelled' — don't let that bounce the rider to home; we want
+      // them to see the "no drivers" message and choose to try again.
+      if (redirect && focusedRef.current && !noDriversRef.current) router.replace(redirect);
     };
 
     getRide(rideId)
@@ -191,37 +240,67 @@ export default function RideTrackingScreen() {
     };
   }, [rideId, params.fare]);
 
+  // Give up looking after FIND_TIMEOUT_MS with no driver: cancel the open request
+  // (so it never reaches a driver later) and show the "no drivers" state. The
+  // timer only runs while the ride is still 'requested'; it clears the moment a
+  // driver accepts (status changes → effect re-runs → cleanup).
+  useEffect(() => {
+    if (ride?.status !== 'requested') return;
+    const t = setTimeout(() => {
+      if (statusRef.current === 'requested' && rideId) {
+        noDriversRef.current = true;
+        setNoDrivers(true);
+        cancelRide(rideId).catch(() => {});
+      }
+    }, FIND_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, [ride?.status, rideId]);
+
   const matched = !!ride?.driver_id;
   const driverName = ride?.driver_name ?? '';
   const firstName = driverName.split(' ')[0] || 'your driver';
   const carModel = ride?.car_model ?? '';
+  const pickup = ride?.pickup ?? 'your pickup';
   const dropoff = ride?.dropoff ?? 'your destination';
   const initial = driverName.trim().charAt(0).toUpperCase() || 'D';
   const driverAvatar = ride?.driver_avatar_url ?? null;
+  const paymentMethod = ride?.payment_method ?? 'cash';
+  const fare = ride?.fare ?? (params.fare ? Number(params.fare) : 0);
+
+  const onNotesChange = useCallback(
+    (text: string) => {
+      setNotes(text);
+      if (!rideId) return;
+      if (notesTimer.current) clearTimeout(notesTimer.current);
+      notesTimer.current = setTimeout(() => {
+        updatePickupNotes(rideId, text).catch(() => {});
+      }, 700);
+    },
+    [rideId],
+  );
 
   const openChat = () => {
     if (rideId) router.push({ pathname: '/chat/[id]', params: { id: rideId } });
+  };
+
+  const callDriver = () => {
+    if (ride?.driver_phone) Linking.openURL(`tel:${ride.driver_phone}`);
   };
 
   const shareTrip = () =>
     Share.share({
       message:
         `I'm on a SheDrives ride with ${driverName}${carModel ? ` (${carModel})` : ''}. ` +
-        `Track me on the SheDrives app.`,
+        `Heading to ${dropoff}. Track me on the SheDrives app.`,
     });
-
-  const openSafety = () => router.push('/profile/support' as Href);
 
   const confirmCancel = () => {
     setCancelVisible(false);
     router.push({ pathname: '/cancel-ride', params: { rideId } } as Href);
   };
 
-  // If the rider leaves this screen while we're still finding a driver (no one
-  // has accepted yet), cancel the open request so it never reaches a driver —
-  // an abandoned booking shouldn't sit in the drivers' Requests tab. The
-  // status-driven redirects (accepted→chat, completed→summary, cancelled→home)
-  // all fire at non-'requested' statuses, so they won't trip this.
+  // If the rider leaves while we're still finding a driver, cancel the open
+  // request so it never reaches a driver.
   useEffect(() => {
     const unsub = navigation.addListener('beforeRemove', () => {
       if (statusRef.current === 'requested' && rideId) {
@@ -231,12 +310,27 @@ export default function RideTrackingScreen() {
     return unsub;
   }, [navigation, rideId]);
 
+  // Title shown at the top of the sheet for the matched (pre-trip) states.
+  const matchedTitle = inProgress
+    ? 'Trip in progress'
+    : arrived
+      ? `${firstName} is here`
+      : etaMin != null
+        ? `Pickup in ${etaMin} min${etaMin > 1 ? 's' : ''}`
+        : `${firstName} is on the way`;
+
+  // Snap stops for the ride sheet: a peek (driver + notes), a mid stop, and a
+  // near-full stop (locations + payment + more).
+  const peek = 250;
+  const full = Math.round(screenH * 0.82);
+  const mid = Math.round((peek + full) / 2);
+
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
 
       <MapView ref={mapRef} style={StyleSheet.absoluteFillObject} initialRegion={PH_REGION}>
-        {remaining ? (
+        {inProgress && remaining ? (
           <Polyline
             coordinates={remaining}
             strokeColor={Colors.primary}
@@ -245,154 +339,222 @@ export default function RideTrackingScreen() {
             lineJoin="round"
           />
         ) : null}
+        {!inProgress && driverCoord && pickupCoord ? (
+          <Polyline
+            coordinates={[driverCoord, pickupCoord]}
+            strokeColor={Colors.primary}
+            strokeWidth={4}
+            lineCap="round"
+            lineJoin="round"
+          />
+        ) : null}
+        {pickupCoord && !inProgress ? (
+          <Marker coordinate={pickupCoord} anchor={{ x: 0.5, y: 0.5 }}>
+            <View style={styles.pickupDot}>
+              <View style={styles.pickupDotInner} />
+            </View>
+          </Marker>
+        ) : null}
         {dropoffCoord ? (
           <Marker coordinate={dropoffCoord} anchor={{ x: 0.5, y: 0.5 }}>
             <View style={styles.routeDot} />
           </Marker>
         ) : null}
-        {live ? <PulseMarker coordinate={live} /> : null}
+        {driverCoord && !inProgress ? (
+          <Marker coordinate={driverCoord} anchor={{ x: 0.5, y: 0.5 }}>
+            <View style={styles.carPin}>
+              <Ionicons name="car-sport" size={18} color={Colors.white} />
+            </View>
+          </Marker>
+        ) : null}
+        {live && inProgress ? <PulseMarker coordinate={live} /> : null}
       </MapView>
 
       <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.topOverlay}>
-        {inProgress ? (
-          <Pressable onPress={shareTrip} hitSlop={8} style={styles.circleBtn}>
-            <Ionicons name="share-outline" size={20} color={Colors.black} />
-          </Pressable>
-        ) : null}
         <View style={styles.sosWrap}>
           <SosButton variant="static" />
         </View>
       </SafeAreaView>
 
-      <View style={styles.sheetWrap} pointerEvents="box-none">
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.lg }]}>
-          <View style={styles.handle} />
-
-          <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-            {!matched ? (
-              // Finding-driver state
+      {!matched ? (
+        // Finding-driver state — a simple fixed sheet (nothing to drag to yet).
+        <View style={styles.sheetWrap} pointerEvents="box-none">
+          <View style={[styles.findingSheet, { paddingBottom: insets.bottom + Spacing.lg }]}>
+            <View style={styles.handle} />
+            {noDrivers ? (
               <>
                 <View style={styles.findingBlock}>
-                  <ActivityIndicator size="small" color={Colors.primary} />
-                  <Text style={styles.arrivalTitle}>Finding your driver</Text>
+                  <Ionicons name="car-outline" size={22} color={Colors.primary} />
+                  <Text style={styles.findingTitle}>No drivers available</Text>
                 </View>
-                <Text style={styles.arrivalBody}>
-                  Connecting you with a nearby verified driver. This usually takes a moment.
+                <Text style={styles.findingBody}>
+                  We couldn&apos;t find a driver near you right now. Please try again in a moment.
                 </Text>
-              </>
-            ) : inProgress ? (
-              // Trip-in-progress state — map + live status only, no fare (client
-              // ask: the running fare is hidden during the trip; the rider sees
-              // the final fare on the summary). No End button (only the driver
-              // ends the trip); message/call stay reachable.
-              <>
-                <View style={styles.arrivalBlock}>
-                  <View style={styles.progressTitleRow}>
-                    <View style={styles.liveDot} />
-                    <Text style={styles.arrivalTitle}>Trip in progress</Text>
-                  </View>
-                  <Text style={styles.arrivalBody}>On your way to {dropoff}</Text>
-                </View>
-
-                <View style={styles.fareCard}>
-                  <View style={styles.fareItem}>
-                    <Text style={styles.fareLabel}>Elapsed</Text>
-                    <Text style={styles.fareValue}>{formatClock(elapsedSec)}</Text>
-                  </View>
-                </View>
+                <Pressable
+                  onPress={() => router.replace('/(tabs)/home')}
+                  style={({ pressed }) => [styles.retryBtn, pressed && styles.retryPressed]}>
+                  <Text style={styles.retryText}>Try again</Text>
+                </Pressable>
               </>
             ) : (
               <>
-                <View style={styles.arrivalBlock}>
-                  <Text style={styles.arrivalTitle}>Driver on the way</Text>
-                  <Text style={styles.arrivalBody}>{firstName} is heading to your pickup point</Text>
+                <View style={styles.findingBlock}>
+                  <ActivityIndicator size="small" color={Colors.primary} />
+                  <Text style={styles.findingTitle}>Finding your driver</Text>
                 </View>
-
-                <View style={styles.driverCard}>
-                  <View style={styles.avatar}>
-                    {driverAvatar ? (
-                      <Image source={{ uri: driverAvatar }} style={styles.avatarImage} contentFit="cover" />
-                    ) : (
-                      <Text style={styles.avatarInitial}>{initial}</Text>
-                    )}
-                    <View style={styles.avatarBadge}>
-                      <Ionicons name="checkmark" size={10} color={Colors.white} />
-                    </View>
-                  </View>
-                  <View style={styles.driverInfo}>
-                    <Text style={styles.driverName}>{driverName}</Text>
-                    <Text style={styles.verifiedText}>Verified driver</Text>
-                    {carModel ? <Text style={styles.carModel}>{carModel}</Text> : null}
-                  </View>
-                </View>
-
-                <View style={styles.contactRow}>
-                  <Pressable
-                    onPress={openChat}
-                    style={({ pressed }) => [styles.contactBtn, pressed && styles.pressed]}>
-                    <Ionicons name="chatbubble-outline" size={18} color={Colors.black} />
-                    <Text style={styles.contactBtnLabel}>Message {firstName}</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => ride?.driver_phone && Linking.openURL(`tel:${ride.driver_phone}`)}
-                    disabled={!ride?.driver_phone}
-                    style={({ pressed }) => [
-                      styles.callBtn,
-                      pressed && styles.pressed,
-                      !ride?.driver_phone && styles.pressed,
-                    ]}>
-                    <Ionicons name="call" size={18} color={Colors.white} />
-                    <Text style={styles.callBtnLabel}>Call {firstName}</Text>
-                  </Pressable>
-                </View>
-
-                <View style={styles.secondaryRow}>
-                  <Pressable onPress={shareTrip} hitSlop={6} style={styles.secondaryItem}>
-                    <Ionicons name="share-outline" size={18} color={Colors.mutedText} />
-                    <Text style={styles.secondaryText}>Share Trip Details</Text>
-                  </Pressable>
-                  <Pressable onPress={openSafety} hitSlop={6} style={styles.secondaryItem}>
-                    <Ionicons name="shield-outline" size={18} color={Colors.mutedText} />
-                    <Text style={styles.secondaryText}>Safety Center</Text>
-                  </Pressable>
-                </View>
+                <Text style={styles.findingBody}>
+                  Connecting you with a nearby verified driver. This usually takes a moment.
+                </Text>
+                <Pressable onPress={() => setCancelVisible(true)} hitSlop={10} style={styles.cancelBtn}>
+                  <Text style={styles.cancelText}>Cancel ride</Text>
+                </Pressable>
               </>
             )}
-
-            {!inProgress ? (
-              <Pressable onPress={() => setCancelVisible(true)} hitSlop={10} style={styles.cancelBtn}>
-                <Text style={styles.cancelText}>Cancel ride</Text>
-              </Pressable>
-            ) : null}
-          </ScrollView>
+          </View>
         </View>
-      </View>
+      ) : (
+        <View style={styles.sheetWrap} pointerEvents="box-none">
+          <DraggableSheet
+            snapPoints={[peek, mid, full]}
+            header={
+              <View style={styles.peek}>
+                <Text style={styles.peekTitle}>{matchedTitle}</Text>
 
-      <Modal
-        visible={cancelVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setCancelVisible(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setCancelVisible(false)}>
-          <Pressable style={styles.modal} onPress={() => {}}>
-            <Text style={styles.modalTitle}>Cancel this ride?</Text>
-            <Text style={styles.modalBody}>
-              {matched
-                ? `${firstName} is already on the way. Cancelling now may affect your rating and could incur a fee.`
-                : 'Are you sure you want to cancel this request?'}
-            </Text>
-            <View style={styles.modalActions}>
-              <Pressable style={styles.modalKeepBtn} onPress={() => setCancelVisible(false)}>
-                <Text style={styles.modalKeepText}>No, keep ride</Text>
-              </Pressable>
-              <Pressable style={styles.modalCancelBtn} onPress={confirmCancel}>
-                <Text style={styles.modalCancelText}>Yes, cancel</Text>
-              </Pressable>
+                {inProgress ? (
+                  <View style={styles.progressRow}>
+                    <View style={styles.liveDot} />
+                    <Text style={styles.progressText}>On your way to {dropoff}</Text>
+                    <View style={styles.elapsedPill}>
+                      <Text style={styles.elapsedText}>{formatClock(elapsedSec)}</Text>
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.driverRow}>
+                    <View style={styles.avatar}>
+                      {driverAvatar ? (
+                        <Image source={{ uri: driverAvatar }} style={styles.avatarImage} contentFit="cover" />
+                      ) : (
+                        <Text style={styles.avatarInitial}>{initial}</Text>
+                      )}
+                      <View style={styles.avatarBadge}>
+                        <Ionicons name="checkmark" size={10} color={Colors.white} />
+                      </View>
+                    </View>
+                    <View style={styles.driverInfo}>
+                      <Text style={styles.driverName}>{driverName}</Text>
+                      <Text style={styles.verifiedText}>
+                        Verified driver
+                        {distToPickupKm != null ? ` · ${distToPickupKm.toFixed(1)} km away` : ''}
+                      </Text>
+                      {carModel ? <Text style={styles.carModel}>{carModel}</Text> : null}
+                    </View>
+                    <Pressable onPress={callDriver} disabled={!ride?.driver_phone} style={styles.callCircle}>
+                      <Ionicons name="call" size={18} color={Colors.white} />
+                    </Pressable>
+                  </View>
+                )}
+
+                {!inProgress ? (
+                  <View style={styles.notesRow}>
+                    <Ionicons name="chatbubble-ellipses-outline" size={18} color={Colors.mutedText} />
+                    <TextInput
+                      value={notes}
+                      onChangeText={onNotesChange}
+                      placeholder="Any pickup notes?"
+                      placeholderTextColor={Colors.mutedText}
+                      style={styles.notesInput}
+                    />
+                  </View>
+                ) : null}
+              </View>
+            }>
+            {/* Location info */}
+            <View style={styles.routeCard}>
+              <View style={styles.routeLine}>
+                <View style={styles.pickupDotSmall}>
+                  <View style={styles.pickupDotInner} />
+                </View>
+                <View style={styles.connector} />
+                <Ionicons name="location" size={18} color={Colors.primary} />
+              </View>
+              <View style={styles.routeText}>
+                <View style={styles.routeBlock}>
+                  <Text style={styles.routeLabel}>Pickup</Text>
+                  <Text style={styles.routeValue}>{pickup}</Text>
+                </View>
+                <View style={styles.routeBlock}>
+                  <Text style={styles.routeLabel}>Drop-off</Text>
+                  <Text style={styles.routeValue}>{dropoff}</Text>
+                </View>
+              </View>
             </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+
+            {/* Payment method — read-only (chosen at booking) */}
+            <View style={styles.paymentCard}>
+              <View style={styles.paymentLeft}>
+                {/* <View style={styles.paymentIcon}>
+                  <Ionicons
+                    name={paymentMethod === 'transfer' ? 'card-outline' : 'cash-outline'}
+                    size={18}
+                    color={Colors.primary}
+                  />
+                </View> */}
+                <View>
+                  <Text style={styles.paymentLabel}>Payment method</Text>
+                  <Text style={styles.paymentValue}>
+                    {paymentMethod === 'transfer' ? 'Bank transfer' : 'Cash'}
+                  </Text>
+                </View>
+              </View>
+              {fare > 0 ? <Text style={styles.paymentFare}>{formatNaira(fare)}</Text> : null}
+            </View>
+
+            {/* More */}
+            <View style={styles.moreSection}>
+              <Text style={styles.moreTitle}>More</Text>
+              <MoreRow icon="share-outline" label="Share ride details" onPress={shareTrip} />
+              <MoreRow icon="chatbubble-outline" label="Contact driver" onPress={openChat} />
+              {!inProgress ? (
+                <MoreRow
+                  icon="close-circle-outline"
+                  label="Cancel ride"
+                  onPress={() => setCancelVisible(true)}
+                  danger
+                />
+              ) : null}
+            </View>
+          </DraggableSheet>
+        </View>
+      )}
+
+      <CancelConfirmSheet
+        visible={cancelVisible}
+        onClose={() => setCancelVisible(false)}
+        onConfirm={confirmCancel}
+      />
     </View>
+  );
+}
+
+function MoreRow({
+  icon,
+  label,
+  onPress,
+  danger,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.moreRow, pressed && styles.morePressed]}>
+      <Ionicons name={icon} size={20} color={danger ? Colors.danger : Colors.black} />
+      <Text style={[styles.moreLabel, danger && styles.moreLabelDanger]}>{label}</Text>
+      <Ionicons name="chevron-forward" size={18} color={Colors.mutedText} />
+    </Pressable>
   );
 }
 
@@ -409,20 +571,6 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: Spacing.sm,
   },
-  circleBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
-  },
-  // White circle behind the (static) SOS button so it stays legible over the map.
   sosWrap: {
     width: 44,
     height: 44,
@@ -436,7 +584,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
-  // Pink dot with a white ring at the drop-off end of the route line.
+  // Drop-off marker (pink dot, white ring).
   routeDot: {
     width: 16,
     height: 16,
@@ -445,23 +593,58 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: Colors.white,
   },
+  // Pickup marker (ringed dot).
+  pickupDot: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: Colors.white,
+    borderWidth: 3,
+    borderColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickupDotInner: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: Colors.primary,
+  },
+  carPin: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: Colors.white,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 5,
+  },
   sheetWrap: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
   },
-  sheet: {
+
+  // Finding-driver fixed sheet
+  findingSheet: {
     backgroundColor: Colors.white,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
     paddingTop: Spacing.sm,
+    paddingHorizontal: Spacing.xl,
+    gap: Spacing.md,
     shadowColor: '#000',
     shadowOpacity: 0.08,
     shadowOffset: { width: 0, height: -4 },
     shadowRadius: 12,
     elevation: 8,
-    maxHeight: '100%',
   },
   handle: {
     width: 40,
@@ -469,92 +652,44 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: Colors.inactiveDot,
     alignSelf: 'center',
-    marginBottom: Spacing.md,
-  },
-  scroll: {
-    paddingHorizontal: Spacing.xl,
-    gap: Spacing.lg,
+    marginBottom: Spacing.sm,
   },
   findingBlock: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
   },
-  arrivalBlock: {
-    gap: 4,
-  },
-  progressTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  liveDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 4.5,
-    backgroundColor: Colors.success,
-  },
-  fareCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.lightGray,
-    borderRadius: Radius.lg,
-    padding: Spacing.lg,
-  },
-  fareItem: {
-    flex: 1,
-    gap: 4,
-  },
-  fareLabel: {
-    fontFamily: Fonts.medium,
-    fontSize: 13,
-    color: Colors.mutedText,
-  },
-  fareValue: {
+  findingTitle: {
     fontFamily: Fonts.extraBold,
-    fontSize: 24,
-    color: Colors.black,
-  },
-  fareAmount: {
+    fontSize: 22,
     color: Colors.primary,
   },
-  fareDivider: {
-    width: 1,
-    height: 36,
-    backgroundColor: Colors.inputBorder,
-    marginHorizontal: Spacing.lg,
-  },
-  fareNote: {
-    fontFamily: Fonts.regular,
-    fontSize: 12,
-    lineHeight: 17,
-    color: Colors.mutedText,
-    marginTop: -Spacing.sm,
-  },
-  arrivalTitle: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 24,
-    color: Colors.primary,
-  },
-  arrivalBody: {
+  findingBody: {
     fontFamily: Fonts.regular,
     fontSize: 14,
     color: Colors.mutedText,
   },
-  driverCard: {
-    flexDirection: 'row',
+
+  // Sheet peek (header)
+  peek: {
     gap: Spacing.md,
-    padding: Spacing.md,
-    borderRadius: Radius.lg,
-    backgroundColor: Colors.white,
-    borderWidth: 1,
-    borderColor: Colors.cardBorder,
-    ...Shadows.card,
+    paddingBottom: Spacing.sm,
+  },
+  peekTitle: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 28,
+    color: Colors.black,
+    marginBottom: 10,
+  },
+  driverRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
   },
   avatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 65,
+    height: 65,
+    borderRadius: Radius.pill,
     backgroundColor: Colors.pillBackground,
     borderWidth: 2,
     borderColor: Colors.primary,
@@ -562,15 +697,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     position: 'relative',
   },
+  avatarImage: {
+    width: 60,
+    height: 60,
+    borderRadius: Radius.pill,
+  },
   avatarInitial: {
     fontFamily: Fonts.extraBold,
     fontSize: 20,
     color: Colors.primary,
-  },
-  avatarImage: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
   },
   avatarBadge: {
     position: 'absolute',
@@ -587,89 +722,198 @@ const styles = StyleSheet.create({
   },
   driverInfo: {
     flex: 1,
-    gap: 4,
-    justifyContent: 'center',
+    gap: 5,
   },
   driverName: {
     fontFamily: Fonts.extraBold,
-    fontSize: 18,
+    fontSize: 20,
     color: Colors.black,
   },
   verifiedText: {
     fontFamily: Fonts.medium,
-    fontSize: 13,
+    fontSize: 14,
     color: Colors.mutedText,
   },
   carModel: {
     fontFamily: Fonts.bold,
-    fontSize: 13,
+    fontSize: 16,
     color: Colors.primary,
-    marginTop: 4,
   },
-  contactRow: {
-    flexDirection: 'row',
-    gap: Spacing.md,
-  },
-  contactBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-    paddingVertical: Spacing.md,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.lightGray,
-  },
-  contactBtnLabel: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 14,
-    color: Colors.black,
-  },
-  callBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-    paddingVertical: Spacing.md,
+  callCircle: {
+    width: 60,
+    height: 60,
     borderRadius: Radius.pill,
     backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  callBtnLabel: {
-    fontFamily: Fonts.semiBold,
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  liveDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+    backgroundColor: Colors.success,
+  },
+  progressText: {
+    flex: 1,
+    fontFamily: Fonts.regular,
     fontSize: 14,
-    color: Colors.white,
+    color: Colors.mutedText,
   },
-  pressed: {
-    opacity: 0.85,
+  elapsedPill: {
+    backgroundColor: Colors.lightGray,
+    borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
   },
-  secondaryRow: {
+  elapsedText: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 15,
+    color: Colors.black,
+  },
+  notesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    backgroundColor: Colors.lightGray,
+    borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    marginTop: 15,
+  },
+  notesInput: {
+    flex: 1,
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    color: Colors.black,
+    paddingVertical: 2,
+  },
+
+  // Location card
+  routeCard: {
+    flexDirection: 'row',
+    padding: Spacing.lg,
+    backgroundColor: Colors.lightGray,
+    borderRadius: Radius.md,
+    gap: Spacing.md,
+    marginTop: 5,
+  },
+  routeLine: {
+    alignItems: 'center',
+    paddingTop: 2,
+  },
+  pickupDotSmall: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  connector: {
+    width: 2,
+    flex: 1,
+    backgroundColor: Colors.inputBorder,
+    marginVertical: 6,
+  },
+  routeText: {
+    flex: 1,
+    gap: Spacing.lg,
+  },
+  routeBlock: {
+    gap: 2,
+  },
+  routeLabel: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 11,
+    color: Colors.primary,
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
+  routeValue: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.black,
+    lineHeight: 20,
+  },
+
+  // Payment card
+  paymentCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: Spacing.xs,
+    padding: Spacing.lg,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    ...Shadows.card,
+    backgroundColor: Colors.white,
+    marginTop: 10,
   },
-  secondaryItem: {
+  paymentLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: Spacing.md,
   },
-  secondaryText: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 13,
-    color: Colors.mutedText,
-  },
-  endRideBtn: {
-    height: 52,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.primary,
+  paymentIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.pillBackground,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  endRideText: {
+  paymentLabel: {
+    fontFamily: Fonts.medium,
+    fontSize: 12,
+    color: Colors.mutedText,
+  },
+  paymentValue: {
     fontFamily: Fonts.bold,
     fontSize: 15,
-    color: Colors.white,
+    color: Colors.black,
+  },
+  paymentFare: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 18,
+    color: Colors.primary,
+  },
+
+  // More section
+  moreSection: {
+    marginTop: 20,
+    gap: 15,
+  },
+  moreTitle: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 18,
+    color: Colors.black,
+    marginBottom: Spacing.xs,
+  },
+  moreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.lightGray,
+  },
+  morePressed: {
+    opacity: 0.6,
+  },
+  moreLabel: {
+    flex: 1,
+    fontFamily: Fonts.semiBold,
+    fontSize: 15,
+    color: Colors.black,
+  },
+  moreLabelDanger: {
+    color: Colors.danger,
   },
   cancelBtn: {
     alignItems: 'center',
@@ -680,59 +924,20 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.danger,
   },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+  retryBtn: {
+    height: 52,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.xl,
+    marginTop: Spacing.xs,
   },
-  modal: {
-    backgroundColor: Colors.white,
-    borderRadius: Radius.xl,
-    padding: Spacing.xl,
-    width: '100%',
-    maxWidth: 340,
-    gap: Spacing.md,
+  retryPressed: {
+    opacity: 0.9,
   },
-  modalTitle: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 18,
-    color: Colors.black,
-  },
-  modalBody: {
-    fontFamily: Fonts.regular,
-    fontSize: 14,
-    lineHeight: 21,
-    color: Colors.mutedText,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    gap: Spacing.md,
-    marginTop: Spacing.sm,
-  },
-  modalKeepBtn: {
-    flex: 1,
-    backgroundColor: Colors.lightGray,
-    borderRadius: Radius.md,
-    paddingVertical: Spacing.md,
-    alignItems: 'center',
-  },
-  modalKeepText: {
+  retryText: {
     fontFamily: Fonts.bold,
-    fontSize: 14,
-    color: Colors.black,
-  },
-  modalCancelBtn: {
-    flex: 1,
-    backgroundColor: Colors.danger,
-    borderRadius: Radius.md,
-    paddingVertical: Spacing.md,
-    alignItems: 'center',
-  },
-  modalCancelText: {
-    fontFamily: Fonts.bold,
-    fontSize: 14,
+    fontSize: 15,
     color: Colors.white,
   },
 });

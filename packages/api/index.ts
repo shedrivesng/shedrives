@@ -59,6 +59,8 @@ export {
   acceptRide,
   markArrived,
   startRide,
+  updateDriverLocation,
+  updatePickupNotes,
   completeRide,
   cancelRide,
   getMyActiveRide,

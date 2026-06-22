@@ -92,6 +92,9 @@ export default function SubscriptionsScreen() {
   const { refreshing, onRefresh } = usePullRefresh(reload);
 
   const isActive = subscription?.status === "active";
+  // Soft-cancelled: still active (keeps access) but auto-renew is off, so it
+  // ends at currentPeriodEnd instead of renewing.
+  const willNotRenew = isActive && subscription?.autoRenew === false;
   const currentPlan = isActive
     ? plans.find((p) => p.id === subscription?.plan) ?? null
     : null;
@@ -205,12 +208,16 @@ export default function SubscriptionsScreen() {
           {isActive && currentPlan && subscription ? (
             <View style={styles.currentCard}>
               <View style={styles.currentStatusRow}>
-                <View style={styles.statusDot} />
-                <Text style={styles.statusActive}>Active</Text>
+                <View style={[styles.statusDot, willNotRenew && styles.statusDotEnding]} />
+                <Text style={styles.statusActive}>
+                  {willNotRenew ? "CANCELLED" : "Active"}
+                </Text>
               </View>
               <Text style={styles.currentPlanName}>{currentPlan.name} Plan</Text>
               <Text style={styles.currentRenewal}>
-                Next renewal on {formatRenewalDate(subscription.currentPeriodEnd)}
+                {willNotRenew
+                  ? `Access until ${formatRenewalDate(subscription.currentPeriodEnd)}`
+                  : `Next renewal on ${formatRenewalDate(subscription.currentPeriodEnd)}`}
               </Text>
               <Text style={styles.currentPrice}>
                 {formatNaira(currentPlan.price)} /{" "}
@@ -254,12 +261,14 @@ export default function SubscriptionsScreen() {
                 label="Billing history"
                 onPress={() => router.push("/billing-history")}
               />
-              <ManageRow
-                icon="close-circle-outline"
-                label="Cancel subscription"
-                danger
-                onPress={() => setShowCancelModal(true)}
-              />
+              {!willNotRenew ? (
+                <ManageRow
+                  icon="close-circle-outline"
+                  label="Cancel subscription"
+                  danger
+                  onPress={() => setShowCancelModal(true)}
+                />
+              ) : null}
             </View>
           ) : null}
         </ScrollView>
@@ -466,6 +475,9 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: 4,
     backgroundColor: "#3dd87a",
+  },
+  statusDotEnding: {
+    backgroundColor: "#f5a623",
   },
   statusActive: {
     fontFamily: Fonts.semiBold,

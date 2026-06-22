@@ -25,12 +25,15 @@ import {
   startRide as startRideApi,
   subscribeToMessages,
   subscribeToPresence,
+  supabase,
   type ChatMessage,
+  type Ride,
 } from '@shedrives/api';
 import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import { StartRideModal } from '@/components/rides/start-ride-modal';
+import { useDriverLocationPublisher } from '@/lib/use-driver-location-publisher';
 import { useRiderCancelWatch } from '@/lib/use-rider-cancel-watch';
 
 export default function ChatScreen() {
@@ -41,8 +44,13 @@ export default function ChatScreen() {
   const [riderName, setRiderName] = useState('Rider');
   const [riderPhone, setRiderPhone] = useState<string | null>(null);
   const [riderAvatar, setRiderAvatar] = useState<string | null>(null);
+  const [pickupNotes, setPickupNotes] = useState<string | null>(null);
   const firstName = riderName.split(' ')[0];
   const toast = useToast();
+
+  // While the driver coordinates here they're heading to the pickup — publish
+  // their live position so the rider can watch the car approach.
+  useDriverLocationPublisher(id, true);
 
   // If the rider cancels while the driver is coordinating here, send the driver
   // back to home with a heads-up instead of leaving them in a stale chat.
@@ -63,10 +71,24 @@ export default function ChatScreen() {
         if (ride.rider_name) setRiderName(ride.rider_name);
         setRiderPhone(ride.rider_phone);
         setRiderAvatar(ride.rider_avatar_url);
+        setPickupNotes(ride.pickup_notes);
       })
       .catch(() => {});
+    // The rider can edit their pickup note after the driver opens this chat —
+    // keep it live.
+    const channel = supabase
+      .channel(`driver-chat-ride-${id}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'rides', filter: `id=eq.${id}` },
+        (payload) => {
+          if (active) setPickupNotes((payload.new as Ride).pickup_notes);
+        },
+      )
+      .subscribe();
     return () => {
       active = false;
+      supabase.removeChannel(channel);
     };
   }, [id]);
 
@@ -177,6 +199,16 @@ export default function ChatScreen() {
           </View>
         </View>
       </SafeAreaView>
+
+      {pickupNotes ? (
+        <View style={styles.notesBanner}>
+          <Ionicons name="chatbubble-ellipses-outline" size={16} color={Colors.primary} />
+          <Text style={styles.notesBannerText}>
+            <Text style={styles.notesBannerLabel}>Pickup note: </Text>
+            {pickupNotes}
+          </Text>
+        </View>
+      ) : null}
 
       <KeyboardAvoidingView
         style={styles.flex}
@@ -315,6 +347,28 @@ const styles = StyleSheet.create({
   },
   callBtnDisabled: {
     opacity: 0.4,
+  },
+  notesBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginHorizontal: Spacing.lg,
+    marginTop: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    backgroundColor: Colors.pillBackground,
+    borderRadius: Radius.md,
+  },
+  notesBannerText: {
+    flex: 1,
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Colors.black,
+  },
+  notesBannerLabel: {
+    fontFamily: Fonts.bold,
+    color: Colors.primary,
   },
   messages: {
     flexGrow: 1,

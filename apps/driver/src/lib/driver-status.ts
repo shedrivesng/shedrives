@@ -4,7 +4,13 @@
 // Home toggles the state, and Rides reacts by hiding requests while the driver
 // is offline or on a break.
 //
+// Online is PERSISTED (AsyncStorage) and defaults to ON: a driver who reopens
+// the app stays receiving requests instead of silently dropping offline every
+// launch (which made bookings invisible on the driver side). A break is always
+// transient — it resets to off on each launch.
+//
 // Going offline always ends any break — a break only makes sense while online.
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
 type DriverStatus = {
@@ -12,15 +18,31 @@ type DriverStatus = {
   onBreak: boolean;
 };
 
-let state: DriverStatus = { online: false, onBreak: false };
+const STORAGE_KEY = 'driver-availability-online';
+
+let state: DriverStatus = { online: true, onBreak: false };
 const listeners = new Set<() => void>();
+
+// Restore the persisted online preference on load (break stays reset).
+AsyncStorage.getItem(STORAGE_KEY)
+  .then((raw) => {
+    if (raw === '0' || raw === '1') {
+      setState({ online: raw === '1', onBreak: false });
+    }
+  })
+  .catch(() => {});
 
 function emit() {
   for (const l of listeners) l();
 }
 
+function persist() {
+  AsyncStorage.setItem(STORAGE_KEY, state.online ? '1' : '0').catch(() => {});
+}
+
 function setState(next: DriverStatus) {
   state = next;
+  persist();
   emit();
 }
 

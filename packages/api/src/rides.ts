@@ -43,6 +43,14 @@ export type Ride = {
   driver_account_name: string | null;
   car_model: string | null;
   cancel_reason: string | null;
+  // Driver's live position, refreshed by the driver app while the ride is active
+  // so the rider can watch the car approach (and see a real distance/ETA).
+  driver_lat: number | null;
+  driver_lng: number | null;
+  driver_location_at: string | null;
+  // Rider's quick note to the driver ("I'm by the blue gate"), shown on the
+  // driver's active ride.
+  pickup_notes: string | null;
   created_at: string;
   started_at: string | null; // stamped when the driver starts the trip
   ended_at: string | null;
@@ -184,6 +192,35 @@ export async function startRide(id: string): Promise<void> {
 }
 
 /**
+ * Publish the driver's live position onto the ride so the rider can watch the
+ * car approach. Called every few seconds by the driver app while the ride is
+ * active. Best-effort: RLS only lets the claiming driver write their own ride.
+ */
+export async function updateDriverLocation(
+  id: string,
+  coord: { latitude: number; longitude: number },
+): Promise<void> {
+  const { error } = await supabase
+    .from('rides')
+    .update({
+      driver_lat: coord.latitude,
+      driver_lng: coord.longitude,
+      driver_location_at: new Date().toISOString(),
+    })
+    .eq('id', id);
+  if (error) throw error;
+}
+
+/** Rider sets/updates the pickup note shown to the driver. Empty string clears it. */
+export async function updatePickupNotes(id: string, notes: string): Promise<void> {
+  const { error } = await supabase
+    .from('rides')
+    .update({ pickup_notes: notes.trim() || null })
+    .eq('id', id);
+  if (error) throw error;
+}
+
+/**
  * Mark a ride completed. When the driver's live meter has a final figure, pass
  * it as `finalFare` so the stored fare reflects what was actually metered
  * (including any traffic half-rate) — otherwise the booking estimate stands.
@@ -236,11 +273,16 @@ export async function getMyActiveRide(): Promise<Ride | null> {
 export async function getDriverActiveRide(): Promise<Ride | null> {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) throw new Error('Not signed in.');
+  // Ignore stale active rides the same way the rider side does: a ride the driver
+  // never completed (app crash, abandoned) would otherwise count as "active"
+  // forever and silently hide ALL new requests from their Requests tab.
+  const cutoff = new Date(Date.now() - ACTIVE_RIDE_MAX_AGE_MS).toISOString();
   const { data, error } = await supabase
     .from('rides')
     .select('*')
     .eq('driver_id', auth.user.id)
     .in('status', ['accepted', 'arrived', 'in_progress'])
+    .gte('created_at', cutoff)
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
