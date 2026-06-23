@@ -5,6 +5,7 @@ export {
   startPhoneLogin,
   verifyPhoneOtp,
   isIdentityBlocked,
+  isIdentityRegistered,
   signOut,
   deleteMyAccount,
   getSession,
@@ -41,6 +42,14 @@ export {
   type TrustedContact,
 } from './src/contacts';
 export { uploadAvatar, removeAvatar, uploadSelfie } from './src/storage';
+export {
+  uploadAvatarToCloudinary,
+  uploadSelfieToCloudinary,
+  uploadDriverDocsToCloudinary,
+  destroyAvatarOnCloudinary,
+  type CloudinaryAsset,
+  type DriverDocUpload,
+} from './src/cloudinary';
 export { saveDriverKyc, type DriverKycInput, type DocInput } from './src/driver-kyc';
 export { listRideTypes, getMyRideType, type RideType } from './src/ride-types';
 export {
@@ -113,6 +122,12 @@ export {
   type ScheduledRideRow,
   type NewScheduledRide,
 } from './src/scheduled-rides';
+export {
+  initializeDescheduleFee,
+  verifyDescheduleFee,
+  type DescheduleFeeSession,
+  type DescheduleFeeResult,
+} from './src/ride-fees';
 export {
   getMySubscription,
   initializeSubscription,

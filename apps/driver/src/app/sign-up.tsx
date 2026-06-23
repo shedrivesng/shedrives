@@ -4,13 +4,13 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { isIdentityBlocked, startPhoneSignUp } from '@shedrives/api';
+import { isIdentityBlocked, isIdentityRegistered, startPhoneSignUp } from '@shedrives/api';
 import { PhoneInput } from '@shedrives/ui/components/auth/phone-input';
 import { TextField } from '@shedrives/ui/components/auth/text-field';
 import { TermsAcceptance } from '@shedrives/ui/components/shared/terms-acceptance';
 import { useToast } from '@shedrives/ui/components/shared/toast';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
-import { Dropdown } from '@/components/shared/dropdown';
+import { Dropdown } from '@shedrives/ui/components/shared/dropdown';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import { driverTerms } from '@/data/terms';
@@ -87,6 +87,14 @@ export default function SignUpStepOne() {
       if (await isIdentityBlocked(phone, email.trim())) {
         const msg =
           'This phone number or email belongs to a deactivated SheDrives account and can no longer be used to register.';
+        setError(msg);
+        toast.show({ message: msg, tone: 'error' });
+        return;
+      }
+      // Already a live account? Stop here and point them to sign-in — otherwise
+      // signInWithOtp would just log them into the existing account silently.
+      if (await isIdentityRegistered(phone, email.trim())) {
+        const msg = 'This phone number or email is already registered. Please sign in instead.';
         setError(msg);
         toast.show({ message: msg, tone: 'error' });
         return;

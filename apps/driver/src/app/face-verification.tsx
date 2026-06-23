@@ -9,6 +9,8 @@ import { VerificationPhoto } from '@shedrives/ui/components/auth/verification-ph
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
+import { markFaceDone } from '@/lib/onboarding-draft';
+
 export default function FaceVerificationScreen() {
   const { phone, name } = useLocalSearchParams<{ phone?: string; name?: string }>();
   const [uploading, setUploading] = useState(false);
@@ -21,6 +23,8 @@ export default function FaceVerificationScreen() {
     setUploading(true);
     try {
       if (base64) await uploadSelfie({ base64, contentType: 'image/jpeg' });
+      // Remember the selfie was done so a resumed sign-up skips this step.
+      await markFaceDone();
     } catch (e) {
       Alert.alert(
         'Could not save your photo',

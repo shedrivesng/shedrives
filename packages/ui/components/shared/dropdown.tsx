@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { Colors, Fonts, Radius, Spacing } from '../../constants/theme';
 
 type Props = {
   value: string;
@@ -13,16 +14,17 @@ type Props = {
   style?: any;
 };
 
-// Reusable dropdown. The option list lives in a Modal bottom sheet rather than an
-// absolutely-positioned in-flow sheet: the old in-flow version got "stuck" near
-// the bottom of forms because it was clipped by the parent ScrollView's bounds and
-// its own scroll fought the page scroll. A Modal can't be clipped and owns its
-// own scroll, so the full list is always reachable.
+// Reusable dropdown shared by both apps. The option list lives in a Modal bottom
+// sheet rather than an absolutely-positioned in-flow sheet: the old in-flow
+// version got "stuck" near the bottom of forms because it was clipped by the
+// parent ScrollView's bounds and its own scroll fought the page scroll. A Modal
+// can't be clipped and owns its own scroll, so the full list is always reachable.
 export function Dropdown({ value, options, onChange, placeholder = 'Select', style }: Props) {
   const [open, setOpen] = useState(false);
   const insets = useSafeAreaInsets();
 
   const handleSelect = (opt: string) => {
+    Haptics.selectionAsync();
     onChange(opt);
     setOpen(false);
   };

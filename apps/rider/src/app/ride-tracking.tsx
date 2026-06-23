@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -91,12 +92,15 @@ export default function RideTrackingScreen() {
   const mapRef = useRef<MapView>(null);
   const live = useLiveLocation();
 
-  // Rider's editable note to the driver. Seeded once from the ride row so live
-  // ride updates (e.g. the driver's moving position) never clobber what they're
-  // typing; saves are debounced.
+  // Rider's note to the driver. Seeded once from the ride row so live ride
+  // updates (e.g. the driver's moving position) never clobber what they're
+  // typing. The rider taps "Send" to push it — we track the last-sent value so
+  // the button only lights up when there's something new to send.
   const [notes, setNotes] = useState('');
+  const [sentNotes, setSentNotes] = useState('');
+  const [justSent, setJustSent] = useState(false);
   const notesSeeded = useRef(false);
-  const notesTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sentFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const inProgress = ride?.status === 'in_progress';
   const arrived = ride?.status === 'arrived';
@@ -184,6 +188,13 @@ export default function RideTrackingScreen() {
         edgePadding: { top: 90, right: 60, bottom: screenH * 0.45, left: 60 },
         animated: true,
       });
+    } else if (pickupCoord && dropoffCoord) {
+      // No driver yet (finding) — frame the whole trip so the rider sees the
+      // pickup → drop-off route, not just a dot on the pickup.
+      mapRef.current?.fitToCoordinates(route ?? [pickupCoord, dropoffCoord], {
+        edgePadding: { top: 90, right: 60, bottom: screenH * 0.45, left: 60 },
+        animated: true,
+      });
     } else if (pickupCoord) {
       mapRef.current?.animateToRegion(
         { ...pickupCoord, latitudeDelta: 0.02, longitudeDelta: 0.02 },
@@ -191,7 +202,7 @@ export default function RideTrackingScreen() {
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inProgress, live?.latitude, live?.longitude, driverCoord?.latitude, driverCoord?.longitude, pickupLat, pickupLng]);
+  }, [inProgress, live?.latitude, live?.longitude, driverCoord?.latitude, driverCoord?.longitude, pickupLat, pickupLng, dropoffLat, dropoffLng, route]);
 
   // Resolve who accepted (realtime) and keep the rider pinned for the ride's
   // status. Realtime is primary; a slow timer is a safety net.
@@ -205,7 +216,10 @@ export default function RideTrackingScreen() {
       setRide(r);
       if (!notesSeeded.current) {
         notesSeeded.current = true;
-        if (r.pickup_notes) setNotes(r.pickup_notes);
+        if (r.pickup_notes) {
+          setNotes(r.pickup_notes);
+          setSentNotes(r.pickup_notes);
+        }
       }
       const redirect = riderRideRedirect(r, 'tracking');
       // Once we've given up on finding a driver, the cancel we issue flips the
@@ -267,17 +281,22 @@ export default function RideTrackingScreen() {
   const paymentMethod = ride?.payment_method ?? 'cash';
   const fare = ride?.fare ?? (params.fare ? Number(params.fare) : 0);
 
-  const onNotesChange = useCallback(
-    (text: string) => {
-      setNotes(text);
-      if (!rideId) return;
-      if (notesTimer.current) clearTimeout(notesTimer.current);
-      notesTimer.current = setTimeout(() => {
-        updatePickupNotes(rideId, text).catch(() => {});
-      }, 700);
-    },
-    [rideId],
-  );
+  // The note is local until the rider taps Send (or the keyboard's send key);
+  // we only persist on an explicit send and flash a "Sent" confirmation.
+  const trimmedNotes = notes.trim();
+  const notesUnsent = trimmedNotes.length > 0 && trimmedNotes !== sentNotes;
+  const showSent = justSent && trimmedNotes.length > 0 && trimmedNotes === sentNotes;
+
+  const sendNotes = useCallback(() => {
+    const text = notes.trim();
+    if (!rideId || text.length === 0 || text === sentNotes) return;
+    updatePickupNotes(rideId, text).catch(() => {});
+    setSentNotes(text);
+    setJustSent(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (sentFlashTimer.current) clearTimeout(sentFlashTimer.current);
+    sentFlashTimer.current = setTimeout(() => setJustSent(false), 2000);
+  }, [notes, rideId, sentNotes]);
 
   const openChat = () => {
     if (rideId) router.push({ pathname: '/chat/[id]', params: { id: rideId } });
@@ -330,6 +349,15 @@ export default function RideTrackingScreen() {
       <StatusBar style="dark" />
 
       <MapView ref={mapRef} style={StyleSheet.absoluteFillObject} initialRegion={PH_REGION}>
+        {!inProgress && pickupCoord && dropoffCoord ? (
+          <Polyline
+            coordinates={route ?? [pickupCoord, dropoffCoord]}
+            strokeColor={Colors.primary}
+            strokeWidth={5}
+            lineCap="round"
+            lineJoin="round"
+          />
+        ) : null}
         {inProgress && remaining ? (
           <Polyline
             coordinates={remaining}
@@ -459,11 +487,32 @@ export default function RideTrackingScreen() {
                     <Ionicons name="chatbubble-ellipses-outline" size={18} color={Colors.mutedText} />
                     <TextInput
                       value={notes}
-                      onChangeText={onNotesChange}
+                      onChangeText={setNotes}
                       placeholder="Any pickup notes?"
                       placeholderTextColor={Colors.mutedText}
                       style={styles.notesInput}
+                      returnKeyType="send"
+                      onSubmitEditing={sendNotes}
                     />
+                    <Pressable
+                      onPress={sendNotes}
+                      disabled={!notesUnsent && !showSent}
+                      hitSlop={6}
+                      style={[
+                        styles.notesSendBtn,
+                        showSent
+                          ? styles.notesSendBtnSent
+                          : !notesUnsent && styles.notesSendBtnIdle,
+                      ]}>
+                      {showSent ? (
+                        <>
+                          <Ionicons name="checkmark" size={14} color={Colors.white} />
+                          <Text style={styles.notesSendText}>Sent</Text>
+                        </>
+                      ) : (
+                        <Text style={styles.notesSendText}>Send</Text>
+                      )}
+                    </Pressable>
                   </View>
                 ) : null}
               </View>
@@ -677,7 +726,7 @@ const styles = StyleSheet.create({
   },
   peekTitle: {
     fontFamily: Fonts.extraBold,
-    fontSize: 28,
+    fontSize: 24,
     color: Colors.black,
     marginBottom: 10,
   },
@@ -791,6 +840,26 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.black,
     paddingVertical: 2,
+  },
+  notesSendBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+  },
+  notesSendBtnIdle: {
+    backgroundColor: Colors.inactiveDot,
+  },
+  notesSendBtnSent: {
+    backgroundColor: Colors.success,
+  },
+  notesSendText: {
+    fontFamily: Fonts.bold,
+    fontSize: 13,
+    color: Colors.white,
   },
 
   // Location card

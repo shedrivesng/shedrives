@@ -12,7 +12,7 @@ import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 
 import { SettingToggleRow } from '@/components/profile/setting-toggle-row';
 import { StatCard } from '@/components/profile/stat-card';
-import { Dropdown } from '@/components/shared/dropdown';
+import { Dropdown } from '@shedrives/ui/components/shared/dropdown';
 import { authenticate, isBiometricAvailable } from '@/lib/biometric';
 import { loadSettings, saveSettings } from '@/lib/settings-store';
 import {

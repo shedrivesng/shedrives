@@ -14,13 +14,13 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { createRide, listRideTypes } from '@shedrives/api';
-import { PulseMarker } from '@shedrives/ui/components/map/pulse-marker';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
@@ -35,7 +35,7 @@ import {
   ScheduleTimeSheet,
   type SchedulePayload,
 } from '@/components/schedule/schedule-time-sheet';
-import { Dropdown } from '@/components/shared/dropdown';
+import { Dropdown } from '@shedrives/ui/components/shared/dropdown';
 import { estimateFare, estimateTripMinutes, haversineKm } from '@/lib/fare';
 import { getCurrentLocation, getRoute, reverseGeocode, type LatLng } from '@/lib/location';
 import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
@@ -57,17 +57,6 @@ type UiRideType = {
   perMinute: number;
   priceNgn: number;
   waitMins: number;
-};
-
-// Matched-driver view model (shaped from the seeded demo driver for now).
-type UiDriver = {
-  id: string;
-  name: string;
-  initial: string;
-  rating: number;
-  waitMins: number;
-  carModel: string;
-  topRated?: boolean;
 };
 
 const PH_REGION = {
@@ -104,7 +93,6 @@ function formatNaira(amount: number): string {
 
 export default function BookingScreen() {
   const params = useLocalSearchParams<{
-    destLabel?: string;
     destAddress?: string;
     destLat?: string;
     destLng?: string;
@@ -114,7 +102,6 @@ export default function BookingScreen() {
   }>();
 
   const destination = params.destAddress ?? 'Set destination';
-  const destinationLabel = params.destLabel;
   const isScheduled = params.scheduled === '1';
   const windowLabel = params.windowLabel;
 
@@ -134,9 +121,13 @@ export default function BookingScreen() {
   // can't be fetched, in which case we fall back to a straight line).
   const [route, setRoute] = useState<LatLng[] | null>(null);
   const mapRef = useRef<MapView>(null);
-  // The rider's live position — the booking map stays centred on it (client ask:
-  // every map in the booking flow should show where the rider actually is).
+  const { height: screenH } = useWindowDimensions();
+  // The rider's live position — used to centre the map until we have a drop-off.
   const live = useLiveLocation();
+  // Height of the FIRST sheet (the "Confirm your trip" step). We lock the map's
+  // route framing to this single height so the map looks identical across every
+  // booking step, rather than re-compressing as each step's sheet changes size.
+  const [sheetHeight, setSheetHeight] = useState(0);
 
   // Raw ride tiers from the backend; priced below once we know the trip length.
   const [rideTypesRaw, setRideTypesRaw] = useState<RawRideType[]>([]);
@@ -197,10 +188,26 @@ export default function BookingScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickupCoord?.latitude, pickupCoord?.longitude, dropoffCoord?.latitude, dropoffCoord?.longitude]);
 
-  // Keep the map centred on the rider's current location (the pickup) rather than
-  // framing the whole route — so the booking map always shows where they are. We
-  // nudge the centre slightly south so the pin sits above the bottom sheet.
+  // Frame the map around the trip. Once we have both ends, COMPRESS the view to
+  // fit the whole pickup → drop-off direction (with padding for the bottom sheet)
+  // so the route is always fully on screen instead of spreading off the edges.
+  // Before a drop-off is known, just centre on the rider (nudged above the sheet).
   useEffect(() => {
+    if (pickupCoord && dropoffCoord) {
+      const coords = route ?? [pickupCoord, dropoffCoord];
+      const id = setTimeout(() => {
+        mapRef.current?.fitToCoordinates(coords, {
+          edgePadding: {
+            top: 120,
+            right: 70,
+            bottom: (sheetHeight > 0 ? sheetHeight : Math.round(screenH * 0.5)) + Spacing.lg,
+            left: 70,
+          },
+          animated: true,
+        });
+      }, 300);
+      return () => clearTimeout(id);
+    }
     const target = live ?? pickupCoord;
     if (!target) return;
     const id = setTimeout(() => {
@@ -216,7 +223,17 @@ export default function BookingScreen() {
     }, 300);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live?.latitude, live?.longitude, pickupCoord?.latitude, pickupCoord?.longitude]);
+  }, [
+    route,
+    live?.latitude,
+    live?.longitude,
+    pickupCoord?.latitude,
+    pickupCoord?.longitude,
+    dropoffCoord?.latitude,
+    dropoffCoord?.longitude,
+    screenH,
+    sheetHeight,
+  ]);
 
   // Open the in-place date/time sheet (keeps the drop-off the rider already set).
   const openSchedule = () => setScheduleSheet(true);
@@ -244,6 +261,15 @@ export default function BookingScreen() {
   );
 
   const selectedRideType = rideTypes.find((r) => r.id === rideTypeId);
+
+  // Bolt-style map pin labels: the chosen tier's ETA to the pickup, and the
+  // estimated arrival time at the drop-off (now + trip minutes).
+  const pickupEta = selectedRideType?.waitMins ? `${selectedRideType.waitMins} min` : null;
+  const dropoffEta = useMemo(() => {
+    if (tripMinutes == null) return null;
+    const at = new Date(Date.now() + tripMinutes * 60000);
+    return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  }, [tripMinutes]);
 
   const handleContinue = () => setStep('ride');
 
@@ -391,15 +417,14 @@ export default function BookingScreen() {
               lineCap="round"
               lineJoin="round"
             />
-            <Marker coordinate={pickupCoord} anchor={{ x: 0.5, y: 0.5 }}>
-              <View style={styles.routeDot} />
+            <Marker coordinate={pickupCoord} anchor={{ x: 0.5, y: 1 }}>
+              <RoutePin tone="pickup" label="Pickup" value={pickupEta} />
             </Marker>
-            <Marker coordinate={dropoffCoord} anchor={{ x: 0.5, y: 0.5 }}>
-              <View style={styles.routeDot} />
+            <Marker coordinate={dropoffCoord} anchor={{ x: 0.5, y: 1 }}>
+              <RoutePin tone="dropoff" label="Drop-off" value={dropoffEta} />
             </Marker>
           </>
         ) : null}
-        {live ? <PulseMarker coordinate={live} /> : null}
       </MapView>
 
       <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.topOverlay}>
@@ -410,13 +435,18 @@ export default function BookingScreen() {
       </SafeAreaView>
 
       <View style={styles.sheetWrap} pointerEvents="box-none">
-        <View style={styles.sheet}>
+        <View
+          style={styles.sheet}
+          onLayout={(e) => {
+            // Only measure the first ('confirm') sheet; keep that height for the
+            // rest so the map framing stays the same through the whole flow.
+            if (step === 'confirm') setSheetHeight(e.nativeEvent.layout.height);
+          }}>
           <View style={styles.handle} />
           {step === 'confirm' ? (
             <ConfirmStep
               pickup={pickup}
               destination={destination}
-              destinationLabel={destinationLabel}
               scheduledWindow={isScheduled ? windowLabel : undefined}
               onEditPickup={() => setEditingPickup(true)}
               onContinue={handleContinue}
@@ -488,7 +518,6 @@ export default function BookingScreen() {
 type ConfirmStepProps = {
   pickup: string;
   destination: string;
-  destinationLabel?: string;
   scheduledWindow?: string;
   onEditPickup: () => void;
   onContinue: () => void;
@@ -498,7 +527,6 @@ type ConfirmStepProps = {
 function ConfirmStep({
   pickup,
   destination,
-  destinationLabel,
   scheduledWindow,
   onEditPickup,
   onContinue,
@@ -735,48 +763,6 @@ function OrderStep({
   );
 }
 
-type SuggestedDriverStepProps = {
-  driver: UiDriver;
-  confirmLabel: string;
-  onConfirm: () => void;
-};
-
-// Step 4 — the system SUGGESTS a matched driver (closest/best). The rider does
-// not choose; they just see who they've been matched with and proceed.
-function SuggestedDriverStep({ driver, confirmLabel, onConfirm }: SuggestedDriverStepProps) {
-  return (
-    <View style={styles.stepContent}>
-      <View style={styles.titleBlock}>
-        <Text style={styles.title}>We found your driver</Text>
-        <Text style={styles.subtitle}>Matched to you by distance, price and rating.</Text>
-      </View>
-
-      <View style={styles.driverCard}>
-        <View style={styles.driverAvatar}>
-          <Text style={styles.driverInitial}>{driver.initial}</Text>
-        </View>
-        <View style={styles.driverInfo}>
-          <View style={styles.pickerNameRow}>
-            <Text style={styles.driverName}>{driver.name}</Text>
-            {driver.topRated ? (
-              <View style={styles.topRatedPill}>
-                <Text style={styles.topRatedText}>Top Rated</Text>
-              </View>
-            ) : null}
-          </View>
-          <Text style={styles.driverMeta}>
-            <Text style={styles.star}>★ </Text>
-            {driver.rating.toFixed(1)} • {driver.waitMins} mins away
-          </Text>
-          <Text style={styles.driverMeta}>{driver.carModel}</Text>
-        </View>
-      </View>
-
-      <PrimaryButton label={confirmLabel} onPress={onConfirm} />
-    </View>
-  );
-}
-
 // Lets the rider override the GPS-derived pickup with a typed address, or
 // re-fetch their current location.
 function PickupEditModal({
@@ -830,16 +816,99 @@ function PickupEditModal({
   );
 }
 
+// Bolt-style labelled map pin: a coloured pill (with an optional ETA), a tail,
+// and the location dot. The dot sits at the very bottom so the marker's anchor
+// (y: 1) points it exactly at the coordinate.
+function RoutePin({
+  tone,
+  label,
+  value,
+}: {
+  tone: 'pickup' | 'dropoff';
+  label: string;
+  value: string | null;
+}) {
+  const isPickup = tone === 'pickup';
+  return (
+    <View style={styles.pinWrap}>
+      <View style={[styles.pinPill, isPickup ? styles.pinPillPickup : styles.pinPillDropoff]}>
+        <Text style={styles.pinLabel}>{label}</Text>
+        {value ? <Text style={styles.pinValue}>{value}</Text> : null}
+      </View>
+      <View style={[styles.pinTail, isPickup ? styles.pinTailPickup : styles.pinTailDropoff]} />
+      <View style={isPickup ? styles.pinDotPickup : styles.pinDotDropoff} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   loadingStep: {
     paddingVertical: Spacing.xxxl,
     alignItems: 'center',
   },
-  // Pink dot with a white ring — used at BOTH ends of the route line.
-  routeDot: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+  // Labelled route pin (pill + tail + dot).
+  pinWrap: {
+    alignItems: 'center',
+  },
+  pinPill: {
+    minWidth: 54,
+    alignItems: 'center',
+    borderRadius: Radius.md,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+  pinPillPickup: {
+    backgroundColor: Colors.primary,
+  },
+  pinPillDropoff: {
+    backgroundColor: Colors.black,
+  },
+  pinLabel: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 10,
+    color: Colors.white,
+    opacity: 0.85,
+  },
+  pinValue: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 13,
+    color: Colors.white,
+    marginTop: -1,
+  },
+  pinTail: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 5,
+    borderRightWidth: 5,
+    borderTopWidth: 6,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+  },
+  pinTailPickup: {
+    borderTopColor: Colors.primary,
+  },
+  pinTailDropoff: {
+    borderTopColor: Colors.black,
+  },
+  pinDotPickup: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    marginTop: 1,
+    backgroundColor: Colors.white,
+    borderWidth: 3,
+    borderColor: Colors.primary,
+  },
+  pinDotDropoff: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    marginTop: 1,
     backgroundColor: Colors.primary,
     borderWidth: 3,
     borderColor: Colors.white,
@@ -1080,60 +1149,6 @@ const styles = StyleSheet.create({
     color: Colors.black,
     lineHeight: 20,
   },
-  driverCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    padding: Spacing.md,
-    backgroundColor: Colors.pillBackground,
-    borderRadius: Radius.lg,
-  },
-  driverAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: Colors.white,
-    borderWidth: 2,
-    borderColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  driverInitial: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 18,
-    color: Colors.primary,
-  },
-  driverInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  driverName: {
-    fontFamily: Fonts.bold,
-    fontSize: 15,
-    color: Colors.black,
-  },
-  driverMeta: {
-    fontFamily: Fonts.regular,
-    fontSize: 12,
-    color: Colors.mutedText,
-  },
-  star: {
-    color: Colors.primary,
-    fontFamily: Fonts.bold,
-  },
-  topRatedPill: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 4,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.white,
-  },
-  topRatedText: {
-    fontFamily: Fonts.bold,
-    fontSize: 10,
-    color: Colors.primary,
-    letterSpacing: 0.4,
-  },
   rideTypeList: {
     gap: Spacing.sm,
   },
@@ -1233,10 +1248,5 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.extraBold,
     fontSize: 18,
     color: Colors.primary,
-  },
-  pickerNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
   },
 });

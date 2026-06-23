@@ -52,6 +52,10 @@ Deno.serve(async (req) => {
         exp_month?: string;
         exp_year?: string;
       };
+      metadata?: {
+        kind?: string;
+        scheduled_ride_id?: string;
+      };
     };
   };
   try {
@@ -60,12 +64,26 @@ Deno.serve(async (req) => {
     return new Response('Bad payload', { status: 400 });
   }
 
-  // Only successful charges activate a subscription. Acknowledge everything
-  // else with 200 so Paystack stops retrying.
+  // Only successful charges do anything. Acknowledge everything else with 200 so
+  // Paystack stops retrying.
   if (event.event === 'charge.success' && event.data?.reference) {
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+
+    // Rider deschedule fee (from the `ride-fee` function). Bank transfers can
+    // clear after the app has closed, so this is the resilient path that drops
+    // the scheduled ride once the money lands. Idempotent — deleting a row the
+    // client's verify already removed simply matches nothing.
+    if (event.data.metadata?.kind === 'deschedule_fee') {
+      const scheduledRideId = event.data.metadata.scheduled_ride_id;
+      if (scheduledRideId) {
+        const { error } = await admin.from('scheduled_rides').delete().eq('id', scheduledRideId);
+        if (error) console.error('deschedule_fee delete failed:', error.message);
+      }
+      return new Response('ok', { status: 200 });
+    }
+
     // Persist the reusable instrument too, so auto-renewal can re-charge it.
     // Direct Debit mandates report channel 'bank'/'direct_debit'; cards 'card'.
     const auth = event.data.authorization;

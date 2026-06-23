@@ -23,7 +23,7 @@ import { useToast } from "@shedrives/ui/components/shared/toast";
 import { PrimaryButton } from "@shedrives/ui/components/ui/primary-button";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
-import { Dropdown } from "@/components/shared/dropdown";
+import { Dropdown } from "@shedrives/ui/components/shared/dropdown";
 
 // Auto-format DOB as DD/MM/YY for consistent input.
 function formatDob(text: string): string {

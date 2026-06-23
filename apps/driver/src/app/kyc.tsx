@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -26,8 +26,13 @@ import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
 import { FileUpload } from "@/components/auth/file-upload";
 import { MultiFileUpload } from "@/components/auth/multi-file-upload";
-import { Dropdown } from "@/components/shared/dropdown";
+import { Dropdown } from "@shedrives/ui/components/shared/dropdown";
 import { readUpload, readUploads } from "@/lib/files";
+import {
+  clearOnboardingDraft,
+  loadKycDraft,
+  saveKycDraft,
+} from "@/lib/onboarding-draft";
 import { vehicleColors, vehicleData, vehicleYears } from "../data/onboarding";
 
 type ViewSheetData = {
@@ -144,6 +149,71 @@ export default function KycScreen() {
   // Loading sheet shown after final submit, before route to home
   const [submitting, setSubmitting] = useState(false);
 
+  // Restore a half-finished sign-up: load the saved draft once on mount and
+  // rehydrate every field + the step the driver was on. `hydrated` gates the
+  // autosave below so it never overwrites the saved draft with empty initial
+  // values before the load completes.
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => {
+    (async () => {
+      const d = await loadKycDraft();
+      if (d) {
+        setStep(((d.step as 2 | 3 | 4) ?? 2));
+        setJoinAs(d.joinAs ?? "Car owner");
+        setFirstName(d.firstName ?? "");
+        setLastName(d.lastName ?? "");
+        setDob(d.dob ?? "");
+        setGender(d.gender ?? "");
+        setAddress(d.address ?? "");
+        setNin(d.nin ?? "");
+        setLicenseNumber(d.licenseNumber ?? "");
+        setProfilePhoto(d.profilePhoto ?? null);
+        setLicenseFront(d.licenseFront ?? null);
+        setLicenseBack(d.licenseBack ?? null);
+        setManufacturer(d.manufacturer ?? "");
+        setModel(d.model ?? "");
+        setYear(d.year ?? "");
+        setColor(d.color ?? "");
+        setPlate(d.plate ?? "");
+        setInteriorPhotos(d.interiorPhotos ?? []);
+        setExteriorPhotos(d.exteriorPhotos ?? []);
+        setVehicleLicenseDocs(d.vehicleLicenseDocs ?? []);
+        setInspectionReports(d.inspectionReports ?? []);
+      }
+      setHydrated(true);
+    })();
+  }, []);
+
+  // Autosave the form as the driver fills it in. We depend on the serialized
+  // draft so the write only fires when something actually changed.
+  const draftJson = JSON.stringify({
+    step,
+    joinAs,
+    firstName,
+    lastName,
+    dob,
+    gender,
+    address,
+    nin,
+    licenseNumber,
+    profilePhoto,
+    licenseFront,
+    licenseBack,
+    manufacturer,
+    model,
+    year,
+    color,
+    plate,
+    interiorPhotos,
+    exteriorPhotos,
+    vehicleLicenseDocs,
+    inspectionReports,
+  });
+  useEffect(() => {
+    if (!hydrated) return;
+    saveKycDraft(JSON.parse(draftJson));
+  }, [hydrated, draftJson]);
+
   const handleBack = () => {
     if (step > 2) setStep((s) => (s - 1) as 2 | 3 | 4);
     else router.back();
@@ -234,6 +304,9 @@ export default function KycScreen() {
         },
       });
 
+      // Submitted for real — wipe the local draft so the next launch routes to
+      // the review wall, not back into the form.
+      await clearOnboardingDraft();
       router.replace("/under-review");
     } catch (e) {
       setSubmitting(false);

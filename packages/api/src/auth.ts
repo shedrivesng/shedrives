@@ -72,6 +72,25 @@ export async function isIdentityBlocked(phone: string, email?: string | null): P
 }
 
 /**
+ * Soft pre-check: is this phone/email ALREADY a live account? Sign-up uses
+ * `shouldCreateUser: true`, so an existing number would otherwise be silently
+ * logged in instead of told to sign in. This lets the sign-up screen stop them
+ * with a clear message first. Fails open (Supabase still enforces phone
+ * uniqueness, so no duplicate account can actually be created).
+ */
+export async function isIdentityRegistered(
+  phone: string,
+  email?: string | null,
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc('identity_exists', {
+    p_phone: phone,
+    p_email: email ?? null,
+  });
+  if (error) return false;
+  return data === true;
+}
+
+/**
  * Verify the 6-digit code. On success Supabase sets the session (persisted via
  * AsyncStorage) and returns it. Works for both sign-up and login flows.
  */
