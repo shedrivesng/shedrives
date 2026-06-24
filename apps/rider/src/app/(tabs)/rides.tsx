@@ -169,6 +169,9 @@ const styles = StyleSheet.create({
   scroll: {
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xxl,
+    // Lets the empty state (flex:1) fill and centre, while a populated list
+    // still starts at the top.
+    flexGrow: 1,
   },
   section: {
     gap: Spacing.xs,
@@ -187,7 +190,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.cardBorder,
   },
   empty: {
-    paddingTop: Spacing.xxxl,
+    flex: 1,
     alignItems: 'center',
+    justifyContent: 'center',
   },
 });

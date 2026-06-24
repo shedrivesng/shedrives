@@ -112,23 +112,25 @@ export default function ScheduledRidesScreen() {
         <ScreenHeader title="Scheduled Rides" onBack={() => router.back()} />
       </SafeAreaView>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterRow}>
-        <SortFilterChip
-          label="Price"
-          active={sortKey === 'price'}
-          direction={sortDir}
-          onPress={() => toggleSort('price')}
-        />
-        <SortFilterChip
-          label="Distance"
-          active={sortKey === 'distance'}
-          direction={sortDir}
-          onPress={() => toggleSort('distance')}
-        />
-      </ScrollView>
+      {rides.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterRow}>
+          <SortFilterChip
+            label="Price"
+            active={sortKey === 'price'}
+            direction={sortDir}
+            onPress={() => toggleSort('price')}
+          />
+          <SortFilterChip
+            label="Distance"
+            active={sortKey === 'distance'}
+            direction={sortDir}
+            onPress={() => toggleSort('distance')}
+          />
+        </ScrollView>
+      ) : null}
 
       {loading ? (
         <View style={styles.empty}>

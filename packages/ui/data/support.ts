@@ -9,7 +9,7 @@ export const SUPPORT = {
   phoneDisplay: '0904 842 3033',
   phoneDial: '+2349048423033',
   whatsapp: '2349048423033',
-  email: 'shedrives10@gmail.com',
+  email: 'support@shedrivesng.com',
 };
 
 export type FaqItem = {

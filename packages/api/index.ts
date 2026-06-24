@@ -6,6 +6,10 @@ export {
   verifyPhoneOtp,
   isIdentityBlocked,
   isIdentityRegistered,
+  startGoogleOAuth,
+  finishGoogleOAuth,
+  startPhoneLink,
+  confirmPhoneLink,
   signOut,
   deleteMyAccount,
   getSession,
@@ -130,12 +134,15 @@ export {
 } from './src/ride-fees';
 export {
   getMySubscription,
+  getDriverEntitlement,
   initializeSubscription,
   verifySubscription,
   cancelMySubscription,
   getSavedCard,
   getPaymentInstrument,
   listSubscriptionPayments,
+  type DriverEntitlement,
+  type EntitlementSource,
   type DriverSubscription,
   type SavedCard,
   type PaymentInstrument,
@@ -147,6 +154,7 @@ export {
   type SubscriptionPaymentStatus,
   type CheckoutSession,
 } from './src/subscriptions';
+export { sendSosAlert, type SosResult } from './src/sos';
 export {
   getCurrentUserId,
   listMessages,

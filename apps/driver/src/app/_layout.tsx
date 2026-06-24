@@ -18,6 +18,7 @@ import { AnimatedSplash } from '@shedrives/ui/components/shared/animated-splash'
 import { ToastProvider } from '@shedrives/ui/components/shared/toast';
 import { EmailVerificationProvider } from '@shedrives/ui/lib/email-verification';
 
+import { TrialChrome } from '@/components/trial-chrome';
 import { driverProfile } from '@/data/profile';
 import { isFaceDone } from '@/lib/onboarding-draft';
 
@@ -81,6 +82,7 @@ export default function RootLayout() {
           initialVerified={driverProfile.emailVerified}>
 
         <View style={{ flex: 1 }}>
+        <TrialChrome>
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="welcome" />
@@ -109,6 +111,7 @@ export default function RootLayout() {
           <Stack.Screen name="refer-drivers" />
           <Stack.Screen name="trusted-contacts" />
         </Stack>
+        </TrialChrome>
 
         {!splashDone && (
           <AnimatedSplash

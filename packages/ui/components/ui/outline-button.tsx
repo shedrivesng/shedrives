@@ -51,7 +51,7 @@ export function OutlineButton({
 const styles = StyleSheet.create({
   button: {
     paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.md + 2,
+    paddingVertical: Spacing.lg + 2,
     borderRadius: Radius.pill,
     borderWidth: 1.5,
     alignSelf: 'flex-start',

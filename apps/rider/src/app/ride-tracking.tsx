@@ -26,6 +26,7 @@ import { cancelRide, getRide, supabase, updatePickupNotes, type Ride } from '@sh
 import { PulseMarker } from '@shedrives/ui/components/map/pulse-marker';
 import { CancelConfirmSheet } from '@shedrives/ui/components/shared/cancel-confirm-sheet';
 import { DraggableSheet } from '@shedrives/ui/components/shared/draggable-sheet';
+import { VehicleMarker } from '@shedrives/ui/components/map/vehicle-marker';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { Colors, Fonts, Radius, Shadows, Spacing } from '@shedrives/ui/constants/theme';
 
@@ -389,11 +390,10 @@ export default function RideTrackingScreen() {
           </Marker>
         ) : null}
         {driverCoord && !inProgress ? (
-          <Marker coordinate={driverCoord} anchor={{ x: 0.5, y: 0.5 }}>
-            <View style={styles.carPin}>
-              <Ionicons name="car-sport" size={18} color={Colors.white} />
-            </View>
-          </Marker>
+          <VehicleMarker
+            coordinate={driverCoord}
+            source={require('@/assets/images/birdseye-rider.png')}
+          />
         ) : null}
         {live && inProgress ? <PulseMarker coordinate={live} /> : null}
       </MapView>

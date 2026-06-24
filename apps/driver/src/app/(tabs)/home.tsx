@@ -1,4 +1,10 @@
-import { getDriverEarnings, getMyProfile, getPayoutAccount } from "@shedrives/api";
+import {
+  getDriverEarnings,
+  getDriverEntitlement,
+  getMyProfile,
+  getPayoutAccount,
+  type DriverEntitlement,
+} from "@shedrives/api";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router, useFocusEffect } from "expo-router";
@@ -13,7 +19,7 @@ import {
   PORT_HARCOURT_REGION,
   type MapBackgroundHandle,
 } from "@shedrives/ui/components/map/map-background";
-import { PulseMarker } from "@shedrives/ui/components/map/pulse-marker";
+import { VehicleMarker } from "@shedrives/ui/components/map/vehicle-marker";
 import { DraggableSheet } from "@shedrives/ui/components/shared/draggable-sheet";
 import { MapSosButton } from "@shedrives/ui/components/shared/map-sos-button";
 import { useToast } from "@shedrives/ui/components/shared/toast";
@@ -57,6 +63,8 @@ export default function DriverHomeTab() {
   const [todayEarnings, setTodayEarnings] = useState<number | null>(null);
   const [referralSubs, setReferralSubs] = useState(0);
   const [payoutPromptVisible, setPayoutPromptVisible] = useState(false);
+  // Trial / subscription access state — gates "Go online" and drives the banner.
+  const [entitlement, setEntitlement] = useState<DriverEntitlement | null>(null);
 
   // Rewards unlock once enough referred drivers subscribe (see /refer-drivers).
   const rewardsComplete = referralSubs >= referralProgram.required;
@@ -98,6 +106,13 @@ export default function DriverHomeTab() {
   useFocusEffect(
     useCallback(() => {
       let active = true;
+      // Refresh access state on every focus so the trial countdown stays current
+      // and a lapse mid-session immediately gates "Go online".
+      getDriverEntitlement()
+        .then((e) => {
+          if (active) setEntitlement(e);
+        })
+        .catch(() => undefined);
       getMyProfile()
         .then(async (p) => {
           if (!active || !p) return;
@@ -138,9 +153,23 @@ export default function DriverHomeTab() {
   }, []);
 
   const toggleOnline = useCallback(() => {
+    // Going offline is always allowed; going online needs an active trial or
+    // subscription. We only block when we KNOW they're not entitled (fail open
+    // while still loading so a legitimate driver is never stuck).
+    if (!online && entitlement?.entitled === false) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      show({
+        message: entitlement.trialEndsAt
+          ? "Your free trial has ended. Subscribe to go online."
+          : "Subscribe to go online.",
+        tone: "error",
+      });
+      router.push("/(tabs)/subscriptions");
+      return;
+    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setOnline(!online);
-  }, [online]);
+  }, [online, entitlement, show]);
 
   const openSidebar = useCallback(() => {
     Haptics.selectionAsync();
@@ -215,7 +244,12 @@ export default function DriverHomeTab() {
           strokeWidth={2}
           fillColor="rgba(255,20,147,0.12)"
         />
-        {live ? <PulseMarker coordinate={live} variant="pin" /> : null}
+        {live ? (
+          <VehicleMarker
+            coordinate={live}
+            source={require("@/assets/images/birdseye-driver.png")}
+          />
+        ) : null}
       </MapBackground>
 
       <SafeAreaView
@@ -276,13 +310,17 @@ export default function DriverHomeTab() {
           collapsedHeight={SHEET_COLLAPSED}
           expandedHeight={SHEET_EXPANDED}
           aboveContent={goOnlineCta}>
-          <AlertCard
-            icon="alert"
-            title="Cash rides at risk"
-            subtitle="Make a payment to avoid losing access"
-            tone="warning"
-            onPress={() => router.push("/payment")}
-          />
+          {/* Subscribe prompt once the trial has ended (the live countdown during
+              the trial lives in the always-on top bar). Hidden for subscribers. */}
+          {entitlement && !entitlement.entitled ? (
+            <AlertCard
+              icon="alert"
+              title="Free trial ended"
+              subtitle="Subscribe to go back online"
+              tone="warning"
+              onPress={() => router.push("/(tabs)/subscriptions")}
+            />
+          ) : null}
           <AlertCard
             icon="calendar"
             title="Scheduled Rides available"

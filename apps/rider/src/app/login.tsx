@@ -3,7 +3,6 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,8 +12,10 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as WebBrowser from 'expo-web-browser';
+import { createURL, parse } from 'expo-linking';
 
-import { startPhoneLogin } from '@shedrives/api';
+import { finishGoogleOAuth, startGoogleOAuth, startPhoneLogin } from '@shedrives/api';
 import { DividerWithText } from '@shedrives/ui/components/auth/divider-with-text';
 import { FormFooter } from '@shedrives/ui/components/auth/form-footer';
 import { InfoAlert } from '@shedrives/ui/components/auth/info-alert';
@@ -23,9 +24,14 @@ import { SocialButton } from '@shedrives/ui/components/auth/social-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
+// Lets the in-app browser hand the OAuth result back to the app. Harmless on
+// native; required so the auth session resolves cleanly.
+WebBrowser.maybeCompleteAuthSession();
+
 export default function LoginScreen() {
   const [phoneDigits, setPhoneDigits] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleValidPhone = useCallback((digits: string) => setPhoneDigits(digits), []);
@@ -50,6 +56,34 @@ export default function LoginScreen() {
       setLoading(false);
     }
   }, [canLogin, loading, phoneDigits]);
+
+  const handleGoogle = useCallback(async () => {
+    if (googleLoading) return;
+    setError(null);
+    setGoogleLoading(true);
+    try {
+      // Open Google in a secure in-app browser; it returns to our deep link with
+      // a one-time code we exchange for a session. The app is phone-first, so a
+      // brand-new Google account is routed to add a phone before entering.
+      const redirectTo = createURL('auth-callback');
+      // TEMP (remove after setup): prints the exact redirect URL to add to the
+      // Supabase Auth → URL Configuration allowlist (Expo Go uses an exp:// URL).
+      console.log('[google] add this to Supabase redirect URLs →', redirectTo);
+      const url = await startGoogleOAuth(redirectTo);
+      const result = await WebBrowser.openAuthSessionAsync(url, redirectTo);
+      if (result.type !== 'success' || !result.url) return; // dismissed / cancelled
+      const code = parse(result.url).queryParams?.code;
+      if (typeof code !== 'string') {
+        throw new Error('Google sign-in didn’t complete. Please try again.');
+      }
+      const { needsPhone } = await finishGoogleOAuth(code);
+      router.replace(needsPhone ? '/link-phone' : '/home');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Google sign-in failed. Please try again.');
+    } finally {
+      setGoogleLoading(false);
+    }
+  }, [googleLoading]);
 
   return (
     <View style={styles.root}>
@@ -83,12 +117,7 @@ export default function LoginScreen() {
             <DividerWithText text="OR CONTINUE WITH" />
 
             <View style={styles.socialRow}>
-              <SocialButton
-                provider="google"
-                onPress={() =>
-                  Alert.alert('Coming soon', 'Google sign-in will be available shortly.')
-                }
-              />
+              <SocialButton provider="google" onPress={handleGoogle} />
             </View>
           </ScrollView>
 

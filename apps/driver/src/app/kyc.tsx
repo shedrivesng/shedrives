@@ -638,7 +638,7 @@ export default function KycScreen() {
                     />
                     <Text style={styles.helperText}>
                       If you don't know your vehicle model from the list then
-                      let us know at info@shedrives.ng
+                      let us know at support@shedrivesng.com
                     </Text>
                   </View>
                 ) : null}

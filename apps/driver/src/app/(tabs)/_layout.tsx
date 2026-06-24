@@ -2,10 +2,11 @@ import { Tabs } from 'expo-router';
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 
-import { listTrustedContacts } from '@shedrives/api';
+import { listTrustedContacts, sendSosAlert } from '@shedrives/api';
 import { BiometricGate } from '@/components/biometric-gate';
 import { TabBarIcon } from '@/components/home/tab-bar-icon';
 import { Colors, Fonts } from '@shedrives/ui/constants/theme';
+import { setSosSender } from '@shedrives/ui/lib/sos-sender';
 import { setTrustedContacts } from '@shedrives/ui/lib/trusted-contacts';
 
 export default function TabsLayout() {
@@ -20,6 +21,12 @@ export default function TabsLayout() {
       .catch(() => {
         /* non-fatal: SOS still renders an empty list */
       });
+    // Let the SOS modal trigger the backend fan-out (zero-tap, no airtime needed)
+    // without ui having to import @shedrives/api.
+    setSosSender(async (locationLink) => {
+      const r = await sendSosAlert(locationLink);
+      return { sent: r.sent, total: r.total };
+    });
     return () => {
       active = false;
     };

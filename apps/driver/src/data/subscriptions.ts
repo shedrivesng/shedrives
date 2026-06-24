@@ -19,7 +19,7 @@ export const plans: SubscriptionPlan[] = [
   {
     id: 'weekly',
     name: 'Weekly',
-    price: 20000,
+    price: 100, // TEMP test price (revert to 20000) — see subscription_plan_amount in DB
     interval: 'weekly',
     features: [
       'Access to all ride requests',
@@ -30,7 +30,7 @@ export const plans: SubscriptionPlan[] = [
   {
     id: 'monthly',
     name: 'Monthly',
-    price: 75000,
+    price: 100, // TEMP test price (revert to 75000) — see subscription_plan_amount in DB
     interval: 'monthly',
     popular: true,
     features: [

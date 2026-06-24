@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -162,9 +162,11 @@ export default function ActiveRideScreen() {
 
       {/* Vehicle marker pinned to the centre of the map */}
       <View style={styles.markerLayer} pointerEvents="none">
-        <View style={styles.carPin}>
-          <Ionicons name="car-sport" size={24} color={Colors.white} />
-        </View>
+        <Image
+          source={require('@/assets/images/birdseye-driver.png')}
+          style={styles.carImage}
+          resizeMode="contain"
+        />
       </View>
 
       <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.topOverlay}>
@@ -246,20 +248,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  carPin: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 3,
-    borderColor: Colors.white,
-    shadowColor: '#000',
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 6,
+  carImage: {
+    width: 56,
+    height: 56,
   },
   topOverlay: {
     position: 'absolute',

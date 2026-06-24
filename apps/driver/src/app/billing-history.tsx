@@ -195,6 +195,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xxl,
     paddingTop: Spacing.md,
+    // Lets the empty state (flex:1) fill and centre below the filter, while a
+    // populated list still starts at the top.
+    flexGrow: 1,
   },
   segment: {
     flexDirection: "row",

@@ -43,7 +43,13 @@ export default function RootLayout() {
   const prepareDestination = async () => {
     try {
       const session = await getSession();
-      router.replace(session ? '/home' : '/onboarding');
+      if (!session) {
+        router.replace('/onboarding');
+        return;
+      }
+      // A Google user who hasn't added a phone yet must finish that first — phone
+      // is the canonical id for rides, SOS and the denylist.
+      router.replace(session.user?.phone ? '/home' : '/link-phone');
     } catch {
       router.replace('/onboarding');
     }
@@ -65,6 +71,7 @@ export default function RootLayout() {
                 <Stack.Screen name="login" />
                 <Stack.Screen name="sign-up" />
                 <Stack.Screen name="verify-otp" />
+                <Stack.Screen name="link-phone" />
                 <Stack.Screen name="verify-email" />
                 {/* Once verified, the rider can't swipe back into KYC or the auth
                     screens — these are the post-login "home base". */}

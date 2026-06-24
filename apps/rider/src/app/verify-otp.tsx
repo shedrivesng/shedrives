@@ -4,7 +4,13 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { startPhoneLogin, startPhoneSignUp, verifyPhoneOtp } from '@shedrives/api';
+import {
+  confirmPhoneLink,
+  startPhoneLink,
+  startPhoneLogin,
+  startPhoneSignUp,
+  verifyPhoneOtp,
+} from '@shedrives/api';
 import { AppHeader } from '@shedrives/ui/components/auth/app-header';
 import { OtpInput } from '@shedrives/ui/components/auth/otp-input';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
@@ -31,6 +37,13 @@ export default function VerifyOtpScreen() {
     setError(null);
     setLoading(true);
     try {
+      // 'link' = a Google user adding their phone: confirm the phone-change OTP
+      // and attach it to their existing account, then enter the app.
+      if (flow === 'link') {
+        await confirmPhoneLink(phone, code);
+        router.replace('/home');
+        return;
+      }
       // Confirms the code and sets the session. For sign-up this is also the
       // moment the account + profile row are created (via the DB trigger).
       await verifyPhoneOtp(phone, code);
@@ -56,7 +69,9 @@ export default function VerifyOtpScreen() {
     try {
       // Re-send through the same path the user arrived from so sign-up metadata
       // (email/city) is preserved.
-      if (flow === 'sign-up') {
+      if (flow === 'link') {
+        await startPhoneLink(phone);
+      } else if (flow === 'sign-up') {
         await startPhoneSignUp({ phone, email, city });
       } else {
         await startPhoneLogin(phone);
