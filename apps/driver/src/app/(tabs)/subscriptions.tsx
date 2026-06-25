@@ -26,7 +26,7 @@ import {
 import { ScreenHeader } from "@shedrives/ui/components/shared/screen-header";
 import { useToast } from "@shedrives/ui/components/shared/toast";
 import { PrimaryButton } from "@shedrives/ui/components/ui/primary-button";
-import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
+import { Colors, Fonts, Radius, Shadows, Spacing } from "@shedrives/ui/constants/theme";
 import { usePullRefresh } from "@shedrives/ui/lib/use-pull-refresh";
 
 import { CancelSubscriptionModal } from "@/components/subscriptions/cancel-modal";
@@ -47,6 +47,19 @@ function formatRenewalDate(iso: string): string {
     day: "numeric",
   });
 }
+
+// Everything every plan unlocks — shown as a colourful grid so the screen reads
+// as a value proposition, not a flat price list.
+const FEATURES: {
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  label: string;
+}[] = [
+  { icon: "car-sport", label: "Full access to the Driver App" },
+  { icon: "wallet", label: "100% ride earnings" },
+  { icon: "sparkles", label: "Priority support" },
+  { icon: "stats-chart", label: "Real-time earnings analytics" },
+  { icon: "shield-checkmark", label: "Safety-verified drivers" },
+];
 
 export default function SubscriptionsScreen() {
   const { show } = useToast();
@@ -247,6 +260,24 @@ export default function SubscriptionsScreen() {
                 />
               );
             })}
+          </View>
+
+          <View style={styles.featuresCard}>
+            <Text style={styles.featuresTitle}>All SheDrives features</Text>
+            <View style={styles.featuresGrid}>
+              {FEATURES.map((feature) => (
+                <View key={feature.label} style={styles.featureCell}>
+                  <View style={styles.featureIcon}>
+                    <Ionicons
+                      name={feature.icon}
+                      size={18}
+                      color={Colors.primary}
+                    />
+                  </View>
+                  <Text style={styles.featureCellText}>{feature.label}</Text>
+                </View>
+              ))}
+            </View>
           </View>
 
           {isActive ? (
@@ -463,6 +494,7 @@ const styles = StyleSheet.create({
     padding: Spacing.xl,
     gap: 4,
     overflow: "hidden",
+    ...Shadows.card,
   },
   currentStatusRow: {
     flexDirection: "row",
@@ -572,8 +604,15 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: Radius.lg,
     borderWidth: 1,
-    borderColor: "#eee",
+    borderColor: Colors.cardBorder,
     overflow: "hidden",
+    // A touch more lift than the soft default so the cards clearly read as
+    // raised tiles rather than flat outlines.
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 3,
   },
   planCardExpanded: {
     borderColor: Colors.primary,
@@ -596,7 +635,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   planName: {
-    // fontFamily: Fonts.bold,
+    fontFamily: Fonts.medium,
     fontSize: 16,
     color: Colors.black,
   },
@@ -624,7 +663,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   planPrice: {
-    // fontFamily: Fonts.extraBold,
+    fontFamily: Fonts.medium,
     fontSize: 16,
     color: Colors.black,
   },
@@ -655,14 +694,56 @@ const styles = StyleSheet.create({
     color: Colors.darkGray,
   },
 
+  // "All SheDrives features" value-prop card
+  featuresCard: {
+    backgroundColor: Colors.pillBackground,
+    borderRadius: Radius.lg,
+    padding: Spacing.xl,
+    gap: Spacing.lg,
+  },
+  featuresTitle: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 17,
+    color: Colors.black,
+  },
+  featuresGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    rowGap: Spacing.lg,
+  },
+  featureCell: {
+    width: "50%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+    paddingRight: Spacing.sm,
+  },
+  featureIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Colors.white,
+    alignItems: "center",
+    justifyContent: "center",
+    ...Shadows.card,
+  },
+  featureCellText: {
+    flex: 1,
+    fontFamily: Fonts.semiBold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Colors.darkGray,
+  },
+
   // Manage list
   manageList: {
     marginTop: Spacing.md,
     backgroundColor: Colors.white,
     borderRadius: Radius.lg,
     borderWidth: 1,
-    borderColor: "#f0e6eb",
+    borderColor: Colors.cardBorder,
     overflow: "hidden",
+    ...Shadows.card,
   },
   manageRow: {
     flexDirection: "row",

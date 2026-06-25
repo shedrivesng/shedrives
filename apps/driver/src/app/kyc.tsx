@@ -247,7 +247,8 @@ export default function KycScreen() {
           toast.show({ message: msg, tone: "error" });
           return;
         }
-        toast.show({ message: "NIN verified", tone: "success" });
+        // No "verified" toast while NIN runs on the keyless stub — it isn't truly
+        // checked yet, so we don't claim it is. Re-add when a provider is live.
       } catch (e) {
         const msg =
           e instanceof Error
