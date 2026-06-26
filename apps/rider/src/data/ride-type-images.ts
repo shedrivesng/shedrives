@@ -4,9 +4,9 @@
 import type { ImageSourcePropType } from 'react-native';
 
 export const RIDE_TYPE_IMAGES: Record<string, ImageSourcePropType> = {
-  sheElite: require('../../assets/images/sheelite.png'),
-  sheComfort: require('../../assets/images/shecomfort.png'),
-  sheGo: require('../../assets/images/shego.png'),
+  sheElite: require('../../assets/images/sheelite.webp'),
+  sheComfort: require('../../assets/images/shecomfort.webp'),
+  sheGo: require('../../assets/images/shego.webp'),
 };
 
 // Falls back to SheGo art for an unknown/legacy tier id so the UI never blanks.

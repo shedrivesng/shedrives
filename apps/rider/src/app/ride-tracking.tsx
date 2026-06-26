@@ -392,7 +392,7 @@ export default function RideTrackingScreen() {
         {driverCoord && !inProgress ? (
           <VehicleMarker
             coordinate={driverCoord}
-            source={require('@/assets/images/birdseye-rider.png')}
+            source={require('@/assets/images/birdseye-rider.webp')}
           />
         ) : null}
         {live && inProgress ? <PulseMarker coordinate={live} /> : null}
