@@ -247,7 +247,7 @@ export default function DriverHomeTab() {
         {live ? (
           <VehicleMarker
             coordinate={live}
-            source={require("@/assets/images/birdseye-driver.png")}
+            source={require("@/assets/images/birdseye-driver.webp")}
           />
         ) : null}
       </MapBackground>

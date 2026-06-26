@@ -163,7 +163,7 @@ export default function ActiveRideScreen() {
       {/* Vehicle marker pinned to the centre of the map */}
       <View style={styles.markerLayer} pointerEvents="none">
         <Image
-          source={require('@/assets/images/birdseye-driver.png')}
+          source={require('@/assets/images/birdseye-driver.webp')}
           style={styles.carImage}
           resizeMode="contain"
         />
