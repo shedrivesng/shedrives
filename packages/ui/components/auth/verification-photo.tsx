@@ -15,7 +15,7 @@ type Props = {
 };
 
 const DEFAULT_NOTE =
-  "Take a clear, live photo of yourself for verification. This is reviewed by the SheDrives team — it is NOT your profile picture.";
+  "Take a clear, live photo of yourself. We use this to verify your identity, and it becomes your SheDrives profile picture — look straight at the camera with your full face visible.";
 
 export function VerificationPhoto({ onDone, description }: Props) {
   const [permission, requestPermission] = useCameraPermissions();

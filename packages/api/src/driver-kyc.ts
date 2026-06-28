@@ -9,7 +9,6 @@
 // uploaded straight to Cloudinary via a signed edge-function descriptor; the
 // stored value for each private doc is its Cloudinary public_id.
 import {
-  uploadAvatarToCloudinary,
   uploadDriverDocsToCloudinary,
   type DriverDocUpload,
 } from './cloudinary';
@@ -28,7 +27,6 @@ export type DriverKycInput = {
   homeAddress: string;
   nin: string;
   licenseNumber: string;
-  profilePhoto: DocInput;
   licenseFront: DocInput;
   licenseBack: DocInput;
   vehicle: {
@@ -51,7 +49,6 @@ export async function saveDriverKyc(input: DriverKycInput): Promise<void> {
   // Build the full slot list. Multi-file docs are indexed so a re-save overwrites
   // the same slots (Cloudinary upload uses overwrite=true on a stable public_id).
   const docs: DriverDocUpload[] = [
-    { slot: 'profile-photo', ...input.profilePhoto },
     { slot: 'license-front', ...input.licenseFront },
     { slot: 'license-back', ...input.licenseBack },
     ...input.vehicle.interior.map((d, i) => ({ slot: `vehicle-interior-${i}`, ...d })),
@@ -59,14 +56,11 @@ export async function saveDriverKyc(input: DriverKycInput): Promise<void> {
     ...input.vehicle.vehicleLicense.map((d, i) => ({ slot: `vehicle-license-${i}`, ...d })),
   ];
 
-  // Upload every private doc (one signing round-trip) and, in parallel, publish a
-  // PUBLIC copy of the profile photo as the driver's displayable avatar (shown in
-  // the sidebar, ride cards, and the rider's view). The avatar is set once at
-  // onboarding and stays read-only on the driver's Personal Info screen.
-  const [bySlot, avatarUrl] = await Promise.all([
-    uploadDriverDocsToCloudinary(docs),
-    uploadAvatarToCloudinary(input.profilePhoto.base64, input.profilePhoto.contentType),
-  ]);
+  // Upload every private KYC doc in one signing round-trip. The driver's public
+  // avatar is NOT set here — it's the face-scan selfie published during face
+  // verification (see face-verification.tsx), so the profile picture is always
+  // the live verification photo, not a separately-uploaded image.
+  const bySlot = await uploadDriverDocsToCloudinary(docs);
 
   // Re-assemble the multi-file lists in order from the slot -> public_id map.
   const collect = (prefix: string, n: number) =>
@@ -86,8 +80,6 @@ export async function saveDriverKyc(input: DriverKycInput): Promise<void> {
     home_address: input.homeAddress || null,
     nin: input.nin,
     license_number: input.licenseNumber,
-    profile_photo_url: bySlot['profile-photo'],
-    avatar_url: avatarUrl,
     license_front_url: bySlot['license-front'],
     license_back_url: bySlot['license-back'],
     kyc_completed_at: new Date().toISOString(),
