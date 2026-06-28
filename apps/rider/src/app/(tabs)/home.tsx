@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -13,10 +13,8 @@ import { SavedPlaceCard } from '@/components/home/saved-place-card';
 import { SearchBar } from '@/components/home/search-bar';
 import { MapBackground, type MapBackgroundHandle } from '@shedrives/ui/components/map/map-background';
 import { PulseMarker } from '@shedrives/ui/components/map/pulse-marker';
-import { LocationPermissionSheet } from '@shedrives/ui/components/shared/location-permission-sheet';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
-import { getCurrentLocation, hasLocationPermission } from '@/lib/location';
 import { riderRideRedirect } from '@/lib/ride-routing';
 import { useLiveLocation } from '@/lib/use-live-location';
 
@@ -45,7 +43,6 @@ export default function HomeScreen() {
   const openSearch = () => router.push('/search');
   const openSchedule = () => router.push('/schedule-ride');
 
-  const [locationSheetVisible, setLocationSheetVisible] = useState(false);
   const [savedPlaces, setSavedPlaces] = useState<SavedPlace[]>([]);
   const live = useLiveLocation();
   const mapRef = useRef<MapBackgroundHandle>(null);
@@ -93,29 +90,8 @@ export default function HomeScreen() {
     }, []),
   );
 
-  // Only prompt when location isn't already granted. Once the OS grants it the
-  // status sticks, so the sheet won't reappear on later visits.
-  useEffect(() => {
-    let active = true;
-    let timer: ReturnType<typeof setTimeout>;
-    hasLocationPermission().then((granted) => {
-      if (active && !granted) {
-        timer = setTimeout(() => setLocationSheetVisible(true), 300);
-      }
-    });
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, []);
-
-  const handleLocationAllow = useCallback(() => {
-    setLocationSheetVisible(false);
-    // Trigger the real OS location prompt.
-    getCurrentLocation().catch(() => {});
-  }, []);
-
-  const handleLocationClose = useCallback(() => setLocationSheetVisible(false), []);
+  // Location permission is requested by the OS (native prompt) the moment
+  // useLiveLocation() mounts — no custom pre-prompt sheet.
 
   return (
     <View style={styles.root}>
@@ -184,13 +160,6 @@ export default function HomeScreen() {
           </ScrollView>
         </DraggableSheet>
       </View>
-
-      <LocationPermissionSheet
-        visible={locationSheetVisible}
-        onClose={handleLocationClose}
-        onAllow={handleLocationAllow}
-        subtitle="We need your location to find rides near you."
-      />
     </View>
   );
 }

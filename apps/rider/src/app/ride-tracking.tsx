@@ -15,7 +15,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import MapView, { Marker, Polyline } from 'react-native-maps';
+import MapView, { Marker } from 'react-native-maps';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { haversineKm } from '@/lib/fare';
@@ -24,6 +24,7 @@ import { riderRideRedirect } from '@/lib/ride-routing';
 import { useLiveLocation } from '@/lib/use-live-location';
 import { cancelRide, getRide, supabase, updatePickupNotes, type Ride } from '@shedrives/api';
 import { PulseMarker } from '@shedrives/ui/components/map/pulse-marker';
+import { RoutePolyline } from '@shedrives/ui/components/map/route-polyline';
 import { CancelConfirmSheet } from '@shedrives/ui/components/shared/cancel-confirm-sheet';
 import { DraggableSheet } from '@shedrives/ui/components/shared/draggable-sheet';
 import { VehicleMarker } from '@shedrives/ui/components/map/vehicle-marker';
@@ -351,31 +352,11 @@ export default function RideTrackingScreen() {
 
       <MapView ref={mapRef} style={StyleSheet.absoluteFillObject} initialRegion={PH_REGION}>
         {!inProgress && pickupCoord && dropoffCoord ? (
-          <Polyline
-            coordinates={route ?? [pickupCoord, dropoffCoord]}
-            strokeColor={Colors.primary}
-            strokeWidth={5}
-            lineCap="round"
-            lineJoin="round"
-          />
+          <RoutePolyline coordinates={route ?? [pickupCoord, dropoffCoord]} />
         ) : null}
-        {inProgress && remaining ? (
-          <Polyline
-            coordinates={remaining}
-            strokeColor={Colors.primary}
-            strokeWidth={5}
-            lineCap="round"
-            lineJoin="round"
-          />
-        ) : null}
+        {inProgress && remaining ? <RoutePolyline coordinates={remaining} /> : null}
         {!inProgress && driverCoord && pickupCoord ? (
-          <Polyline
-            coordinates={[driverCoord, pickupCoord]}
-            strokeColor={Colors.primary}
-            strokeWidth={4}
-            lineCap="round"
-            lineJoin="round"
-          />
+          <RoutePolyline coordinates={[driverCoord, pickupCoord]} width={4} />
         ) : null}
         {pickupCoord && !inProgress ? (
           <Marker coordinate={pickupCoord} anchor={{ x: 0.5, y: 0.5 }}>

@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as WebBrowser from 'expo-web-browser';
 import { createURL, parse } from 'expo-linking';
 
-import { finishGoogleOAuth, startGoogleOAuth, startPhoneLogin } from '@shedrives/api';
+import { finishGoogleOAuth, signOut, startGoogleOAuth, startPhoneLogin } from '@shedrives/api';
 import { DividerWithText } from '@shedrives/ui/components/auth/divider-with-text';
 import { FormFooter } from '@shedrives/ui/components/auth/form-footer';
 import { InfoAlert } from '@shedrives/ui/components/auth/info-alert';
@@ -76,8 +76,16 @@ export default function LoginScreen() {
       if (typeof code !== 'string') {
         throw new Error('Google sign-in didn’t complete. Please try again.');
       }
+      // Google is LOGIN-ONLY. `needsPhone` means there's no SheDrives account
+      // behind this Google email (it has no verified phone), so it's not a real
+      // login — turn them away and sign the throwaway session out.
       const { needsPhone } = await finishGoogleOAuth(code);
-      router.replace(needsPhone ? '/link-phone' : '/home');
+      if (needsPhone) {
+        await signOut();
+        setError('No SheDrives account found for this Google email. Please sign up with your phone number first.');
+        return;
+      }
+      router.replace('/home');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Google sign-in failed. Please try again.');
     } finally {

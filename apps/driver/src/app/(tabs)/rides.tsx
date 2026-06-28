@@ -18,7 +18,6 @@ import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 
 import { useDriverStatus } from '@/lib/driver-status';
-import { LocationPermissionSheet } from '@/components/home/location-permission-sheet';
 import { AcceptRideModal } from '@/components/rides/accept-ride-modal';
 import { ActiveRideCard } from '@/components/rides/active-ride-card';
 import { DeclineRideModal } from '@/components/rides/decline-ride-modal';
@@ -60,7 +59,6 @@ export default function RequestsTab() {
   const [showAcceptModal, setShowAcceptModal] = useState(false);
   const [showDeclineModal, setShowDeclineModal] = useState(false);
   const [distanceSort, setDistanceSort] = useState<DistanceSort>(null);
-  const [locationSheetVisible, setLocationSheetVisible] = useState(false);
   const [locationEnabled, setLocationEnabled] = useState(false);
   const { online, onBreak } = useDriverStatus();
   const { show } = useToast();
@@ -131,13 +129,9 @@ export default function RequestsTab() {
     );
   }, [requests, distanceSort]);
 
-  const openLocationSheet = useCallback(() => {
+  // Fire the OS's native location prompt directly (no custom pre-prompt sheet).
+  const enableLocation = useCallback(async () => {
     Haptics.selectionAsync();
-    setLocationSheetVisible(true);
-  }, []);
-
-  const handleLocationAllow = useCallback(async () => {
-    setLocationSheetVisible(false);
     const pos = await getCurrentLocation();
     if (pos) setLocationEnabled(true);
   }, []);
@@ -327,7 +321,7 @@ export default function RequestsTab() {
             <Text style={styles.tipBold}>Tip: </Text>
             Enable location to get the nearest ride requests first.
           </Text>
-          <Pressable style={styles.tipAction} onPress={openLocationSheet} hitSlop={6}>
+          <Pressable style={styles.tipAction} onPress={enableLocation} hitSlop={6}>
             <Text style={styles.tipActionText}>Enable</Text>
             <Ionicons name="chevron-forward" size={14} color={Colors.primary} />
           </Pressable>
@@ -349,12 +343,6 @@ export default function RequestsTab() {
         visible={showDeclineModal}
         onClose={() => setShowDeclineModal(false)}
         onConfirmDecline={confirmDecline}
-      />
-
-      <LocationPermissionSheet
-        visible={locationSheetVisible}
-        onClose={() => setLocationSheetVisible(false)}
-        onAllow={handleLocationAllow}
       />
     </View>
   );

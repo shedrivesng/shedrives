@@ -15,12 +15,13 @@ import {
   type Ride,
 } from '@shedrives/api';
 import { MapBackground } from '@shedrives/ui/components/map/map-background';
+import { RoutePolyline } from '@shedrives/ui/components/map/route-polyline';
 import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import { EndRideModal } from '@/components/rides/end-ride-modal';
 import { formatClock, smoothSpeed } from '@/lib/fare';
-import { haversineKm, type LatLng } from '@/lib/location';
+import { getRoute, haversineKm, routeProgress, type LatLng } from '@/lib/location';
 import { useDriverLocationPublisher } from '@/lib/use-driver-location-publisher';
 import { useGpsSpeedKmh } from '@/lib/use-trip-speed';
 import { useRiderCancelWatch } from '@/lib/use-rider-cancel-watch';
@@ -31,6 +32,9 @@ export default function ActiveRideScreen() {
   // map tracks the car to the drop-off.
   useDriverLocationPublisher(id, true);
   const [ride, setRide] = useState<Ride | null>(null);
+  // Road-following route for the in-progress map. Null until it loads (or if the
+  // Directions lookup fails) — we fall back to a straight pickup→drop-off line.
+  const [route, setRoute] = useState<LatLng[] | null>(null);
   const pickup = ride?.pickup ?? 'Pickup point';
   const dropoff = ride?.dropoff ?? 'Drop-off';
 
@@ -66,6 +70,30 @@ export default function ActiveRideScreen() {
       .then((r) => setRide(r))
       .catch(() => {});
   }, [id]);
+
+  // Fetch the real, road-following route once the ride's coords are known, so the
+  // trip map shows the directions to the drop-off (like the rider's map).
+  useEffect(() => {
+    const r = ride;
+    if (
+      r?.pickup_lat == null ||
+      r?.pickup_lng == null ||
+      r?.dropoff_lat == null ||
+      r?.dropoff_lng == null
+    ) {
+      return;
+    }
+    let active = true;
+    getRoute(
+      { latitude: r.pickup_lat, longitude: r.pickup_lng },
+      { latitude: r.dropoff_lat, longitude: r.dropoff_lng },
+    ).then((pts) => {
+      if (active) setRoute(pts);
+    });
+    return () => {
+      active = false;
+    };
+  }, [ride?.pickup_lat, ride?.pickup_lng, ride?.dropoff_lat, ride?.dropoff_lng]);
 
   // If the rider cancels mid-trip, drop the driver back to home with a heads-up
   // rather than leaving them on a dead fare meter.
@@ -151,14 +179,28 @@ export default function ActiveRideScreen() {
     });
   };
 
-  // Car pin position, re-derived from the elapsed seconds each render.
-  const carCoord = posAt(seconds);
+  // Car pin position + the directions still ahead, re-derived each render from
+  // the elapsed seconds. When we have a road route, glide the car ALONG it and
+  // draw the remaining path; otherwise fall back to a straight pickup→drop line.
+  const total = Math.max((ride?.duration_min ?? 10) * 60, 60);
+  const frac = Math.min(Math.max(seconds, 0) / total, 1);
+  const progress = route ? routeProgress(route, frac) : null;
+  const straightCar = posAt(seconds);
+  const carCoord = progress?.point ?? straightCar;
+  const dropCoord: LatLng | null =
+    ride?.dropoff_lat != null && ride?.dropoff_lng != null
+      ? { latitude: ride.dropoff_lat, longitude: ride.dropoff_lng }
+      : null;
+  const remaining: LatLng[] | null =
+    progress?.remaining ?? (carCoord && dropCoord ? [carCoord, dropCoord] : null);
 
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
 
-      <MapBackground centerOn={carCoord} follow />
+      <MapBackground centerOn={carCoord} follow>
+        {remaining ? <RoutePolyline coordinates={remaining} /> : null}
+      </MapBackground>
 
       {/* Vehicle marker pinned to the centre of the map */}
       <View style={styles.markerLayer} pointerEvents="none">

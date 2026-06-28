@@ -1,5 +1,9 @@
-// Device location for the driver app (pickup proximity, "enable location" tip).
+// Device location for the driver app (pickup proximity, "enable location" tip,
+// and the road-following route on the in-progress trip map).
 import * as Location from 'expo-location';
+
+const LIQ_KEY = process.env.EXPO_PUBLIC_LOCATIONIQ_KEY;
+const LIQ = 'https://us1.locationiq.com/v1';
 
 export type LatLng = { latitude: number; longitude: number };
 
@@ -14,6 +18,101 @@ export function haversineKm(a: LatLng, b: LatLng): number {
   const h =
     Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/**
+ * Road-following route between two points via the LocationIQ Directions API.
+ * Returns the decoded path, or null if we can't get one (no key, network error,
+ * no route) — callers fall back to a straight line.
+ */
+export async function getRoute(origin: LatLng, dest: LatLng): Promise<LatLng[] | null> {
+  if (!LIQ_KEY) return null;
+  const url =
+    `${LIQ}/directions/driving/` +
+    `${origin.longitude},${origin.latitude};${dest.longitude},${dest.latitude}` +
+    `?key=${LIQ_KEY}&overview=full&geometries=polyline`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = (await res.json()) as { code?: string; routes?: Array<{ geometry?: string }> };
+    const encoded = data.routes?.[0]?.geometry;
+    return data.code === 'Ok' && encoded ? decodePolyline(encoded) : null;
+  } catch {
+    return null;
+  }
+}
+
+// Decode an "encoded polyline" string (precision 5) into lat/lng points.
+function decodePolyline(encoded: string): LatLng[] {
+  const points: LatLng[] = [];
+  let index = 0;
+  let lat = 0;
+  let lng = 0;
+  while (index < encoded.length) {
+    let result = 0;
+    let shift = 0;
+    let b: number;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    lat += result & 1 ? ~(result >> 1) : result >> 1;
+    result = 0;
+    shift = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    lng += result & 1 ? ~(result >> 1) : result >> 1;
+    points.push({ latitude: lat / 1e5, longitude: lng / 1e5 });
+  }
+  return points;
+}
+
+/**
+ * Walk a route by a progress fraction [0..1] and return both the current point
+ * and the remaining path ahead of it. Used to glide the trip car ALONG the real
+ * road geometry (and draw the directions still to come) instead of cutting in a
+ * straight line. Distance is measured cumulatively so the car tracks real road
+ * length, not a naive index split.
+ */
+export function routeProgress(
+  route: LatLng[],
+  fraction: number,
+): { point: LatLng; remaining: LatLng[] } | null {
+  if (route.length === 0) return null;
+  if (route.length === 1) return { point: route[0], remaining: route.slice() };
+
+  const f = Math.min(Math.max(fraction, 0), 1);
+  // Cumulative segment lengths.
+  const segLen: number[] = [];
+  let total = 0;
+  for (let i = 1; i < route.length; i++) {
+    const d = haversineKm(route[i - 1], route[i]);
+    segLen.push(d);
+    total += d;
+  }
+  if (total === 0) return { point: route[0], remaining: route.slice() };
+
+  let target = f * total;
+  for (let i = 0; i < segLen.length; i++) {
+    if (target <= segLen[i] || i === segLen.length - 1) {
+      const t = segLen[i] === 0 ? 0 : target / segLen[i];
+      const a = route[i];
+      const b = route[i + 1];
+      const point = {
+        latitude: a.latitude + (b.latitude - a.latitude) * t,
+        longitude: a.longitude + (b.longitude - a.longitude) * t,
+      };
+      // Remaining = the interpolated point, then every vertex after it.
+      return { point, remaining: [point, ...route.slice(i + 1)] };
+    }
+    target -= segLen[i];
+  }
+  // Fraction == 1 (or rounding) → end of route.
+  return { point: route[route.length - 1], remaining: [route[route.length - 1]] };
 }
 
 /** Whether foreground location is already granted — checked WITHOUT prompting. */

@@ -17,10 +17,11 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import MapView, { Marker, Polyline } from 'react-native-maps';
+import MapView, { Marker } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { createRide, listRideTypes } from '@shedrives/api';
+import { RoutePolyline } from '@shedrives/ui/components/map/route-polyline';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
@@ -410,13 +411,7 @@ export default function BookingScreen() {
       <MapView ref={mapRef} style={StyleSheet.absoluteFillObject} initialRegion={PH_REGION}>
         {pickupCoord && dropoffCoord ? (
           <>
-            <Polyline
-              coordinates={route ?? [pickupCoord, dropoffCoord]}
-              strokeColor={Colors.primary}
-              strokeWidth={5}
-              lineCap="round"
-              lineJoin="round"
-            />
+            <RoutePolyline coordinates={route ?? [pickupCoord, dropoffCoord]} />
             <Marker coordinate={pickupCoord} anchor={{ x: 0.5, y: 1 }}>
               <RoutePin tone="pickup" label="Pickup" value={pickupEta} />
             </Marker>

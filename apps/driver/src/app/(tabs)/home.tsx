@@ -27,8 +27,6 @@ import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
 import { AlertCard } from "@/components/home/alert-card";
 import { DriverMetricCard } from "@/components/home/driver-metric-card";
-import { LocationPermissionSheet } from "@/components/home/location-permission-sheet";
-import { getCurrentLocation, hasLocationPermission } from "@/lib/location";
 import { useLiveLocation } from "@/lib/use-live-location";
 import { setOnline, setOnBreak, useDriverStatus } from "@/lib/driver-status";
 import { RangeFilterSheet } from "@/components/home/range-filter-sheet";
@@ -56,7 +54,6 @@ export default function DriverHomeTab() {
   const { show } = useToast();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [breakModalOpen, setBreakModalOpen] = useState(false)
-  const [locationSheetVisible, setLocationSheetVisible] = useState(false);
   const [rangeKm, setRangeKm] = useState(2);
   const [rangeSheetVisible, setRangeSheetVisible] = useState(false);
   const [rewardsOpen, setRewardsOpen] = useState(false);
@@ -136,21 +133,8 @@ export default function DriverHomeTab() {
     }, [])
   );
 
-  // Only prompt when location isn't already granted. Once the OS grants it the
-  // status sticks, so the sheet won't reappear on later visits.
-  useEffect(() => {
-    let active = true;
-    let timer: ReturnType<typeof setTimeout>;
-    hasLocationPermission().then((granted) => {
-      if (active && !granted) {
-        timer = setTimeout(() => setLocationSheetVisible(true), 300);
-      }
-    });
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, []);
+  // Location permission is requested by the OS (native prompt) the moment
+  // useLiveLocation() mounts — no custom pre-prompt sheet.
 
   const toggleOnline = useCallback(() => {
     // Going offline is always allowed; going online needs an active trial or
@@ -201,17 +185,6 @@ export default function DriverHomeTab() {
   const endBreak = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setOnBreak(false);
-  }, []);
-
-  const handleLocationAllow = useCallback(() => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setLocationSheetVisible(false);
-    // Trigger the real OS location prompt.
-    getCurrentLocation().catch(() => {});
-  }, []);
-
-  const handleLocationClose = useCallback(() => {
-    setLocationSheetVisible(false);
   }, []);
 
   const goOnlineCta = (
@@ -362,12 +335,6 @@ export default function DriverHomeTab() {
         visible={breakModalOpen}
         onClose={() => setBreakModalOpen(false)}
         onStartBreak={startBreak}
-      />
-
-      <LocationPermissionSheet
-        visible={locationSheetVisible}
-        onClose={handleLocationClose}
-        onAllow={handleLocationAllow}
       />
 
       <RangeFilterSheet
