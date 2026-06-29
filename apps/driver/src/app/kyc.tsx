@@ -660,8 +660,9 @@ export default function KycScreen() {
                     <Text style={styles.asterisk}>*</Text>
                   </Text>
                   <Text style={styles.helperText}>
-                    Provide a clear interior photo of your vehicle. Visit{" "}
-                    <Text style={styles.inlineLink}>Sample Interior Photo</Text>
+                    Provide a clear interior photo of your vehicle. 
+                    {/* Visit{" "} */}
+                    {/* <Text style={styles.inlineLink}>Sample Interior Photo</Text> */}
                   </Text>
                   <MultiFileUpload
                     value={interiorPhotos}
@@ -677,8 +678,9 @@ export default function KycScreen() {
                     <Text style={styles.asterisk}>*</Text>
                   </Text>
                   <Text style={styles.helperText}>
-                    Provide clear exterior photos of your vehicle. Visit{" "}
-                    <Text style={styles.inlineLink}>Sample Exterior Photo</Text>
+                    Provide clear exterior photos of your vehicle. 
+                    {/* Visit{" "} */}
+                    {/* <Text style={styles.inlineLink}>Sample Exterior Photo</Text> */}
                   </Text>
                   <MultiFileUpload
                     value={exteriorPhotos}

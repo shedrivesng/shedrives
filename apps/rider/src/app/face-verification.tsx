@@ -9,6 +9,8 @@ import { VerificationPhoto } from '@shedrives/ui/components/auth/verification-ph
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
+import { markFaceDone } from '@/lib/onboarding';
+
 export default function FaceVerificationScreen() {
   const [uploading, setUploading] = useState(false);
 
@@ -32,6 +34,9 @@ export default function FaceVerificationScreen() {
           '\n\nYou can continue for now.',
       );
     } finally {
+      // Remember the selfie step is behind us (the rider check is soft, so we
+      // mark it even if the upload failed) so a resume lands on KYC, not here.
+      await markFaceDone();
       setUploading(false);
       router.replace('/kyc');
     }

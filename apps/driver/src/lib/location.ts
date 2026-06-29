@@ -2,8 +2,8 @@
 // and the road-following route on the in-progress trip map).
 import * as Location from 'expo-location';
 
-const LIQ_KEY = process.env.EXPO_PUBLIC_LOCATIONIQ_KEY;
-const LIQ = 'https://us1.locationiq.com/v1';
+const GOOGLE_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_KEY;
+const MAPS = 'https://maps.googleapis.com/maps/api';
 
 export type LatLng = { latitude: number; longitude: number };
 
@@ -21,22 +21,26 @@ export function haversineKm(a: LatLng, b: LatLng): number {
 }
 
 /**
- * Road-following route between two points via the LocationIQ Directions API.
+ * Road-following route between two points via the Google Directions API.
  * Returns the decoded path, or null if we can't get one (no key, network error,
  * no route) — callers fall back to a straight line.
  */
 export async function getRoute(origin: LatLng, dest: LatLng): Promise<LatLng[] | null> {
-  if (!LIQ_KEY) return null;
+  if (!GOOGLE_KEY) return null;
   const url =
-    `${LIQ}/directions/driving/` +
-    `${origin.longitude},${origin.latitude};${dest.longitude},${dest.latitude}` +
-    `?key=${LIQ_KEY}&overview=full&geometries=polyline`;
+    `${MAPS}/directions/json?mode=driving` +
+    `&origin=${origin.latitude},${origin.longitude}` +
+    `&destination=${dest.latitude},${dest.longitude}` +
+    `&key=${GOOGLE_KEY}`;
   try {
     const res = await fetch(url);
     if (!res.ok) return null;
-    const data = (await res.json()) as { code?: string; routes?: Array<{ geometry?: string }> };
-    const encoded = data.routes?.[0]?.geometry;
-    return data.code === 'Ok' && encoded ? decodePolyline(encoded) : null;
+    const data = (await res.json()) as {
+      status?: string;
+      routes?: Array<{ overview_polyline?: { points?: string } }>;
+    };
+    const encoded = data.routes?.[0]?.overview_polyline?.points;
+    return data.status === 'OK' && encoded ? decodePolyline(encoded) : null;
   } catch {
     return null;
   }

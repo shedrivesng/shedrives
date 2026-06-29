@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { getDriverEntitlement, type DriverEntitlement } from "@shedrives/api";
 import { Colors, Fonts } from "@shedrives/ui/constants/theme";
-import { router } from "expo-router";
+import { router, useSegments } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
@@ -9,6 +9,22 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // Thin strip BELOW the notch — the only extra space the banner adds. Kept small.
 const BAR_HEIGHT = 30;
+
+// Pre-app routes (welcome / onboarding / auth / KYC). The subscribe banner is
+// in-app chrome, so it must NOT show here — only once the driver is inside the
+// app. Matched against the top route segment.
+const PRE_APP_ROUTES = new Set([
+  "index",
+  "welcome",
+  "onboarding",
+  "login",
+  "sign-up",
+  "verify-otp",
+  "verify-email",
+  "kyc",
+  "face-verification",
+  "under-review",
+]);
 
 // Coarse "time left" for the always-on trial bar: days+hours, then hours+mins,
 // then minutes in the final stretch.
@@ -64,13 +80,16 @@ export function TrialChrome({ children }: { children: ReactNode }) {
     };
   }, [refresh]);
 
-  const onTrial = ent?.source === "trial";
+  // Hide the banner on welcome / onboarding / auth screens — it's in-app chrome.
+  const segments = useSegments();
+  const onPreApp = PRE_APP_ROUTES.has((segments[0] as string) ?? "index");
+  const showBar = ent?.source === "trial" && !onPreApp;
 
   return (
     <View style={styles.root}>
-      <View style={[styles.fill, onTrial && { paddingTop: BAR_HEIGHT }]}>{children}</View>
+      <View style={[styles.fill, showBar && { paddingTop: BAR_HEIGHT }]}>{children}</View>
 
-      {onTrial ? (
+      {showBar ? (
         <Pressable
           onPress={() => router.push("/(tabs)/subscriptions")}
           style={[styles.bar, { paddingTop: insets.top, height: insets.top + BAR_HEIGHT }]}>
