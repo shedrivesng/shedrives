@@ -1,18 +1,19 @@
-// Persist the driver's 3-step KYC: upload every document to the PRIVATE
-// `driver-docs` bucket, patch the driver's profile, and upsert their vehicle.
-// Submitting KYC (re)sets verification_status to 'under_review' and clears any
-// prior rejection_reason, so a REJECTED driver who fixes their details and
-// resubmits is automatically re-queued for inspection (no longer stuck on the
+// Persist the driver's 3-step KYC: upload every document to Cloudinary as
+// PRIVATE (authenticated) assets, patch the driver's profile, and upsert their
+// vehicle. Submitting KYC (re)sets verification_status to 'under_review' and
+// clears any prior rejection_reason, so a REJECTED driver who fixes their details
+// and resubmits is automatically re-queued for inspection (no longer stuck on the
 // review wall). An inspector still has the final say — only they set 'verified'.
 //
 // Files arrive as base64 (read on the app side via expo-file-system) and are
-// decoded to ArrayBuffers, the same RN-safe path as the rider avatar/selfie.
-import { decode } from 'base64-arraybuffer';
-
+// uploaded straight to Cloudinary via a signed edge-function descriptor; the
+// stored value for each private doc is its Cloudinary public_id.
+import {
+  uploadDriverDocsToCloudinary,
+  type DriverDocUpload,
+} from './cloudinary';
 import { supabase } from './client';
 import { updateMyProfile } from './profiles';
-
-const BUCKET = 'driver-docs';
 
 /** One file ready to upload. */
 export type DocInput = { base64: string; contentType: string };
@@ -26,7 +27,6 @@ export type DriverKycInput = {
   homeAddress: string;
   nin: string;
   licenseNumber: string;
-  profilePhoto: DocInput;
   licenseFront: DocInput;
   licenseBack: DocInput;
   vehicle: {
@@ -41,54 +41,33 @@ export type DriverKycInput = {
   };
 };
 
-function extFor(contentType: string): string {
-  if (contentType === 'application/pdf') return 'pdf';
-  return (contentType.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
-}
-
-/** Upload one doc to `<uid>/<name>.<ext>` and return its storage path. */
-async function uploadDoc(userId: string, name: string, doc: DocInput): Promise<string> {
-  const path = `${userId}/${name}.${extFor(doc.contentType)}`;
-  const { error } = await supabase.storage
-    .from(BUCKET)
-    .upload(path, decode(doc.base64), { contentType: doc.contentType, upsert: true });
-  if (error) throw error;
-  return path;
-}
-
 export async function saveDriverKyc(input: DriverKycInput): Promise<void> {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) throw new Error('Not signed in.');
   const userId = auth.user.id;
 
-  // Single-file docs.
-  const [profilePhotoUrl, licenseFrontUrl, licenseBackUrl] = await Promise.all([
-    uploadDoc(userId, 'profile-photo', input.profilePhoto),
-    uploadDoc(userId, 'license-front', input.licenseFront),
-    uploadDoc(userId, 'license-back', input.licenseBack),
-  ]);
+  // Build the full slot list. Multi-file docs are indexed so a re-save overwrites
+  // the same slots (Cloudinary upload uses overwrite=true on a stable public_id).
+  const docs: DriverDocUpload[] = [
+    { slot: 'license-front', ...input.licenseFront },
+    { slot: 'license-back', ...input.licenseBack },
+    ...input.vehicle.interior.map((d, i) => ({ slot: `vehicle-interior-${i}`, ...d })),
+    ...input.vehicle.exterior.map((d, i) => ({ slot: `vehicle-exterior-${i}`, ...d })),
+    ...input.vehicle.vehicleLicense.map((d, i) => ({ slot: `vehicle-license-${i}`, ...d })),
+  ];
 
-  // Multi-file vehicle docs (indexed so re-saving overwrites the same slots).
-  const uploadMany = (prefix: string, docs: DocInput[]) =>
-    Promise.all(docs.map((d, i) => uploadDoc(userId, `${prefix}-${i}`, d)));
-  const [interiorPaths, exteriorPaths, vehicleLicensePaths] = await Promise.all([
-    uploadMany('vehicle-interior', input.vehicle.interior),
-    uploadMany('vehicle-exterior', input.vehicle.exterior),
-    uploadMany('vehicle-license', input.vehicle.vehicleLicense),
-  ]);
+  // Upload every private KYC doc in one signing round-trip. The driver's public
+  // avatar is NOT set here — it's the face-scan selfie published during face
+  // verification (see face-verification.tsx), so the profile picture is always
+  // the live verification photo, not a separately-uploaded image.
+  const bySlot = await uploadDriverDocsToCloudinary(docs);
 
-  // Also publish the profile photo to the PUBLIC `avatars` bucket so it becomes
-  // the driver's displayable profile picture everywhere (sidebar, ride cards,
-  // the rider's view of them). The private driver-docs copy above stays for the
-  // inspector. This is set once at onboarding and is NOT editable afterwards —
-  // the driver's Personal Info screen shows the avatar read-only.
-  const avatarPath = `${userId}/avatar.${extFor(input.profilePhoto.contentType)}`;
-  await supabase.storage.from('avatars').upload(avatarPath, decode(input.profilePhoto.base64), {
-    contentType: input.profilePhoto.contentType,
-    upsert: true,
-  });
-  const { data: avatarPub } = supabase.storage.from('avatars').getPublicUrl(avatarPath);
-  const avatarUrl = `${avatarPub.publicUrl}?t=${Date.now()}`;
+  // Re-assemble the multi-file lists in order from the slot -> public_id map.
+  const collect = (prefix: string, n: number) =>
+    Array.from({ length: n }, (_, i) => bySlot[`${prefix}-${i}`]);
+  const interiorPaths = collect('vehicle-interior', input.vehicle.interior.length);
+  const exteriorPaths = collect('vehicle-exterior', input.vehicle.exterior.length);
+  const vehicleLicensePaths = collect('vehicle-license', input.vehicle.vehicleLicense.length);
 
   // Patch the driver's profile (full_name derived for display elsewhere).
   await updateMyProfile({
@@ -101,10 +80,8 @@ export async function saveDriverKyc(input: DriverKycInput): Promise<void> {
     home_address: input.homeAddress || null,
     nin: input.nin,
     license_number: input.licenseNumber,
-    profile_photo_url: profilePhotoUrl,
-    avatar_url: avatarUrl,
-    license_front_url: licenseFrontUrl,
-    license_back_url: licenseBackUrl,
+    license_front_url: bySlot['license-front'],
+    license_back_url: bySlot['license-back'],
     kyc_completed_at: new Date().toISOString(),
     // Re-queue for inspection and wipe any previous rejection feedback. Harmless
     // on first sign-up (already 'under_review'); the unblock for resubmissions.

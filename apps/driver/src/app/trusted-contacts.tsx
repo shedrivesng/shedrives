@@ -153,30 +153,29 @@ export default function TrustedContactsScreen() {
       <StatusBar style="dark" />
       <ScreenHeader title="Trusted Contacts" onBack={() => router.back()} />
 
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
-        }>
-        <Text style={styles.intro}>
-          Add people who can be alerted in an emergency. When you tap SOS, we’ll
-          text them your live trip.
-        </Text>
-
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-        {loading ? (
-          <View style={styles.loadingBox}>
-            <ActivityIndicator size="large" color={Colors.primary} />
-          </View>
-        ) : contacts.length === 0 ? (
-          <EmptyState
-            icon="shield-checkmark-outline"
-            title="No trusted contacts yet"
-            body="Tap the button below to add someone you trust."
-          />
-        ) : (
+      {loading ? (
+        <View style={styles.centerFill}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+        </View>
+      ) : error ? (
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load contacts" body={error} />
+      ) : contacts.length === 0 ? (
+        <EmptyState
+          icon="shield-checkmark-outline"
+          title="No trusted contacts yet"
+          body="Tap the button below to add someone you trust."
+        />
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+          }>
+          <Text style={styles.intro}>
+            Add people who can be alerted in an emergency. When you tap SOS, we’ll
+            text them your live trip.
+          </Text>
           <View style={styles.list}>
             {contacts.map((contact) => (
               <View key={contact.id} style={styles.row}>
@@ -198,8 +197,8 @@ export default function TrustedContactsScreen() {
               </View>
             ))}
           </View>
-        )}
-      </ScrollView>
+        </ScrollView>
+      )}
 
       <View style={styles.footer}>
         <OutlineButton
@@ -273,6 +272,11 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: Colors.white,
+  },
+  centerFill: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scroll: {
     paddingHorizontal: Spacing.xl,

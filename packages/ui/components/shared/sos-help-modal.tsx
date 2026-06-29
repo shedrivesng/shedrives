@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import * as Location from 'expo-location';
 import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Linking,
   Modal,
@@ -14,10 +16,44 @@ import {
 } from 'react-native';
 
 import { Colors, Fonts, Radius, Spacing } from '../../constants/theme';
+import { getSosSender } from '../../lib/sos-sender';
 import { getTrustedContacts } from '../../lib/trusted-contacts';
 
-const SOS_MESSAGE =
-  'SOS from SheDrives — I need help. Please check on me. My live trip: https://shedrives.ng/track/me';
+// A Google Maps pin for the user's current position, dropped into the alert so
+// contacts can see WHERE she is, not just that she needs help. (A truly *live*,
+// continuously-updating link needs a hosted tracking page — a planned follow-up
+// on shedrivesng.com; this static pin is the on-device first step.)
+function mapsLink(lat: number, lng: number): string {
+  return `https://www.google.com/maps?q=${lat},${lng}`;
+}
+
+function buildSosMessage(locationLink: string | null): string {
+  const base = 'SOS from SheDrives — I need help. Please check on me.';
+  return locationLink ? `${base} My current location: ${locationLink}` : base;
+}
+
+// Best-effort, time-boxed GPS fix → a maps link, or null if we can't get one in
+// time (permission denied / no signal). Started the moment the SOS modal opens
+// so a fix is usually ready by the time the countdown ends. Mirrors the apps'
+// own location helper but stays self-contained to keep @shedrives/ui app-agnostic.
+async function captureLocationLink(): Promise<string | null> {
+  try {
+    let granted = (await Location.getForegroundPermissionsAsync()).status === 'granted';
+    if (!granted) {
+      granted = (await Location.requestForegroundPermissionsAsync()).status === 'granted';
+    }
+    if (!granted) return null;
+    const fresh = Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000));
+    const pos =
+      (await Promise.race([fresh, timeout])) ??
+      (await Location.getLastKnownPositionAsync().catch(() => null));
+    if (!pos) return null;
+    return mapsLink(pos.coords.latitude, pos.coords.longitude);
+  } catch {
+    return null;
+  }
+}
 
 // Opens the phone's Messages app with the alert pre-filled and *every* trusted
 // contact already in the recipient list, so one action texts them all rather
@@ -25,13 +61,13 @@ const SOS_MESSAGE =
 // regardless of which apps they have. A truly silent/zero-tap blast needs a
 // backend SMS gateway (Twilio / the Termii edge function); this is the on-device
 // equivalent until that's wired.
-function openSmsToAll(contacts: { phone: string }[]) {
+function openSmsToAll(contacts: { phone: string }[], locationLink: string | null) {
   const numbers = contacts
     .map((c) => c.phone.replace(/[^\d+]/g, ''))
     .filter(Boolean)
     .join(',');
   if (!numbers) return;
-  const body = encodeURIComponent(SOS_MESSAGE);
+  const body = encodeURIComponent(buildSosMessage(locationLink));
   // iOS expects `&body=`, Android expects `?body=`.
   const separator = Platform.OS === 'ios' ? '&' : '?';
   Linking.openURL(`sms:${numbers}${separator}body=${body}`).catch(() => undefined);
@@ -66,6 +102,9 @@ export function SosHelpModal({ visible, onClose, onRequest }: Props) {
   const dragX = useRef(new Animated.Value(0)).current;
   const cancelRef = useRef<() => void>(() => {});
   const maxTravelRef = useRef(0);
+  // Kicked off the instant the modal opens so a GPS fix is usually ready by the
+  // time the countdown ends; RequestedActions awaits it before texting.
+  const locationLinkRef = useRef<Promise<string | null> | null>(null);
 
   // Reset to a fresh, auto-counting state every time the modal opens.
   useEffect(() => {
@@ -73,6 +112,7 @@ export function SosHelpModal({ visible, onClose, onRequest }: Props) {
       setStatus('counting');
       setSeconds(COUNTDOWN_SECONDS);
       dragX.setValue(0);
+      locationLinkRef.current = captureLocationLink();
     }
   }, [visible, dragX]);
 
@@ -163,7 +203,7 @@ export function SosHelpModal({ visible, onClose, onRequest }: Props) {
                 </Animated.View>
               </View>
             ) : status === 'requested' ? (
-              <RequestedActions />
+              <RequestedActions locationLink={locationLinkRef.current} />
             ) : (
               <Pressable onPress={startCountdown} style={styles.requestButton}>
                 <Text style={styles.requestLabel}>Request for help</Text>
@@ -180,24 +220,56 @@ export function SosHelpModal({ visible, onClose, onRequest }: Props) {
 // contacts at once (we deliberately don't auto-notify SheDrives, to discourage
 // abuse). The alert is sent the moment we land here, then we show a confirmed
 // "Request sent" state with the option to resend.
-function RequestedActions() {
+function RequestedActions({ locationLink }: { locationLink: Promise<string | null> | null }) {
   const contacts = getTrustedContacts();
   const fired = useRef(false);
-  const [sent, setSent] = useState(false);
+  // 'sending' = backend fan-out in flight; 'sent' = at least one text went out;
+  // 'fallback' = backend unavailable, so we opened the on-device composer.
+  const [state, setState] = useState<'sending' | 'sent' | 'fallback'>('sending');
+  // Resolved maps link (captured while the countdown ran); reused on "Send again".
+  const linkRef = useRef<string | null>(null);
 
   const names = contacts.map((c) => c.name.split(' ')[0]).join(', ');
 
-  const send = () => {
-    if (contacts.length === 0) return;
-    openSmsToAll(contacts);
-    setSent(true);
+  // Zero-tap backend fan-out (Termii, paid by SheDrives — works with no airtime).
+  const sendViaBackend = async (): Promise<boolean> => {
+    const sender = getSosSender();
+    if (!sender) return false;
+    try {
+      const res = await sender(linkRef.current);
+      return res.sent > 0;
+    } catch {
+      return false;
+    }
   };
 
-  // Text everyone once, automatically, as soon as the countdown finishes.
+  // Last resort: open the phone's Messages app pre-filled to all contacts.
+  const openComposer = () => openSmsToAll(contacts, linkRef.current);
+
+  const run = async () => {
+    setState('sending');
+    if (await sendViaBackend()) {
+      setState('sent');
+    } else {
+      openComposer();
+      setState('fallback');
+    }
+  };
+
+  // Alert everyone once, automatically, as soon as the countdown finishes —
+  // waiting first for the GPS fix started when the modal opened so the alert
+  // carries a location pin (falls back to no pin if it didn't land in time).
   useEffect(() => {
     if (fired.current || contacts.length === 0) return;
     fired.current = true;
-    send();
+    let cancelled = false;
+    void (async () => {
+      linkRef.current = locationLink ? await locationLink : null;
+      if (!cancelled) await run();
+    })();
+    return () => {
+      cancelled = true;
+    };
     // Mount-once: contacts are read at the moment the alert fires.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -213,29 +285,38 @@ function RequestedActions() {
     );
   }
 
-  if (sent) {
+  if (state === 'sending') {
+    return (
+      <View style={styles.sendingWrap}>
+        <ActivityIndicator color={Colors.primary} />
+        <Text style={styles.notifySub}>Alerting {names}…</Text>
+      </View>
+    );
+  }
+
+  if (state === 'sent') {
     return (
       <View style={styles.sentWrap}>
         <View style={styles.sentRow}>
           <Ionicons name="checkmark-circle" size={20} color={Colors.success} />
-          <Text style={styles.sentLabel}>Request sent</Text>
+          <Text style={styles.sentLabel}>Alert sent</Text>
         </View>
-        <Text style={styles.sentSub}>Your live location was sent to {names}.</Text>
-        <Pressable onPress={send} hitSlop={8}>
+        <Text style={styles.sentSub}>{names} were texted your location.</Text>
+        <Pressable onPress={run} hitSlop={8}>
           <Text style={styles.resendLink}>Send again</Text>
         </Pressable>
       </View>
     );
   }
 
-  // Fallback if the auto-send didn't fire (e.g. Messages was blocked).
+  // fallback: backend unavailable — the composer was opened; offer a manual retry.
   return (
     <View style={styles.notifyWrap}>
-      <Pressable style={styles.smsBtn} onPress={send}>
+      <Pressable style={styles.smsBtn} onPress={openComposer}>
         <Ionicons name="chatbubble-ellipses" size={18} color={Colors.white} />
         <Text style={styles.smsLabel}>Send alert to contacts</Text>
       </Pressable>
-      <Text style={styles.notifySub}>We’ll text {names} your live location.</Text>
+      <Text style={styles.notifySub}>We’ll text {names} your location.</Text>
     </View>
   );
 }
@@ -328,6 +409,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.mutedText,
     textAlign: 'center',
+  },
+  sendingWrap: {
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.sm,
   },
   sentWrap: {
     alignItems: 'center',

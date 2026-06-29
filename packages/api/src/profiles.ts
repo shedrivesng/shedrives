@@ -28,8 +28,8 @@ export type Profile = {
   gender: string | null;
   home_address: string | null;
   nin: string | null;
-  // Set by the verify-nin edge function once the NIN is confirmed with Dojah and
-  // the official name matches the registered name (migration 0038).
+  // Set by the verify-nin edge function once the NIN is confirmed with Smile
+  // Identity and the official name matches the registered name (migration 0038).
   nin_verified: boolean;
   // Next of kin was merged into trusted_contacts (the Emergency Contacts screen)
   // in migration 0034 — the columns no longer exist on profiles.
@@ -169,7 +169,7 @@ export type NinVerification = {
 };
 
 /**
- * Verify an 11-digit NIN against the identity provider (Dojah) and confirm the
+ * Verify an 11-digit NIN against the identity provider (Smile Identity) and confirm the
  * official name matches `fullName`. Runs server-side in the `verify-nin` edge
  * function, which also stamps `nin_verified` on the profile when it matches.
  * Throws only on transport/unexpected errors — a "wrong NIN" or "name doesn't

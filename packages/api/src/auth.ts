@@ -72,6 +72,90 @@ export async function isIdentityBlocked(phone: string, email?: string | null): P
 }
 
 /**
+ * Soft pre-check: is this phone/email ALREADY a live account? Sign-up uses
+ * `shouldCreateUser: true`, so an existing number would otherwise be silently
+ * logged in instead of told to sign in. This lets the sign-up screen stop them
+ * with a clear message first. Fails open (Supabase still enforces phone
+ * uniqueness, so no duplicate account can actually be created).
+ */
+export async function isIdentityRegistered(
+  phone: string,
+  email?: string | null,
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc('identity_exists', {
+    p_phone: phone,
+    p_email: email ?? null,
+  });
+  if (error) return false;
+  return data === true;
+}
+
+// --- Google sign-in (augmented with phone) ---------------------------------
+// The app is phone-first, so Google only AUTHENTICATES + prefills name/email/
+// photo; the user still verifies a phone number, which stays the canonical id
+// (SOS, the blocked-identity denylist and account uniqueness all key off it).
+// The browser round-trip (expo-web-browser) lives in the calling screen so this
+// shared layer keeps no Expo UI dependencies; here we only do the Supabase half.
+
+/**
+ * Begin Google OAuth: returns the provider URL the screen opens in a web browser.
+ * `redirectTo` is the app's deep link (e.g. shedrives://auth-callback) that Google
+ * returns to with a one-time `code`. `skipBrowserRedirect` keeps us in control of
+ * opening the browser ourselves.
+ */
+export async function startGoogleOAuth(redirectTo: string): Promise<string> {
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo,
+      skipBrowserRedirect: true,
+      // Always show the account chooser so a shared device can switch accounts.
+      queryParams: { prompt: 'select_account' },
+    },
+  });
+  if (error) throw error;
+  if (!data?.url) throw new Error('Could not start Google sign-in. Please try again.');
+  return data.url;
+}
+
+/**
+ * Finish Google OAuth: exchange the `code` from the redirect URL for a session.
+ * Returns whether the account still needs a phone number (true for a brand-new
+ * Google account — auth.users.phone is null until they link one).
+ */
+export async function finishGoogleOAuth(code: string): Promise<{ needsPhone: boolean }> {
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+  if (error) throw error;
+  return { needsPhone: !data.session?.user?.phone };
+}
+
+/**
+ * Start linking a phone number to the SIGNED-IN (Google-auth'd) user. Supabase
+ * attaches it as a pending change and sends a 6-digit SMS code; confirm it with
+ * `confirmPhoneLink`. Fails if the number already belongs to another account
+ * (Supabase enforces phone uniqueness — the hard guard behind the soft pre-checks).
+ */
+export async function startPhoneLink(phone: string) {
+  const { error } = await supabase.auth.updateUser({ phone });
+  if (error) throw error;
+}
+
+/**
+ * Confirm the phone-link code. On success the phone is attached to the auth user;
+ * we mirror it onto the `profiles` row (the create-time trigger left it null for
+ * a Google signup). Returns the refreshed session.
+ */
+export async function confirmPhoneLink(phone: string, token: string) {
+  const { data, error } = await supabase.auth.verifyOtp({ phone, token, type: 'phone_change' });
+  if (error) throw error;
+  const uid = data.user?.id;
+  if (uid) {
+    await supabase.from('profiles').update({ phone }).eq('id', uid);
+  }
+  return data.session;
+}
+
+/**
  * Verify the 6-digit code. On success Supabase sets the session (persisted via
  * AsyncStorage) and returns it. Works for both sign-up and login flows.
  */

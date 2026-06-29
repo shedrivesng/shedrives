@@ -72,6 +72,46 @@ function mapSubscription(r: SubscriptionRow): DriverSubscription {
   };
 }
 
+// Whether the driver may use paid features (go online / receive rides), and why.
+// 'subscription' = active paid plan; 'trial' = still inside the 24h post-approval
+// free trial; 'none' = neither, so the app gates them behind the subscribe flow.
+export type EntitlementSource = 'subscription' | 'trial' | 'none';
+
+export type DriverEntitlement = {
+  entitled: boolean;
+  source: EntitlementSource;
+  // When the free trial ends (ISO) — present whenever a trial was ever started,
+  // even after it lapsed, so the UI can say "trial ended".
+  trialEndsAt: string | null;
+  // When the current paid period ends (ISO), or null if never subscribed.
+  currentPeriodEnd: string | null;
+};
+
+type EntitlementRow = {
+  entitled: boolean;
+  source: EntitlementSource;
+  trial_ends_at: string | null;
+  current_period_end: string | null;
+};
+
+/**
+ * The driver's access state, computed server-side (the DB clock is the source of
+ * truth so a tampered device clock can't unlock access). Reads the subscription
+ * first, then the trial window. Use this to gate "Go online" and drive the
+ * trial-countdown / subscribe banner.
+ */
+export async function getDriverEntitlement(): Promise<DriverEntitlement> {
+  const { data, error } = await supabase.rpc('driver_entitlement');
+  if (error) throw error;
+  const row = (Array.isArray(data) ? data[0] : data) as EntitlementRow | undefined;
+  return {
+    entitled: row?.entitled ?? false,
+    source: row?.source ?? 'none',
+    trialEndsAt: row?.trial_ends_at ?? null,
+    currentPeriodEnd: row?.current_period_end ?? null,
+  };
+}
+
 /** The signed-in driver's current subscription, or null if they've never subscribed. */
 export async function getMySubscription(): Promise<DriverSubscription | null> {
   const { data: auth } = await supabase.auth.getUser();

@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { completeRide, createRating, getRide, ratePerMinuteFor, type Ride } from '@shedrives/api';
+import { completeRide, createRating, getRide, type Ride } from '@shedrives/api';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
@@ -83,7 +83,6 @@ export default function RideSummaryScreen() {
   // slow-traffic stretch already billed at half on the driver's meter. Prefer the
   // metered fare stored on the ride row; fall back to the param/estimate.
   const fare = ride?.fare ?? (params.fare ? Number(params.fare) : rideType.priceNgn);
-  const perMinute = ride?.rate_per_min ?? ratePerMinuteFor(params.rideTypeId);
 
   // Driver's payout account, snapshotted onto the ride at accept time.
   const accountNumber = ride?.driver_account_number ?? null;
@@ -113,7 +112,7 @@ export default function RideSummaryScreen() {
           <Text style={styles.subtitle}>Your trip with {firstName} has ended.</Text>
 
           <View style={styles.card}>
-            <Row label={rideType.name} value={`₦${perMinute}/min`} />
+            <Row label="Ride" value={rideType.name} />
             <View style={styles.cardDivider} />
             <Row label="Total fare" value={formatNaira(fare)} emphasized />
           </View>

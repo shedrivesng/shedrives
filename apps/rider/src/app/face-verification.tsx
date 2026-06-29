@@ -4,22 +4,29 @@ import { useState } from 'react';
 import { ActivityIndicator, Alert, Modal, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { uploadSelfie } from '@shedrives/api';
+import { uploadAvatar, uploadSelfie } from '@shedrives/api';
 import { VerificationPhoto } from '@shedrives/ui/components/auth/verification-photo';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
+import { markFaceDone } from '@/lib/onboarding';
+
 export default function FaceVerificationScreen() {
   const [uploading, setUploading] = useState(false);
 
-  // Upload the captured selfie to the private verification bucket, then move on
-  // to KYC. The rider check is "soft", so a failed upload warns but doesn't trap
-  // the user mid-onboarding — they continue and we can re-request it later.
+  // Upload the captured selfie, then move on to KYC. We store two copies: a
+  // PRIVATE one for SheDrives review (selfie_url) and a PUBLIC one that becomes
+  // the rider's permanent profile picture (avatar_url) — riders can't pick their
+  // own photo, so the verification selfie IS the avatar. The rider check is
+  // "soft", so a failed upload warns but doesn't trap the user mid-onboarding.
   const handleDone = async (_uri: string, base64?: string | null) => {
     if (uploading) return;
     setUploading(true);
     try {
-      if (base64) await uploadSelfie({ base64, contentType: 'image/jpeg' });
+      if (base64) {
+        await uploadSelfie({ base64, contentType: 'image/jpeg' });
+        await uploadAvatar({ base64, contentType: 'image/jpeg' });
+      }
     } catch (e) {
       Alert.alert(
         'Could not save your photo',
@@ -27,6 +34,9 @@ export default function FaceVerificationScreen() {
           '\n\nYou can continue for now.',
       );
     } finally {
+      // Remember the selfie step is behind us (the rider check is soft, so we
+      // mark it even if the upload failed) so a resume lands on KYC, not here.
+      await markFaceDone();
       setUploading(false);
       router.replace('/kyc');
     }
@@ -36,7 +46,10 @@ export default function FaceVerificationScreen() {
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
       <ScreenHeader title="Take a photo" onBack={() => router.back()} />
-      <VerificationPhoto onDone={handleDone} />
+      <VerificationPhoto
+        onDone={handleDone}
+        description="Take a clear, live selfie. We use this to verify your identity, and it becomes your SheDrives profile picture — so look straight at the camera."
+      />
 
       <Modal visible={uploading} transparent animationType="fade">
         <View style={styles.overlay}>

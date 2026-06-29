@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -26,8 +26,13 @@ import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
 import { FileUpload } from "@/components/auth/file-upload";
 import { MultiFileUpload } from "@/components/auth/multi-file-upload";
-import { Dropdown } from "@/components/shared/dropdown";
+import { Dropdown } from "@shedrives/ui/components/shared/dropdown";
 import { readUpload, readUploads } from "@/lib/files";
+import {
+  clearOnboardingDraft,
+  loadKycDraft,
+  saveKycDraft,
+} from "@/lib/onboarding-draft";
 import { vehicleColors, vehicleData, vehicleYears } from "../data/onboarding";
 
 type ViewSheetData = {
@@ -40,13 +45,29 @@ type ViewSheetData = {
   criteria: string[];
 } | null;
 
-// Photo-specific checklist for the driver's portrait (not a document).
-const PROFILE_PHOTO_CRITERIA = [
-  "Your full face is clearly visible, front view",
-  "Eyes open — no cap, glasses, or earphones",
-  "Evenly lit, with no blur or glare",
-  "A recent photo of you, not a document",
-];
+// --- Field format checks, so a driver can't bypass KYC with random text ---
+
+// Driver's licence number (cars) OR NIN (bikes/tricycles). Both are at least 8
+// letters/numbers with no spaces — enough to reject obvious junk while staying
+// lenient across Nigeria's varied licence formats.
+function isValidLicenseNumber(value: string): boolean {
+  return /^[A-Z0-9]{8,15}$/.test(value.trim().toUpperCase());
+}
+
+// Plate number: strip spaces/dashes, then accept the current standard Nigerian
+// plate (ABC123DE = 3 letters, 3 digits, 2 letters) or a 6–9 char plate that
+// mixes letters and digits (older / commercial formats).
+function isValidPlate(value: string): boolean {
+  const norm = value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const standard = /^[A-Z]{3}\d{3}[A-Z]{2}$/.test(norm);
+  const lenient = /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{6,9}$/.test(norm);
+  return standard || lenient;
+}
+
+// NIN is exactly 11 digits.
+function isValidNin(value: string): boolean {
+  return /^\d{11}$/.test(value.trim());
+}
 
 // Auto-format DOB as DD/MM/YY (2-digit year) for consistent input.
 function formatDob(text: string): string {
@@ -114,9 +135,9 @@ export default function KycScreen() {
   const [verifyingNin, setVerifyingNin] = useState(false);
   const [step2Error, setStep2Error] = useState<string | null>(null);
 
-  // Driver Info (step 3)
+  // Driver Info (step 3). No profile photo here — the driver's profile picture
+  // is their live face-scan selfie (set during face verification), for security.
   const [licenseNumber, setLicenseNumber] = useState("");
-  const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
   const [licenseFront, setLicenseFront] = useState<string | null>(null);
   const [licenseBack, setLicenseBack] = useState<string | null>(null);
 
@@ -143,6 +164,69 @@ export default function KycScreen() {
 
   // Loading sheet shown after final submit, before route to home
   const [submitting, setSubmitting] = useState(false);
+
+  // Restore a half-finished sign-up: load the saved draft once on mount and
+  // rehydrate every field + the step the driver was on. `hydrated` gates the
+  // autosave below so it never overwrites the saved draft with empty initial
+  // values before the load completes.
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => {
+    (async () => {
+      const d = await loadKycDraft();
+      if (d) {
+        setStep(((d.step as 2 | 3 | 4) ?? 2));
+        setJoinAs(d.joinAs ?? "Car owner");
+        setFirstName(d.firstName ?? "");
+        setLastName(d.lastName ?? "");
+        setDob(d.dob ?? "");
+        setGender(d.gender ?? "");
+        setAddress(d.address ?? "");
+        setNin(d.nin ?? "");
+        setLicenseNumber(d.licenseNumber ?? "");
+        setLicenseFront(d.licenseFront ?? null);
+        setLicenseBack(d.licenseBack ?? null);
+        setManufacturer(d.manufacturer ?? "");
+        setModel(d.model ?? "");
+        setYear(d.year ?? "");
+        setColor(d.color ?? "");
+        setPlate(d.plate ?? "");
+        setInteriorPhotos(d.interiorPhotos ?? []);
+        setExteriorPhotos(d.exteriorPhotos ?? []);
+        setVehicleLicenseDocs(d.vehicleLicenseDocs ?? []);
+        setInspectionReports(d.inspectionReports ?? []);
+      }
+      setHydrated(true);
+    })();
+  }, []);
+
+  // Autosave the form as the driver fills it in. We depend on the serialized
+  // draft so the write only fires when something actually changed.
+  const draftJson = JSON.stringify({
+    step,
+    joinAs,
+    firstName,
+    lastName,
+    dob,
+    gender,
+    address,
+    nin,
+    licenseNumber,
+    licenseFront,
+    licenseBack,
+    manufacturer,
+    model,
+    year,
+    color,
+    plate,
+    interiorPhotos,
+    exteriorPhotos,
+    vehicleLicenseDocs,
+    inspectionReports,
+  });
+  useEffect(() => {
+    if (!hydrated) return;
+    saveKycDraft(JSON.parse(draftJson));
+  }, [hydrated, draftJson]);
 
   const handleBack = () => {
     if (step > 2) setStep((s) => (s - 1) as 2 | 3 | 4);
@@ -177,7 +261,8 @@ export default function KycScreen() {
           toast.show({ message: msg, tone: "error" });
           return;
         }
-        toast.show({ message: "NIN verified", tone: "success" });
+        // No "verified" toast while NIN runs on the keyless stub — it isn't truly
+        // checked yet, so we don't claim it is. Re-add when a provider is live.
       } catch (e) {
         const msg =
           e instanceof Error
@@ -200,9 +285,8 @@ export default function KycScreen() {
   const handleSubmit = async () => {
     setSubmitting(true);
     try {
-      const [photo, front, back, interior, exterior, vehicleLicense] =
+      const [front, back, interior, exterior, vehicleLicense] =
         await Promise.all([
-          readUpload(profilePhoto!),
           readUpload(licenseFront!),
           readUpload(licenseBack!),
           readUploads(interiorPhotos),
@@ -219,7 +303,6 @@ export default function KycScreen() {
         homeAddress: address.trim(),
         nin: nin.trim(),
         licenseNumber: licenseNumber.trim(),
-        profilePhoto: photo,
         licenseFront: front,
         licenseBack: back,
         vehicle: {
@@ -234,6 +317,9 @@ export default function KycScreen() {
         },
       });
 
+      // Submitted for real — wipe the local draft so the next launch routes to
+      // the review wall, not back into the form.
+      await clearOnboardingDraft();
       router.replace("/under-review");
     } catch (e) {
       setSubmitting(false);
@@ -252,10 +338,9 @@ export default function KycScreen() {
     lastName.trim().length > 0 &&
     dobErr === null &&
     address.trim().length >= 3 &&
-    nin.trim().length === 11;
+    isValidNin(nin);
   const isStep3Valid =
-    licenseNumber.trim().length > 0 &&
-    !!profilePhoto &&
+    isValidLicenseNumber(licenseNumber) &&
     !!licenseFront &&
     !!licenseBack;
   const isStep4Valid =
@@ -263,7 +348,7 @@ export default function KycScreen() {
     model.trim().length > 0 &&
     year.length === 4 &&
     color.trim().length > 0 &&
-    plate.trim().length >= 3 &&
+    isValidPlate(plate) &&
     interiorPhotos.length > 0 &&
     exteriorPhotos.length > 0 &&
     vehicleLicenseDocs.length > 0;
@@ -436,61 +521,19 @@ export default function KycScreen() {
                     placeholder="AB235235"
                     autoCapitalize="characters"
                   />
-                  <Text style={styles.helperText}>
-                    If you&apos;re a Car driver, add your license number on your
-                    driver&apos;s license. If you&apos;re a Motorbike or
-                    Tricycle driver, add your National ID number.
-                  </Text>
-                </View>
-
-                <View style={styles.uploadSection}>
-                  <Text style={styles.uploadTitle}>
-                    Driver&apos;s profile photo{" "}
-                    <Text style={styles.asterisk}>*</Text>
-                  </Text>
-                  <Text style={styles.helperText}>
-                    Please provide a clear portrait picture (not a full body
-                    picture) of yourself. It should show your full face, front
-                    view, with eyes open (do not wear a cap, earphones, or
-                    glasses).
-                  </Text>
-                  {/* <ImageUpload
-                    variant="document"
-                    value={profilePhoto}
-                    onChange={setProfilePhoto}
-                    showRemove={false}
-                  /> */}
-                  <FileUpload
-                    variant="compact"
-                    value={profilePhoto}
-                    onChange={setProfilePhoto}
-                  />
-                  {profilePhoto ? (
-                    <View style={styles.docActions}>
-                      <Pressable
-                        style={styles.viewBtn}
-                        onPress={() =>
-                          setViewSheet({
-                            uri: profilePhoto,
-                            label: "Driver's profile photo",
-                            onChange: setProfilePhoto,
-                            criteriaTitle: "For a clear profile photo:",
-                            criteria: PROFILE_PHOTO_CRITERIA,
-                          })
-                        }
-                        hitSlop={6}>
-                        {/* <Ionicons name="eye-outline" size={18} color={Colors.primary} /> */}
-                        <Text style={styles.viewBtnText}>View photo</Text>
-                      </Pressable>
-                      <Pressable
-                        style={styles.removeBtn}
-                        onPress={() => setProfilePhoto(null)}
-                        hitSlop={6}>
-                        {/* <Ionicons name="trash-outline" size={16} color={Colors.danger} /> */}
-                        <Text style={styles.removeBtnText}>Remove</Text>
-                      </Pressable>
-                    </View>
-                  ) : null}
+                  {licenseNumber.trim().length > 0 &&
+                  !isValidLicenseNumber(licenseNumber) ? (
+                    <Text style={[styles.helperText, { color: Colors.danger }]}>
+                      Enter a valid licence/NIN number — 8–15 letters or numbers,
+                      no spaces.
+                    </Text>
+                  ) : (
+                    <Text style={styles.helperText}>
+                      If you&apos;re a Car driver, add your license number on your
+                      driver&apos;s license. If you&apos;re a Motorbike or
+                      Tricycle driver, add your National ID number.
+                    </Text>
+                  )}
                 </View>
 
                 <View style={styles.uploadSection}>
@@ -565,7 +608,7 @@ export default function KycScreen() {
                     />
                     <Text style={styles.helperText}>
                       If you don't know your vehicle model from the list then
-                      let us know at info@shedrives.ng
+                      let us know at support@shedrivesng.com
                     </Text>
                   </View>
                 ) : null}
@@ -602,9 +645,14 @@ export default function KycScreen() {
                   required
                   value={plate}
                   onChangeText={(t) => setPlate(t.toUpperCase())}
-                  // placeholder="ABC-123-XY"
+                  placeholder="ABC123DE"
                   autoCapitalize="characters"
                 />
+                {plate.trim().length > 0 && !isValidPlate(plate) ? (
+                  <Text style={[styles.helperText, { color: Colors.danger }]}>
+                    Enter a valid plate number, e.g. ABC123DE.
+                  </Text>
+                ) : null}
 
                 <View style={styles.docSection}>
                   <Text style={styles.docTitle}>
@@ -612,8 +660,9 @@ export default function KycScreen() {
                     <Text style={styles.asterisk}>*</Text>
                   </Text>
                   <Text style={styles.helperText}>
-                    Provide a clear interior photo of your vehicle. Visit{" "}
-                    <Text style={styles.inlineLink}>Sample Interior Photo</Text>
+                    Provide a clear interior photo of your vehicle. 
+                    {/* Visit{" "} */}
+                    {/* <Text style={styles.inlineLink}>Sample Interior Photo</Text> */}
                   </Text>
                   <MultiFileUpload
                     value={interiorPhotos}
@@ -629,8 +678,9 @@ export default function KycScreen() {
                     <Text style={styles.asterisk}>*</Text>
                   </Text>
                   <Text style={styles.helperText}>
-                    Provide clear exterior photos of your vehicle. Visit{" "}
-                    <Text style={styles.inlineLink}>Sample Exterior Photo</Text>
+                    Provide clear exterior photos of your vehicle. 
+                    {/* Visit{" "} */}
+                    {/* <Text style={styles.inlineLink}>Sample Exterior Photo</Text> */}
                   </Text>
                   <MultiFileUpload
                     value={exteriorPhotos}

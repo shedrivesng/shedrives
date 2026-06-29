@@ -59,8 +59,6 @@ export default function RideSummaryScreen() {
           <View style={styles.card}>
             <Row label="Duration" value={formatDuration(totalSeconds)} />
             <View style={styles.cardDivider} />
-            <Row label="Rate" value={`₦${perMinute}/min`} />
-            <View style={styles.cardDivider} />
             <Row label="Minutes billed" value={minutes.toFixed(1)} />
             <View style={styles.cardDivider} />
             <Row label="Total fare" value={`₦${total.toLocaleString()}`} emphasized />

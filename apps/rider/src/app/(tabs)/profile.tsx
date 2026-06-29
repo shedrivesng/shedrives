@@ -1,13 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { getMyProfile, getRiderStats, removeAvatar, signOut, uploadAvatar } from '@shedrives/api';
+import { getMyProfile, getRiderStats, signOut } from '@shedrives/api';
 import { MenuItem } from '@/components/profile/menu-item';
 import { StatCard } from '@/components/profile/stat-card';
 import { TabsHeader } from '@/components/shared/tabs-header';
@@ -15,13 +14,15 @@ import { OutlineButton } from '@shedrives/ui/components/ui/outline-button';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
 import { setTrustedContacts } from '@shedrives/ui/lib/trusted-contacts';
 import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
-import { PROFILE_MENU, USER_PROFILE } from '@/data/profile';
+import { PROFILE_MENU } from '@/data/profile';
 
 export default function ProfileScreen() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [name, setName] = useState('');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [avatarBusy, setAvatarBusy] = useState(false);
+  // Gate the name/avatar render until the real profile has loaded, so we never
+  // flash a placeholder name before the actual one arrives.
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const [stats, setStats] = useState({ totalRides: 0, totalReviews: 0 });
 
   const loadProfile = useCallback(async () => {
@@ -33,6 +34,8 @@ export default function ProfileScreen() {
       }
     } catch {
       /* non-fatal; header just shows a fallback */
+    } finally {
+      setProfileLoaded(true);
     }
   }, []);
 
@@ -61,63 +64,6 @@ export default function ProfileScreen() {
       await Promise.all([loadProfile(), loadStats()]);
     }, [loadProfile, loadStats]),
   );
-
-  const pickAndUpload = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert('Permission needed', 'Allow photo access to set a profile photo.');
-      return;
-    }
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.7,
-      base64: true,
-    });
-    const asset = res.assets?.[0];
-    if (res.canceled || !asset?.base64) return;
-
-    setAvatarBusy(true);
-    try {
-      const url = await uploadAvatar({ base64: asset.base64, contentType: asset.mimeType ?? 'image/jpeg' });
-      setAvatarUrl(url);
-    } catch (e) {
-      Alert.alert('Upload failed', e instanceof Error ? e.message : 'Please try again.');
-    } finally {
-      setAvatarBusy(false);
-    }
-  };
-
-  const removePhoto = async () => {
-    setAvatarBusy(true);
-    try {
-      await removeAvatar();
-      setAvatarUrl(null);
-    } catch (e) {
-      Alert.alert('Could not remove photo', e instanceof Error ? e.message : 'Please try again.');
-    } finally {
-      setAvatarBusy(false);
-    }
-  };
-
-  const onAvatarPress = () => {
-    if (avatarBusy) return;
-    Alert.alert(
-      'Profile photo',
-      undefined,
-      avatarUrl
-        ? [
-            { text: 'Change photo', onPress: pickAndUpload },
-            { text: 'Remove photo', style: 'destructive', onPress: removePhoto },
-            { text: 'Cancel', style: 'cancel' },
-          ]
-        : [
-            { text: 'Choose from Library', onPress: pickAndUpload },
-            { text: 'Cancel', style: 'cancel' },
-          ],
-    );
-  };
 
   const doLogout = async () => {
     if (loggingOut) return;
@@ -152,7 +98,9 @@ export default function ProfileScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
         }>
         <View style={styles.avatarBlock}>
-          <Pressable style={styles.avatarRing} onPress={onAvatarPress}>
+          {/* Read-only: the profile picture is the user's verification photo,
+              set once during sign-up. There is no add/change/remove here. */}
+          <View style={styles.avatarRing}>
             {avatarUrl ? (
               <Image source={{ uri: avatarUrl }} style={styles.avatar} contentFit="cover" />
             ) : (
@@ -160,17 +108,13 @@ export default function ProfileScreen() {
                 <Ionicons name="person" size={44} color={Colors.primary} />
               </View>
             )}
-            {avatarBusy ? (
-              <View style={[styles.avatar, styles.avatarBusy]}>
-                <ActivityIndicator color={Colors.white} />
-              </View>
-            ) : null}
-            <View style={styles.cameraButton}>
-              <Ionicons name="camera" size={14} color={Colors.white} />
-            </View>
-          </Pressable>
+          </View>
 
-          <Text style={styles.name}>{name || USER_PROFILE.name}</Text>
+          {profileLoaded ? (
+            <Text style={styles.name}>{name || 'SheDrives Rider'}</Text>
+          ) : (
+            <ActivityIndicator color={Colors.primary} style={styles.nameLoader} />
+          )}
         </View>
 
         {/* TOTAL RIDES = completed rides; TOTAL REVIEWS = ratings this rider
@@ -243,29 +187,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarBusy: {
-    position: 'absolute',
-    backgroundColor: 'rgba(0,0,0,0.35)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cameraButton: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: Colors.white,
-  },
   name: {
     fontFamily: Fonts.extraBold,
     fontSize: 22,
     color: Colors.black,
+  },
+  nameLoader: {
+    height: 28, // match the name's line height so the layout doesn't jump
   },
   statsRow: {
     flexDirection: 'row',

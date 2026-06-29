@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import { router, type Href } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
+  Alert,
   Animated,
   Dimensions,
   Modal,
@@ -114,7 +115,7 @@ export function Sidebar({ visible, onClose }: Props) {
     setTimeout(() => router.push("/personal-info" as Href), 80);
   };
 
-  const handleLogout = async () => {
+  const doLogout = async () => {
     onClose();
     try {
       await signOut();
@@ -127,6 +128,13 @@ export function Sidebar({ visible, onClose }: Props) {
     setVerified(false);
     setTrustedContacts([]); // don't leak this driver's SOS contacts into the next session
     router.replace("/welcome" as Href);
+  };
+
+  const handleLogout = () => {
+    Alert.alert("Log out", "Are you sure you want to log out?", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Log out", style: "destructive", onPress: doLogout },
+    ]);
   };
 
   return (

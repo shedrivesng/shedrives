@@ -20,7 +20,7 @@ export default function WelcomeScreen() {
       <StatusBar style="dark" />
 
       <Image
-        source={require("@/assets/images/driver-onboarding.png")}
+        source={require("@/assets/images/driver-onboarding.webp")}
         style={[styles.hero, { height: height * 0.70 }]}
         contentFit="cover"
       />

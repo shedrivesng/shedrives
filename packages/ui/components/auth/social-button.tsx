@@ -55,9 +55,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.inputBorder,
     borderRadius: Radius.md,
+    // Lift the button off the sheet so it reads as a tappable, elevated control.
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
   },
   pressed: {
-    opacity: 0.85,
+    opacity: 0.9,
+    // Press it "into" the surface: smaller shadow on tap.
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 1,
   },
   iconWrap: {
     width: 22,

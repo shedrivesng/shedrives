@@ -5,6 +5,11 @@ export {
   startPhoneLogin,
   verifyPhoneOtp,
   isIdentityBlocked,
+  isIdentityRegistered,
+  startGoogleOAuth,
+  finishGoogleOAuth,
+  startPhoneLink,
+  confirmPhoneLink,
   signOut,
   deleteMyAccount,
   getSession,
@@ -41,6 +46,14 @@ export {
   type TrustedContact,
 } from './src/contacts';
 export { uploadAvatar, removeAvatar, uploadSelfie } from './src/storage';
+export {
+  uploadAvatarToCloudinary,
+  uploadSelfieToCloudinary,
+  uploadDriverDocsToCloudinary,
+  destroyAvatarOnCloudinary,
+  type CloudinaryAsset,
+  type DriverDocUpload,
+} from './src/cloudinary';
 export { saveDriverKyc, type DriverKycInput, type DocInput } from './src/driver-kyc';
 export { listRideTypes, getMyRideType, type RideType } from './src/ride-types';
 export {
@@ -114,13 +127,22 @@ export {
   type NewScheduledRide,
 } from './src/scheduled-rides';
 export {
+  initializeDescheduleFee,
+  verifyDescheduleFee,
+  type DescheduleFeeSession,
+  type DescheduleFeeResult,
+} from './src/ride-fees';
+export {
   getMySubscription,
+  getDriverEntitlement,
   initializeSubscription,
   verifySubscription,
   cancelMySubscription,
   getSavedCard,
   getPaymentInstrument,
   listSubscriptionPayments,
+  type DriverEntitlement,
+  type EntitlementSource,
   type DriverSubscription,
   type SavedCard,
   type PaymentInstrument,
@@ -132,6 +154,7 @@ export {
   type SubscriptionPaymentStatus,
   type CheckoutSession,
 } from './src/subscriptions';
+export { sendSosAlert, type SosResult } from './src/sos';
 export {
   getCurrentUserId,
   listMessages,

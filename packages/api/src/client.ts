@@ -27,6 +27,10 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     persistSession: true,
     // We're not handling auth via deep links / URLs in a native app.
     detectSessionInUrl: false,
+    // PKCE is the secure flow for native OAuth (Google sign-in): the provider
+    // redirects back with a one-time `code` we exchange for a session. Phone-OTP
+    // flows are unaffected by this setting.
+    flowType: 'pkce',
   },
 });
 

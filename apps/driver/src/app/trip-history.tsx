@@ -110,10 +110,11 @@ export default function TripHistoryScreen() {
         <ScreenHeader title="Trip History" onBack={() => router.back()} />
       </SafeAreaView>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterRow}>
+      {rides.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterRow}>
         <HistoryFilterChip
           label={range}
           active={range !== "All time"}
@@ -139,7 +140,8 @@ export default function TripHistoryScreen() {
             setStatus(cycle(STATUSES, status));
           }}
         />
-      </ScrollView>
+        </ScrollView>
+      ) : null}
 
       {loading ? (
         <View style={styles.centerFill}>
@@ -176,7 +178,7 @@ export default function TripHistoryScreen() {
 
 const styles = StyleSheet.create({
   root: {
-    // flex: 1,
+    flex: 1,
     backgroundColor: Colors.white,
   },
   centerFill: {

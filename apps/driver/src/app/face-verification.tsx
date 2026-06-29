@@ -4,23 +4,32 @@ import { useState } from 'react';
 import { ActivityIndicator, Alert, Modal, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { uploadSelfie } from '@shedrives/api';
+import { uploadAvatar, uploadSelfie } from '@shedrives/api';
 import { VerificationPhoto } from '@shedrives/ui/components/auth/verification-photo';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+
+import { markFaceDone } from '@/lib/onboarding-draft';
 
 export default function FaceVerificationScreen() {
   const { phone, name } = useLocalSearchParams<{ phone?: string; name?: string }>();
   const [uploading, setUploading] = useState(false);
 
-  // Upload the selfie to the private verification bucket (reviewed by the
-  // SheDrives team), then continue to KYC. A failed upload warns but doesn't
+  // Upload the selfie, then continue to KYC. We store two copies: a PRIVATE one
+  // for SheDrives review (selfie_url) and a PUBLIC one that becomes the driver's
+  // permanent profile picture (avatar_url) — the verification photo IS the pfp,
+  // so drivers can't upload a separate one. A failed upload warns but doesn't
   // block — drivers are gated by manual review afterwards anyway.
   const handleDone = async (_uri: string, base64?: string | null) => {
     if (uploading) return;
     setUploading(true);
     try {
-      if (base64) await uploadSelfie({ base64, contentType: 'image/jpeg' });
+      if (base64) {
+        await uploadSelfie({ base64, contentType: 'image/jpeg' });
+        await uploadAvatar({ base64, contentType: 'image/jpeg' });
+      }
+      // Remember the selfie was done so a resumed sign-up skips this step.
+      await markFaceDone();
     } catch (e) {
       Alert.alert(
         'Could not save your photo',

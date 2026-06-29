@@ -166,29 +166,28 @@ export default function SavedPlacesScreen() {
         onBack={() => router.back()}
       />
 
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
-        }>
-        <Text style={styles.intro}>
-          Save the places you visit often so you can book a ride in seconds.
-        </Text>
-
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-        {loading ? (
-          <View style={styles.loadingBox}>
-            <ActivityIndicator size="large" color={Colors.primary} />
-          </View>
-        ) : places.length === 0 ? (
-          <EmptyState
-            icon="location-outline"
-            title="No saved places yet"
-            body="Add Home, Work, or anywhere you ride often."
-          />
-        ) : (
+      {loading ? (
+        <View style={styles.centerFill}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+        </View>
+      ) : error ? (
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load places" body={error} />
+      ) : places.length === 0 ? (
+        <EmptyState
+          icon="location-outline"
+          title="No saved places yet"
+          body="Add Home, Work, or anywhere you ride often."
+        />
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+          }>
+          <Text style={styles.intro}>
+            Save the places you visit often so you can book a ride in seconds.
+          </Text>
           <View style={styles.list}>
             {places.map((place) => (
               <View key={place.id} style={styles.row}>
@@ -210,8 +209,8 @@ export default function SavedPlacesScreen() {
               </View>
             ))}
           </View>
-        )}
-      </ScrollView>
+        </ScrollView>
+      )}
 
       <View style={styles.footer}>
         <PrimaryButton
@@ -310,6 +309,11 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: Colors.white,
+  },
+  centerFill: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scroll: {
     paddingHorizontal: Spacing.xl,

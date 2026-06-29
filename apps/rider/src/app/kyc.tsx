@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -23,7 +23,9 @@ import { useToast } from "@shedrives/ui/components/shared/toast";
 import { PrimaryButton } from "@shedrives/ui/components/ui/primary-button";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
-import { Dropdown } from "@/components/shared/dropdown";
+import { Dropdown } from "@shedrives/ui/components/shared/dropdown";
+
+import { clearOnboarding, loadKycDraft, saveKycDraft } from "@/lib/onboarding";
 
 // Auto-format DOB as DD/MM/YY for consistent input.
 function formatDob(text: string): string {
@@ -98,6 +100,48 @@ export default function KycScreen() {
   const [verifyingNin, setVerifyingNin] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Restore a half-finished form so an interrupted sign-up continues where it
+  // stopped. `hydrated` gates the autosave below so it never overwrites the
+  // saved draft with empty initial values before the load completes.
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => {
+    (async () => {
+      const d = await loadKycDraft();
+      if (d) {
+        setStep(((d.step as 1 | 2) ?? 1));
+        setFirstName(d.firstName ?? "");
+        setLastName(d.lastName ?? "");
+        setDob(d.dob ?? "");
+        setGender(d.gender ?? "");
+        setAddress(d.address ?? "");
+        setNin(d.nin ?? "");
+        setKinName(d.kinName ?? "");
+        setKinPhone(d.kinPhone ?? "");
+        setKinRelationship(d.kinRelationship ?? "");
+      }
+      setHydrated(true);
+    })();
+  }, []);
+
+  // Autosave the form as the rider fills it in. Depending on the serialized
+  // draft means the write only fires when something actually changed.
+  const draftJson = JSON.stringify({
+    step,
+    firstName,
+    lastName,
+    dob,
+    gender,
+    address,
+    nin,
+    kinName,
+    kinPhone,
+    kinRelationship,
+  });
+  useEffect(() => {
+    if (!hydrated) return;
+    saveKycDraft(JSON.parse(draftJson));
+  }, [hydrated, draftJson]);
+
   const handleBack = () => {
     if (step > 1) setStep((s) => (s - 1) as 1 | 2);
     else router.back();
@@ -131,7 +175,8 @@ export default function KycScreen() {
           toast.show({ message: msg, tone: "error" });
           return;
         }
-        toast.show({ message: "NIN verified", tone: "success" });
+        // No "verified" toast while NIN runs on the keyless stub — it isn't truly
+        // checked yet, so we don't claim it is. Re-add when a provider is live.
       } catch (e) {
         const msg =
           e instanceof Error
@@ -162,6 +207,9 @@ export default function KycScreen() {
         emergencyContactPhone: kinPhone.trim(),
         emergencyContactRelationship: kinRelationship.trim(),
       });
+      // Onboarding is fully done — drop the local draft so a later launch goes
+      // straight to home (the server's kyc_completed_at is now the source of truth).
+      await clearOnboarding();
       router.replace("/home");
     } catch (e) {
       setSubmitting(false);
@@ -197,12 +245,8 @@ export default function KycScreen() {
           <Pressable onPress={handleBack} hitSlop={12} style={styles.backBtn}>
             <Ionicons name="arrow-back" size={24} color={Colors.black} />
           </Pressable>
-          <Pressable
-            onPress={() => router.replace("/home")}
-            hitSlop={12}
-            style={styles.closeBtn}>
-            <Ionicons name="close" size={24} color={Colors.black} />
-          </Pressable>
+          {/* No skip/close: completing KYC is required to enter the app, and the
+              splash router resumes here on relaunch until kyc_completed_at is set. */}
         </View>
       </SafeAreaView>
 
@@ -427,10 +471,6 @@ const styles = StyleSheet.create({
   backBtn: {
     position: "absolute",
     left: Spacing.xl,
-  },
-  closeBtn: {
-    position: "absolute",
-    right: Spacing.xl,
   },
   sheet: {
     flex: 1,

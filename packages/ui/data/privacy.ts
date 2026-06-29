@@ -36,13 +36,22 @@ export const privacyPolicy: LegalDocument = {
           text: 'For any privacy-related questions, data subject requests, or complaints, please contact our Data Protection Officer:',
         },
         {
-          type: 'bullets',
+          type: 'cards',
           items: [
-            "Data Protection Officer (DPO): dpo@shedrives.ng — please mark your subject line 'For the attention of She Drives DPO'.",
-            'Registered address: [Registered office address], Lagos, Nigeria.',
-            "In-app support: tap 'Help' in the main menu. Our Support Team will escalate privacy issues to the DPO.",
-            'General support: support@shedrives.ng.',
-            'Nigeria Data Protection Commission (NDPC): ndpc.gov.ng — you may also raise complaints directly with the NDPC as our supervisory authority.',
+            {
+              title: 'Data Protection Officer (DPO)',
+              lines: [{ text: "support@shedrivesng.com — please mark your subject line 'For the attention of She Drives DPO'." }],
+            },
+            { title: 'Registered address', lines: [{ text: '10 Tapa Street, Bariga, Lagos State, Nigeria.' }] },
+            {
+              title: 'In-app support',
+              lines: [{ text: "Tap 'Help' in the main menu. Our Support Team will escalate privacy issues to the DPO." }],
+            },
+            { title: 'General support', lines: [{ text: 'support@shedrivesng.com' }] },
+            {
+              title: 'Nigeria Data Protection Commission (NDPC)',
+              lines: [{ text: 'ndpc.gov.ng — you may also raise complaints directly with the NDPC as our supervisory authority.' }],
+            },
           ],
         },
       ],
@@ -57,35 +66,104 @@ export const privacyPolicy: LegalDocument = {
         },
         { type: 'subheading', text: '3a. Data You Provide to Us' },
         {
-          type: 'bullets',
+          type: 'cards',
           items: [
-            'Profile Data (when you register or update your account): full name, email address, phone number, profile photo (optional), home or work address (optional), saved favourite locations, date of birth (optional), language and notification preferences.',
-            'Payment Data (when you add a payment method or complete a trip): tokenised card details, bank name, transaction history, wallet balance, promo or coupon codes used.',
-            'Identity / Verification Data (during sign-up or identity checks): government-issued ID (NIN, passport, driver’s licence), selfie or photograph submitted for identity verification.',
-            'Demographic Data (to understand our users and improve the service): age range and gender, used only in aggregate or for accessibility matching.',
-            'Survey and Interview Data (when you take part in feedback activities): your replies to in-app surveys, feedback forms, or interviews.',
+            {
+              title: 'Profile Data',
+              lines: [
+                { text: 'Collected when you register or update your account.' },
+                {
+                  label: 'Examples',
+                  text: 'full name, email address, phone number, profile photo (optional), home or work address (optional), saved favourite locations, date of birth (optional), language and notification preferences.',
+                },
+              ],
+            },
+            {
+              title: 'Payment Data',
+              lines: [
+                { text: 'Collected so Riders can pay Driver-Partners directly, and so Driver-Partners can pay their SheDrives subscription.' },
+                {
+                  label: 'Examples',
+                  text: 'a Driver-Partner’s bank account details and SheDrives subscription payment records. Subscription card payments are handled by our licensed payment provider — SheDrives does not store your full card number.',
+                },
+              ],
+            },
+            {
+              title: 'Identity / Verification Data',
+              lines: [
+                { text: 'Collected during sign-up or identity checks.' },
+                {
+                  label: 'Examples',
+                  text: 'government-issued ID (NIN, passport, driver’s licence), selfie or photograph submitted for identity verification.',
+                },
+              ],
+            },
+            {
+              title: 'Demographic Data',
+              lines: [
+                { text: 'Collected to understand our users and improve the service.' },
+                { label: 'Examples', text: 'age range and gender, used only in aggregate or for accessibility matching.' },
+              ],
+            },
+            {
+              title: 'Survey and Interview Data',
+              lines: [
+                { text: 'Collected when you take part in feedback activities.' },
+                { label: 'Examples', text: 'your replies to in-app surveys, feedback forms, or interviews.' },
+              ],
+            },
           ],
         },
         { type: 'subheading', text: '3b. Data We Collect Automatically When You Use the App' },
         {
-          type: 'bullets',
+          type: 'cards',
           items: [
-            'Geolocation Data: precise GPS coordinates during a trip; approximate location for pickup matching; IP address. You can disable background location at any time in your phone settings.',
-            'Trip and App Usage Data: trip date and time, pick-up and drop-off addresses, route and distance, payment history, cancellation history, features viewed, login and logout times, app crashes and system activity.',
-            'Communication Data: in-app chat with our Support Team or your Driver-Partner; call records where you are notified in advance; masked phone numbers used to protect your actual number.',
-            'User-Generated Data: audio recordings via the Safety Audio Recording feature (where available); photos or files submitted with a support request; ratings and compliments you give Driver-Partners.',
-            'Warning and Suspension Data: dates of any warnings or temporary suspensions, reason codes, and expiry dates.',
-            'Device Data: phone model, operating system version, IP address, unique device identifiers (UUID, advertising ID), app version, carrier and manufacturer, preferred language.',
-            'Calendar Data (only if you grant calendar permissions): event titles, start and end times, and locations used to suggest timely rides. You can revoke calendar access at any time.',
-            'Cookies, SDKs, and Analytics Data: analytics about how you navigate the app, session data, advertising identifiers. See Section 13.',
+            {
+              title: 'Geolocation Data',
+              lines: [{ text: 'precise GPS coordinates during a trip; approximate location for pickup matching; IP address. You can disable background location at any time in your phone settings.' }],
+            },
+            {
+              title: 'Trip and App Usage Data',
+              lines: [{ text: 'trip date and time, pick-up and drop-off addresses, route and distance, payment history, cancellation history, features viewed, login and logout times, app crashes and system activity.' }],
+            },
+            {
+              title: 'Communication Data',
+              lines: [{ text: 'in-app chat with our Support Team or your Driver-Partner; masked contact details used to protect your actual phone number.' }],
+            },
+            {
+              title: 'User-Generated Data',
+              lines: [{ text: 'photos or files submitted with a support request; ratings and compliments you give Driver-Partners; audio recordings via the Safety Audio Recording feature where available.' }],
+            },
+            {
+              title: 'Warning and Suspension Data',
+              lines: [{ text: 'dates of any warnings or temporary suspensions, reason codes, and expiry dates.' }],
+            },
+            {
+              title: 'Device Data',
+              lines: [{ text: 'phone model, operating system version, IP address, unique device identifiers (UUID, advertising ID), app version, carrier and manufacturer, preferred language.' }],
+            },
+            {
+              title: 'Calendar Data',
+              lines: [{ text: 'event titles, start and end times, and locations used to suggest timely rides — collected only if you grant calendar permissions. You can revoke calendar access at any time.' }],
+            },
+            {
+              title: 'Cookies, SDKs, and Analytics Data',
+              lines: [{ text: 'analytics about how you navigate the app, session data, advertising identifiers. See Section 13.' }],
+            },
           ],
         },
         { type: 'subheading', text: '3c. Data We Receive from Third Parties' },
         {
-          type: 'bullets',
+          type: 'cards',
           items: [
-            'Contact Data (from referrals, third-party sign-in, or corporate accounts): if you join through a referral, sign in via Google, or use a corporate SheDrives Business account, we may receive your name, email, and phone number.',
-            'Rider Rating Data (from Driver-Partners after each completed trip): your average Rider Rating over a rolling 365-day period, and feedback from Driver-Partners who rate you 1 to 3 stars. Only your average rating is visible to Driver-Partners when they accept a ride.',
+            {
+              title: 'Contact Data',
+              lines: [{ text: 'if you join through a referral, sign in via Google, or use a corporate SheDrives Business account, we may receive your name, email, and phone number.' }],
+            },
+            {
+              title: 'Rider Rating Data',
+              lines: [{ text: 'your average Rider Rating over a rolling 365-day period, and feedback from Driver-Partners who rate you 1 to 3 stars. Only your average rating is visible to Driver-Partners when they accept a ride.' }],
+            },
           ],
         },
         {
@@ -264,7 +342,7 @@ export const privacyPolicy: LegalDocument = {
         { type: 'subheading', text: 'Your Responsibility' },
         {
           type: 'p',
-          text: 'You are responsible for keeping your app login credentials secure. Please choose a strong, unique password. If you believe your account has been compromised, contact us immediately at dpo@shedrives.ng.',
+          text: 'You are responsible for keeping your app login credentials secure. Please choose a strong, unique password. If you believe your account has been compromised, contact us immediately at support@shedrivesng.com.',
         },
         {
           type: 'p',
@@ -312,7 +390,7 @@ export const privacyPolicy: LegalDocument = {
       blocks: [
         {
           type: 'p',
-          text: "The Nigeria Data Protection Act 2023 gives you meaningful control over your personal data. To exercise any right, email dpo@shedrives.ng or use 'Privacy Settings' in the app. We will respond within 30 days as required by the NDPA.",
+          text: "The Nigeria Data Protection Act 2023 gives you meaningful control over your personal data. To exercise any right, email support@shedrivesng.com or use 'Privacy Settings' in the app. We will respond within 30 days as required by the NDPA.",
         },
         {
           type: 'bullets',
@@ -391,7 +469,7 @@ export const privacyPolicy: LegalDocument = {
         { type: 'subheading', text: 'Automated Customer Support' },
         {
           type: 'p',
-          text: 'We may use automated chat functions to handle routine queries. You have the right to request a human agent at any time, by asking in the chat or contacting support@shedrives.ng.',
+          text: 'We may use automated chat functions to handle routine queries. You have the right to request a human agent at any time, by asking in the chat or contacting support@shedrivesng.com.',
         },
       ],
     },
@@ -469,8 +547,8 @@ export const privacyPolicy: LegalDocument = {
         {
           type: 'bullets',
           items: [
-            "Data Protection Officer: dpo@shedrives.ng — subject line 'For the attention of She Drives DPO'.",
-            'General support: support@shedrives.ng or in-app Help chat.',
+            "Data Protection Officer: support@shedrivesng.com — subject line 'For the attention of She Drives DPO'.",
+            'General support: support@shedrivesng.com or in-app Help chat.',
             'Nigeria Data Protection Commission (NDPC): ndpc.gov.ng — you may lodge a complaint with the NDPC if you are unhappy with how we have handled your data.',
           ],
         },

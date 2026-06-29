@@ -18,7 +18,9 @@ import { AnimatedSplash } from '@shedrives/ui/components/shared/animated-splash'
 import { ToastProvider } from '@shedrives/ui/components/shared/toast';
 import { EmailVerificationProvider } from '@shedrives/ui/lib/email-verification';
 
+import { TrialChrome } from '@/components/trial-chrome';
 import { driverProfile } from '@/data/profile';
+import { isFaceDone } from '@/lib/onboarding-draft';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -38,9 +40,13 @@ export default function RootLayout() {
   // The animated splash hides the native splash itself, once its first frame is
   // painted — that seamless handoff is the whole point, so we don't hide it here.
 
-  // Decide where to land and navigate there while the logo still shows. No
-  // session → welcome. Signed in → home only if verified AND still active;
-  // otherwise the review wall (which explains pending/rejected/deactivated).
+  // Decide where to land and navigate there while the logo still shows.
+  //   No session                         → welcome
+  //   Verified & active                  → home
+  //   KYC submitted (kyc_completed_at)   → under-review wall (pending/rejected/deactivated)
+  //   Account created but KYC NOT yet    → resume the onboarding form, NOT the wall.
+  // The account exists from OTP onward (before KYC), so without the last case a
+  // driver who quit mid-sign-up would wrongly see "verification in progress".
   const prepareDestination = async () => {
     try {
       const session = await getSession();
@@ -51,7 +57,15 @@ export default function RootLayout() {
       const profile = await getMyProfile();
       const cleared =
         profile?.verification_status === 'verified' && profile?.is_active !== false;
-      router.replace(cleared ? '/home' : '/under-review');
+      if (cleared) {
+        router.replace('/home');
+      } else if (profile?.kyc_completed_at) {
+        router.replace('/under-review');
+      } else {
+        // Mid-sign-up: continue where they stopped. Skip the selfie step only if
+        // it was already done; the KYC form restores its own saved inputs/step.
+        router.replace((await isFaceDone()) ? '/kyc' : '/face-verification');
+      }
     } catch {
       router.replace('/welcome');
     }
@@ -68,6 +82,7 @@ export default function RootLayout() {
           initialVerified={driverProfile.emailVerified}>
 
         <View style={{ flex: 1 }}>
+        <TrialChrome>
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="welcome" />
@@ -96,6 +111,7 @@ export default function RootLayout() {
           <Stack.Screen name="refer-drivers" />
           <Stack.Screen name="trusted-contacts" />
         </Stack>
+        </TrialChrome>
 
         {!splashDone && (
           <AnimatedSplash
