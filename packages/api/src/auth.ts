@@ -53,7 +53,15 @@ export async function startPhoneLogin(phone: string) {
     phone,
     options: { shouldCreateUser: false },
   });
-  if (error) throw error;
+  if (error) {
+    // With shouldCreateUser:false, GoTrue rejects an unknown number with the
+    // confusing literal "Signups not allowed for otp". Reword it so the user
+    // knows the real problem: that number isn't registered yet.
+    if (/signups?\s+not\s+allowed/i.test(error.message)) {
+      throw new Error('There’s no account with this number. Please sign up first.');
+    }
+    throw error;
+  }
 }
 
 /**
