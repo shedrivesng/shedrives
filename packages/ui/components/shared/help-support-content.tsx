@@ -122,7 +122,7 @@ export function HelpSupportContent() {
         </View>
         <Text style={styles.heroTitle}>How can we help?</Text>
         <Text style={styles.heroBody}>
-          Browse common questions below, or reach out to our team — we&apos;re here around the
+          Browse common questions below, or reach out to our team - we&apos;re here around the
           clock.
         </Text>
       </View>

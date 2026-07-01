@@ -32,7 +32,7 @@ export function ScheduledRideCard({ ride, onPress }: Props) {
         </View>
 
         {/* Meta: match status + distance. No driver is assigned to a future
-            booking yet — one is matched closer to the pickup window. */}
+            booking yet - one is matched closer to the pickup window. */}
         <View style={styles.metaRow}>
           <View style={styles.metaItem}>
             <Ionicons name="person-circle-outline" size={15} color={Colors.primary} />
@@ -47,7 +47,7 @@ export function ScheduledRideCard({ ride, onPress }: Props) {
           </View>
         </View>
 
-        {/* Map preview — non-interactive so the whole card stays tappable */}
+        {/* Map preview - non-interactive so the whole card stays tappable */}
         <View style={styles.mapWrap} pointerEvents="none">
           <MapView
             style={StyleSheet.absoluteFillObject}

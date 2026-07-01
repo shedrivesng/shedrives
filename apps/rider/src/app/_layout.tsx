@@ -91,10 +91,11 @@ export default function RootLayout() {
                 <Stack.Screen name="login" />
                 <Stack.Screen name="sign-up" />
                 <Stack.Screen name="verify-otp" />
+                <Stack.Screen name="auth-callback" />
                 <Stack.Screen name="link-phone" />
                 <Stack.Screen name="verify-email" />
                 {/* Once verified, the rider can't swipe back into KYC or the auth
-                    screens — these are the post-login "home base". */}
+                    screens - these are the post-login "home base". */}
                 <Stack.Screen name="kyc" options={{ gestureEnabled: false }} />
                 <Stack.Screen name="(tabs)" options={{ gestureEnabled: false }} />
               </Stack>

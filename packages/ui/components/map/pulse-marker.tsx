@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { Marker } from 'react-native-maps';
 
@@ -18,6 +18,17 @@ type Props = {
 export function PulseMarker({ coordinate, variant = 'pin' }: Props) {
   const pulse = useRef(new Animated.Value(0)).current;
 
+  // Android renders a custom marker by snapshotting its view to a bitmap. With
+  // tracksViewChanges=false from the first render it captures an EMPTY view and
+  // the dot never appears. Keep tracking on briefly (re-armed whenever the marker
+  // moves) so the rendered dot is captured, then switch it off for performance.
+  const [tracks, setTracks] = useState(true);
+  useEffect(() => {
+    setTracks(true);
+    const t = setTimeout(() => setTracks(false), 800);
+    return () => clearTimeout(t);
+  }, [coordinate.latitude, coordinate.longitude]);
+
   useEffect(() => {
     const anim = Animated.loop(
       Animated.timing(pulse, { toValue: 1, duration: 1800, useNativeDriver: true }),
@@ -30,7 +41,7 @@ export function PulseMarker({ coordinate, variant = 'pin' }: Props) {
   const opacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0] });
 
   return (
-    <Marker coordinate={coordinate} anchor={{ x: 0.5, y: 0.5 }} flat tracksViewChanges={false}>
+    <Marker coordinate={coordinate} anchor={{ x: 0.5, y: 0.5 }} flat tracksViewChanges={tracks}>
       <View style={styles.wrap}>
         <Animated.View style={[styles.halo, { transform: [{ scale }], opacity }]} />
         <View style={[styles.core]}>

@@ -25,7 +25,8 @@ import { RideRequestCard } from '@/components/rides/ride-request-card';
 import { RidesSkeleton } from '@/components/rides/rides-skeleton';
 import { SortFilterChip } from '@/components/rides/sort-filter-chip';
 import { Entrance } from '@/components/shared/entrance';
-import { getCurrentLocation, hasLocationPermission } from '@/lib/location';
+import { getCurrentLocation, hasLocationPermission, haversineKm, type LatLng } from '@/lib/location';
+import { useLiveLocation } from '@/lib/use-live-location';
 import { type RideRequest } from '@/data/requests';
 
 type DistanceSort = 'asc' | 'desc' | null;
@@ -33,26 +34,39 @@ type DistanceSort = 'asc' | 'desc' | null;
 // distanceMiles arrives as "2.4" — to a comparable number ('—' → NaN, sorts last).
 const numericDistance = (r: RideRequest) => Number(r.distanceMiles);
 
+// Rough driving minutes for the driver→pickup approach (straight-line scaled for
+// roads at a typical city speed). Mirrors the rider's ETA estimate.
+function approachMinutes(distanceKm: number): number {
+  return Math.max(1, Math.round((distanceKm * 1.3) / 26 * 60));
+}
+
 // Map a real ride row to the card/modal view-model. Riders are all female in a
-// women-only app, and don't carry a rating yet, so those are fixed.
-function toRequest(r: Ride): RideRequest {
+// women-only app, and don't carry a rating yet, so those are fixed. Distance and
+// ETA are the driver's approach to the PICKUP (from their live GPS) - i.e. how
+// far the rider is from the driver - NOT the trip length.
+function toRequest(r: Ride, driverLoc: LatLng | null): RideRequest {
+  const pickupCoord =
+    r.pickup_lat != null && r.pickup_lng != null
+      ? { latitude: r.pickup_lat, longitude: r.pickup_lng }
+      : null;
+  const approachKm = driverLoc && pickupCoord ? haversineKm(driverLoc, pickupCoord) : null;
   return {
     id: r.id,
     name: r.rider_name ?? 'Rider',
     avatarUrl: r.rider_avatar_url ?? null,
     rating: 5.0,
     price: `₦${(r.fare ?? 0).toLocaleString()}`,
-    distanceMiles: r.distance_km != null ? r.distance_km.toFixed(1) : '—',
-    etaMin: r.duration_min ?? 0,
-    pickup: r.pickup ?? '—',
-    dropoff: r.dropoff ?? '—',
+    distanceMiles: approachKm != null ? approachKm.toFixed(1) : '-',
+    etaMin: approachKm != null ? approachMinutes(approachKm) : 0,
+    pickup: r.pickup ?? '-',
+    dropoff: r.dropoff ?? '-',
     payment: r.payment_method === 'transfer' ? 'Transfer' : 'Cash',
     gender: 'female',
   };
 }
 
 export default function RequestsTab() {
-  const [requests, setRequests] = useState<RideRequest[]>([]);
+  const [rows, setRows] = useState<Ride[]>([]);
   const [activeRide, setActiveRide] = useState<Ride | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedRequest, setSelectedRequest] = useState<RideRequest | null>(null);
@@ -62,6 +76,11 @@ export default function RequestsTab() {
   const [locationEnabled, setLocationEnabled] = useState(false);
   const { online, onBreak } = useDriverStatus();
   const { show } = useToast();
+  const driverLoc = useLiveLocation();
+
+  // Card view-models, recomputed as the driver moves so each pickup's "away"
+  // distance/ETA stays live.
+  const requests = useMemo(() => rows.map((r) => toRequest(r, driverLoc)), [rows, driverLoc]);
 
   // Pull the driver's active ride (if any) + open requests; silent on poll.
   // While a ride is active the tab shows only that ride — a driver handles one
@@ -73,10 +92,9 @@ export default function RequestsTab() {
       // An active ride always shows. Otherwise new requests are suppressed while
       // the driver is offline or on a break — mirroring the Home controls.
       if (active || !online || onBreak) {
-        setRequests([]);
+        setRows([]);
       } else {
-        const rows = await listAvailableRequests();
-        setRequests(rows.map(toRequest));
+        setRows(await listAvailableRequests());
       }
     } catch {
       // keep current state on a transient error
@@ -159,7 +177,7 @@ export default function RequestsTab() {
         message: e instanceof Error ? e.message : 'Could not accept this ride.',
         tone: 'error',
       });
-      load(); // it may have just been taken — refresh the list
+      load(); // it may have just been taken - refresh the list
     }
   }, [selectedRequest, show, load]);
 
@@ -169,7 +187,7 @@ export default function RequestsTab() {
     const id = selectedRequest?.id;
     setShowDeclineModal(false);
     setSelectedRequest(null);
-    if (id) setRequests((rs) => rs.filter((r) => r.id !== id));
+    if (id) setRows((rs) => rs.filter((r) => r.id !== id));
     show({ message: 'Ride declined', tone: 'error' });
   }, [selectedRequest, show]);
 
@@ -245,8 +263,8 @@ export default function RequestsTab() {
             <ActiveRideCard
               riderName={activeRide.rider_name ?? 'Rider'}
               avatarUrl={activeRide.rider_avatar_url}
-              pickup={activeRide.pickup ?? '—'}
-              dropoff={activeRide.dropoff ?? '—'}
+              pickup={activeRide.pickup ?? '-'}
+              dropoff={activeRide.dropoff ?? '-'}
               price={`₦${(activeRide.fare ?? 0).toLocaleString()}`}
               statusLabel={activeStatusLabel}
               onContinue={continueActiveRide}
@@ -311,7 +329,7 @@ export default function RequestsTab() {
         </View>
       )}
 
-      {/* Location tip — only while no active ride and location isn't enabled */}
+      {/* Location tip - only while no active ride and location isn't enabled */}
       {!loading && !activeRide && hasRequests && !locationEnabled ? (
         <View style={styles.tip}>
           <View style={styles.tipIcon}>

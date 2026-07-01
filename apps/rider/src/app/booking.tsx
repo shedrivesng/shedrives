@@ -592,7 +592,7 @@ function RideStep({ rideTypes, rideTypeId, onChangeRideType, tripMinutes, onCont
         <Text style={styles.title}>Choose a ride</Text>
         <Text style={styles.subtitle}>
           {tripMinutes == null
-            ? 'Fares are estimates — set your pickup for an exact quote.'
+            ? 'Fares are estimates - set your pickup for an exact quote.'
             : `About ${tripMinutes} min trip · fares by distance and time.`}
         </Text>
       </View>
@@ -714,7 +714,7 @@ function OrderStep({
         </View>
       </View>
 
-      {/* Just the chosen ride + its fare — the fare is the ride's price, so a
+      {/* Just the chosen ride + its fare - the fare is the ride's price, so a
           separate "estimated fare" total would only repeat it. */}
       <View style={styles.orderSummary}>
         <View style={styles.orderRow}>
@@ -781,7 +781,7 @@ function PickupEditModal({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.pickupModalAvoider}>
         <Pressable style={styles.pickupBackdrop} onPress={onClose}>
           <Pressable style={styles.pickupSheet} onPress={() => {}}>

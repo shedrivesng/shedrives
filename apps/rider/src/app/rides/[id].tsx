@@ -209,9 +209,6 @@ export default function RideDetailsScreen() {
               <PaymentRow label="Status" value="Cancelled" />
             ) : (
               <>
-                {ride.duration_min != null ? (
-                  <PaymentRow label="Trip time" value={`${ride.duration_min} mins`} />
-                ) : null}
                 {ride.distance_km != null ? (
                   <PaymentRow label="Distance" value={`${ride.distance_km} km`} />
                 ) : null}
@@ -243,7 +240,7 @@ export default function RideDetailsScreen() {
       {/* Get-help complaint sheet. */}
       <Modal visible={helpOpen} transparent animationType="slide" onRequestClose={() => setHelpOpen(false)}>
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.sheetAvoider}>
           <Pressable style={styles.sheetBackdrop} onPress={() => setHelpOpen(false)}>
             <Pressable style={styles.sheet} onPress={() => {}}>

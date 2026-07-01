@@ -85,6 +85,51 @@ export async function savePayoutAccount(account: PayoutAccount): Promise<void> {
   });
 }
 
+// A non-2xx edge-function response makes supabase-js throw a FunctionsHttpError
+// whose `message` is generic. The real reason lives in the JSON body (via
+// `error.context`) - unwrap it so callers see the actual Paystack message.
+async function unwrapFunctionError(error: unknown): Promise<Error> {
+  const ctx = (error as { context?: Response } | null)?.context;
+  if (ctx && typeof ctx.json === 'function') {
+    try {
+      const body = await ctx.json();
+      if (body?.error) return new Error(body.error as string);
+    } catch {
+      // Body wasn't JSON - fall through to the original error.
+    }
+  }
+  return error instanceof Error ? error : new Error('Request failed.');
+}
+
+export type Bank = { name: string; code: string };
+
+/** Nigerian banks (name + code) for the payout account dropdown (via Paystack). */
+export async function listBanks(): Promise<Bank[]> {
+  const { data, error } = await supabase.functions.invoke('paystack', {
+    body: { action: 'banks' },
+  });
+  if (error) throw await unwrapFunctionError(error);
+  if (data?.error) throw new Error(data.error);
+  return (data?.banks ?? []) as Bank[];
+}
+
+/**
+ * Resolve the real account name from an account number + bank code (via
+ * Paystack). Throws a friendly error if the account can't be verified.
+ */
+export async function resolveAccountName(
+  accountNumber: string,
+  bankCode: string,
+): Promise<string> {
+  const { data, error } = await supabase.functions.invoke('paystack', {
+    body: { action: 'resolve', accountNumber, bankCode },
+  });
+  if (error) throw await unwrapFunctionError(error);
+  if (data?.error) throw new Error(data.error);
+  if (!data?.accountName) throw new Error('Could not verify that account.');
+  return data.accountName as string;
+}
+
 /** Fetch the signed-in user's profile, or null if not signed in. */
 export async function getMyProfile(): Promise<Profile | null> {
   const { data: auth } = await supabase.auth.getUser();

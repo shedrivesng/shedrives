@@ -224,7 +224,7 @@ export default function TrustedContactsScreen() {
       <Modal visible={modalOpen} animationType="slide" transparent onRequestClose={closeModal}>
         <View style={styles.modalBackdrop}>
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={styles.modalKeyboardWrap}>
             <View style={styles.modalCard}>
               <View style={styles.modalHandle} />

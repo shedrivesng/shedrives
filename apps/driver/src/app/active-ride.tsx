@@ -2,28 +2,20 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import {
-  completeRide,
-  effectiveRatePerMin,
-  getRide,
-  isInTraffic,
-  ratePerMinuteFor,
-  type Ride,
-} from '@shedrives/api';
+import { completeRide, getRide, type Ride } from '@shedrives/api';
 import { MapBackground } from '@shedrives/ui/components/map/map-background';
 import { RoutePolyline } from '@shedrives/ui/components/map/route-polyline';
 import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import { EndRideModal } from '@/components/rides/end-ride-modal';
-import { formatClock, smoothSpeed } from '@/lib/fare';
-import { getRoute, haversineKm, routeProgress, type LatLng } from '@/lib/location';
+import { getRoute, haversineKm, type LatLng } from '@/lib/location';
 import { useDriverLocationPublisher } from '@/lib/use-driver-location-publisher';
-import { useGpsSpeedKmh } from '@/lib/use-trip-speed';
+import { useLiveLocation } from '@/lib/use-live-location';
 import { useRiderCancelWatch } from '@/lib/use-rider-cancel-watch';
 
 export default function ActiveRideScreen() {
@@ -33,34 +25,17 @@ export default function ActiveRideScreen() {
   useDriverLocationPublisher(id, true);
   const [ride, setRide] = useState<Ride | null>(null);
   // Road-following route for the in-progress map. Null until it loads (or if the
-  // Directions lookup fails) — we fall back to a straight pickup→drop-off line.
+  // Directions lookup fails) - we fall back to a straight pickup->drop-off line.
   const [route, setRoute] = useState<LatLng[] | null>(null);
-  const pickup = ride?.pickup ?? 'Pickup point';
-  const dropoff = ride?.dropoff ?? 'Drop-off';
-
-  const [seconds, setSeconds] = useState(0);
-  const [fare, setFare] = useState(0);
-  const [inTraffic, setInTraffic] = useState(false);
-  // Dev-only meter diagnostics: the smoothed speed and whether it came from real
-  // GPS or the simulated trip glide. Lets us confirm the GPS path is live while
-  // testing on a single device. Stripped from release builds via __DEV__.
-  const [debug, setDebug] = useState<{ speed: number | null; source: 'gps' | 'sim' | 'none' }>({
-    speed: null,
-    source: 'none',
-  });
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [ending, setEnding] = useState(false);
-  const startedAt = useRef(Date.now());
 
-  // Latest values the meter interval reads without re-subscribing itself.
-  const rideRef = useRef<Ride | null>(null);
-  rideRef.current = ride;
-  const fareRef = useRef(0); // accumulated naira (fractional); rounded for display
-  const speedWindow = useRef<(number | null)[]>([]); // recent speed samples (km/h)
-  const getGpsSpeed = useGpsSpeedKmh();
+  // The driver's REAL position drives the car marker + the map, so the car only
+  // moves when the vehicle actually moves - no synthetic time-based glide.
+  const live = useLiveLocation();
 
-  // The tier's per-minute rate, locked onto the ride at booking (fallback by id).
-  const perMinute = ride?.rate_per_min ?? ratePerMinuteFor(ride?.ride_type);
+  const pickup = ride?.pickup ?? 'Pickup point';
+  const dropoff = ride?.dropoff ?? 'Drop-off';
 
   const toast = useToast();
 
@@ -95,8 +70,7 @@ export default function ActiveRideScreen() {
     };
   }, [ride?.pickup_lat, ride?.pickup_lng, ride?.dropoff_lat, ride?.dropoff_lng]);
 
-  // If the rider cancels mid-trip, drop the driver back to home with a heads-up
-  // rather than leaving them on a dead fare meter.
+  // If the rider cancels mid-trip, drop the driver back to home with a heads-up.
   useRiderCancelWatch(
     id,
     useCallback(() => {
@@ -105,94 +79,55 @@ export default function ActiveRideScreen() {
     }, [toast]),
   );
 
-  // Interpolated trip position at elapsed second `t` — drives both the car pin
-  // and the simulated speed the meter falls back to when GPS is flat.
-  const posAt = useCallback((t: number): LatLng | null => {
-    const r = rideRef.current;
-    if (
-      r?.pickup_lat == null ||
-      r?.pickup_lng == null ||
-      r?.dropoff_lat == null ||
-      r?.dropoff_lng == null
-    ) {
-      return null;
-    }
-    const total = Math.max((r.duration_min ?? 10) * 60, 60);
-    const frac = Math.min(Math.max(t, 0) / total, 1);
-    return {
-      latitude: r.pickup_lat + (r.dropoff_lat - r.pickup_lat) * frac,
-      longitude: r.pickup_lng + (r.dropoff_lng - r.pickup_lng) * frac,
-    };
-  }, []);
+  const pickupCoord: LatLng | null =
+    ride?.pickup_lat != null && ride?.pickup_lng != null
+      ? { latitude: ride.pickup_lat, longitude: ride.pickup_lng }
+      : null;
+  const dropCoord: LatLng | null =
+    ride?.dropoff_lat != null && ride?.dropoff_lng != null
+      ? { latitude: ride.dropoff_lat, longitude: ride.dropoff_lng }
+      : null;
 
-  // The fare meter. Every second we pick a speed (real GPS when the device is
-  // moving, else the simulated trip speed), smooth it to kill jitter, and accrue
-  // the minute rate — halved while in slow traffic (below 15 km/h).
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const t = Math.floor((Date.now() - startedAt.current) / 1000);
-      setSeconds(t);
+  // The car sits at the driver's real GPS position (falling back to the pickup
+  // until the first fix arrives); the map follows it.
+  const carCoord = live ?? pickupCoord;
 
-      const r = rideRef.current;
-      if (!r) return; // hold off billing until the locked rate has loaded
-
-      // Simulated speed from the glide: km travelled in the last second → km/h.
-      const cur = posAt(t);
-      const prev = posAt(t - 1);
-      const simKmh = cur && prev ? haversineKm(prev, cur) * 3600 : null;
-
-      // Prefer a real GPS reading; fall back to the simulated trip speed.
-      const gps = getGpsSpeed();
-      const sample = gps != null ? gps : simKmh;
-
-      const window = speedWindow.current;
-      window.push(sample);
-      if (window.length > 5) window.shift();
-      const speed = smoothSpeed(window);
-
-      const rate = effectiveRatePerMin(r.rate_per_min ?? ratePerMinuteFor(r.ride_type), speed);
-      fareRef.current += rate / 60;
-      setFare(Math.round(fareRef.current));
-      setInTraffic(isInTraffic(speed));
-
-      if (__DEV__) {
-        setDebug({ speed, source: gps != null ? 'gps' : simKmh != null ? 'sim' : 'none' });
+  // Trim the route to the part still ahead of the driver so the pink line closes
+  // up as they actually drive - based on real position, not an elapsed timer.
+  const remaining = useMemo<LatLng[] | null>(() => {
+    const base = route ?? (pickupCoord && dropCoord ? [pickupCoord, dropCoord] : null);
+    if (!base || base.length === 0) return null;
+    if (!live) return base;
+    let nearest = 0;
+    let best = Infinity;
+    for (let i = 0; i < base.length; i++) {
+      const d = haversineKm(live, base[i]);
+      if (d < best) {
+        best = d;
+        nearest = i;
       }
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [getGpsSpeed, posAt]);
+    }
+    return [live, ...base.slice(nearest)];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route, live?.latitude, live?.longitude, ride?.pickup_lat, ride?.pickup_lng, ride?.dropoff_lat, ride?.dropoff_lng]);
 
   const confirmEndRide = async () => {
     if (!id || ending) return;
     setEnding(true);
-    const finalFare = Math.round(fareRef.current);
     try {
-      await completeRide(id, finalFare);
+      // Fixed quoted fare: complete with the fare already locked onto the ride at
+      // booking - no live meter to reconcile.
+      await completeRide(id);
     } catch {
-      // even if the network blips, move on — the summary is informational
+      // even if the network blips, move on - the summary is informational
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setConfirmOpen(false);
     router.replace({
       pathname: '/ride-summary',
-      params: { id: id ?? '', seconds: String(seconds), fare: String(finalFare) },
+      params: { id: id ?? '', fare: String(ride?.fare ?? 0) },
     });
   };
-
-  // Car pin position + the directions still ahead, re-derived each render from
-  // the elapsed seconds. When we have a road route, glide the car ALONG it and
-  // draw the remaining path; otherwise fall back to a straight pickup→drop line.
-  const total = Math.max((ride?.duration_min ?? 10) * 60, 60);
-  const frac = Math.min(Math.max(seconds, 0) / total, 1);
-  const progress = route ? routeProgress(route, frac) : null;
-  const straightCar = posAt(seconds);
-  const carCoord = progress?.point ?? straightCar;
-  const dropCoord: LatLng | null =
-    ride?.dropoff_lat != null && ride?.dropoff_lng != null
-      ? { latitude: ride.dropoff_lat, longitude: ride.dropoff_lng }
-      : null;
-  const remaining: LatLng[] | null =
-    progress?.remaining ?? (carCoord && dropCoord ? [carCoord, dropCoord] : null);
 
   return (
     <View style={styles.root}>
@@ -222,26 +157,10 @@ export default function ActiveRideScreen() {
             <Text style={styles.endText}>End ride</Text>
           </Pressable>
         </View>
-
-        {/* Dev-only meter diagnostics — remove once GPS metering is verified. */}
-        {__DEV__ ? (
-          <View style={styles.debugPill}>
-            <Ionicons name="speedometer-outline" size={13} color={Colors.white} />
-            <Text style={styles.debugText}>
-              {debug.speed != null ? `${debug.speed.toFixed(1)} km/h` : '— km/h'} ·{' '}
-              {debug.source === 'gps'
-                ? 'real GPS'
-                : debug.source === 'sim'
-                  ? 'sim fallback'
-                  : 'no signal'}
-            </Text>
-          </View>
-        ) : null}
       </SafeAreaView>
 
-      {/* Trip panel — route + elapsed only. The fare is metered in the
-          background (used for the final amount at completion) but intentionally
-          NOT shown during the trip (client ask: just the map + directions). */}
+      {/* Trip panel - route only. No timer and no live meter: the fare is the
+          fixed amount quoted at booking (shown to the rider at the end). */}
       <SafeAreaView edges={['bottom']} style={styles.bottomWrap}>
         <View style={styles.fareCard}>
           <View style={styles.routeRow}>
@@ -259,13 +178,6 @@ export default function ActiveRideScreen() {
                 </View>
                 <Text style={styles.routeText} numberOfLines={1}>{dropoff}</Text>
               </View>
-            </View>
-          </View>
-
-          <View style={styles.fareRow}>
-            <View style={styles.fareItem}>
-              <Text style={styles.fareLabel}>Elapsed</Text>
-              <Text style={styles.fareValue}>{formatClock(seconds)}</Text>
             </View>
           </View>
         </View>
@@ -351,22 +263,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.white,
   },
-  debugPill: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginTop: Spacing.sm,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    borderRadius: Radius.pill,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 5,
-  },
-  debugText: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 11,
-    color: Colors.white,
-  },
   bottomWrap: {
     position: 'absolute',
     left: 0,
@@ -378,7 +274,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: Radius.xl,
     padding: Spacing.lg,
-    gap: Spacing.lg,
     marginBottom: Spacing.lg,
     shadowColor: '#000',
     shadowOpacity: 0.12,
@@ -422,64 +317,5 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.semiBold,
     fontSize: 14,
     color: Colors.black,
-  },
-  ratePill: {
-    backgroundColor: Colors.pillBackground,
-    borderRadius: Radius.pill,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
-  },
-  ratePillTraffic: {
-    backgroundColor: Colors.warning,
-  },
-  rateText: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 13,
-    color: Colors.primary,
-  },
-  rateTextTraffic: {
-    color: Colors.white,
-  },
-  fareRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  fareItem: {
-    flex: 1,
-    gap: 4,
-  },
-  fareLabel: {
-    fontFamily: Fonts.medium,
-    fontSize: 13,
-    color: Colors.mutedText,
-  },
-  fareValue: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 24,
-    color: Colors.black,
-  },
-  fareAmount: {
-    color: Colors.primary,
-  },
-  divider: {
-    width: 1,
-    height: 36,
-    backgroundColor: Colors.inputBorder,
-    marginHorizontal: Spacing.lg,
-  },
-  fareNoteRow: {
-    flexDirection: 'row',
-    gap: 6,
-    marginTop: Spacing.md,
-    paddingTop: Spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: Colors.inputBorder,
-  },
-  fareNote: {
-    flex: 1,
-    fontFamily: Fonts.regular,
-    fontSize: 12,
-    lineHeight: 17,
-    color: Colors.mutedText,
   },
 });

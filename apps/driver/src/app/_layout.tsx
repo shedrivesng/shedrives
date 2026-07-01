@@ -89,6 +89,7 @@ export default function RootLayout() {
           <Stack.Screen name="login" />
           <Stack.Screen name="sign-up" />
           <Stack.Screen name="verify-otp" />
+          <Stack.Screen name="auth-callback" />
           <Stack.Screen name="face-verification" />
           <Stack.Screen name="kyc" />
           <Stack.Screen name="under-review" options={{ gestureEnabled: false }} />

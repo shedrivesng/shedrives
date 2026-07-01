@@ -25,10 +25,13 @@ export {
   verifyNin,
   getPayoutAccount,
   savePayoutAccount,
+  listBanks,
+  resolveAccountName,
   type Profile,
   type RiderKycInput,
   type NinVerification,
   type PayoutAccount,
+  type Bank,
 } from './src/profiles';
 export {
   listSavedPlaces,
@@ -55,7 +58,7 @@ export {
   type DriverDocUpload,
 } from './src/cloudinary';
 export { saveDriverKyc, type DriverKycInput, type DocInput } from './src/driver-kyc';
-export { listRideTypes, getMyRideType, type RideType } from './src/ride-types';
+export { listRideTypes, getMyRideType, listTiersWithDrivers, type RideType } from './src/ride-types';
 export {
   TRAFFIC_SPEED_KMH,
   TRAFFIC_RATE_FACTOR,

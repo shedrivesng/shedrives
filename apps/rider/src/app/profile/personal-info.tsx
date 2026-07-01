@@ -212,7 +212,7 @@ export default function PersonalInfoScreen() {
       ) : (
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
@@ -220,7 +220,7 @@ export default function PersonalInfoScreen() {
 
           {saveError ? <Text style={styles.saveErrorText}>{saveError}</Text> : null}
 
-          {/* Avatar — display only. Editing lives on the Profile tab. */}
+          {/* Avatar - display only. Editing lives on the Profile tab. */}
           {/* <View style={styles.avatarSection}>
             <View style={styles.staticAvatar}>
               {photo ? (
@@ -262,7 +262,7 @@ export default function PersonalInfoScreen() {
               />
             )}
 
-            {/* Phone is the auth identity — read-only here (changing it needs
+            {/* Phone is the auth identity - read-only here (changing it needs
                 a fresh OTP, a separate flow). */}
             <InfoRow label="Phone Number" value={phone} />
             {editing ? <Text style={styles.readOnlyHint}>To change your number, contact support.</Text> : null}

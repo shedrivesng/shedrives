@@ -31,7 +31,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     id: 'payment',
     question: 'How does payment work?',
     answer:
-      'Riders pay drivers directly after each ride — by cash or bank transfer. SheDrives is a marketplace and does not hold or process your money.',
+      'Riders pay drivers directly after each ride - by cash or bank transfer. SheDrives is a marketplace and does not hold or process your money.',
   },
   {
     id: 'cancel',

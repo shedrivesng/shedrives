@@ -93,7 +93,7 @@ export default function ScheduledRidesScreen() {
       const claimed = await claimScheduledRide(ride.id);
       if (claimed) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        show({ message: 'Ride confirmed — the rider will see your name.', tone: 'success' });
+        show({ message: 'Ride confirmed - the rider will see your name.', tone: 'success' });
       } else {
         // Lost the race: another driver took it just before us.
         setRides((prev) => (prev.some((r) => r.id === ride.id) ? prev : [...prev, ride]));

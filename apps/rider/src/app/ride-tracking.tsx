@@ -22,7 +22,17 @@ import { haversineKm } from '@/lib/fare';
 import { getRoute, type LatLng } from '@/lib/location';
 import { riderRideRedirect } from '@/lib/ride-routing';
 import { useLiveLocation } from '@/lib/use-live-location';
-import { cancelRide, getRide, supabase, updatePickupNotes, type Ride } from '@shedrives/api';
+import {
+  cancelRide,
+  createRide,
+  estimateFare,
+  getRide,
+  listRideTypes,
+  listTiersWithDrivers,
+  supabase,
+  updatePickupNotes,
+  type Ride,
+} from '@shedrives/api';
 import { PulseMarker } from '@shedrives/ui/components/map/pulse-marker';
 import { RoutePolyline } from '@shedrives/ui/components/map/route-polyline';
 import { CancelConfirmSheet } from '@shedrives/ui/components/shared/cancel-confirm-sheet';
@@ -50,13 +60,6 @@ function formatNaira(amount: number): string {
   return `₦${amount.toLocaleString('en-NG')}`;
 }
 
-// mm:ss clock for the live trip timer.
-function formatClock(totalSeconds: number): string {
-  const m = Math.floor(totalSeconds / 60);
-  const s = totalSeconds % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
-
 // Rough driving minutes for the driver→pickup approach (straight-line scaled for
 // roads at a typical city speed). It's an estimate, shown as "~N min".
 function approachMinutes(distanceKm: number): number {
@@ -76,6 +79,13 @@ export default function RideTrackingScreen() {
   // lets the realtime/cancel handlers skip the auto-redirect once we've decided.
   const [noDrivers, setNoDrivers] = useState(false);
   const noDriversRef = useRef(false);
+  const [retrying, setRetrying] = useState(false);
+  // When no driver takes the ride (tier-locked), offer switching to a tier that
+  // currently has drivers, priced for this same trip.
+  const [switchTiers, setSwitchTiers] = useState<
+    { id: string; name: string; ratePerMin: number; fare: number }[]
+  >([]);
+  const [currentTierName, setCurrentTierName] = useState('');
   const navigation = useNavigation();
   const statusRef = useRef<Ride['status'] | null>(null);
   // Only the focused copy of this screen issues redirects (a backgrounded copy
@@ -89,7 +99,6 @@ export default function RideTrackingScreen() {
       };
     }, []),
   );
-  const [now, setNow] = useState(Date.now());
   const [route, setRoute] = useState<LatLng[] | null>(null);
   const mapRef = useRef<MapView>(null);
   const live = useLiveLocation();
@@ -162,16 +171,6 @@ export default function RideTrackingScreen() {
     return [live, ...base.slice(nearest)];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route, live?.latitude, live?.longitude, pickupLat, pickupLng, dropoffLat, dropoffLng]);
-
-  // Trip timer ticks once a second (fare stays hidden during the trip).
-  useEffect(() => {
-    if (!inProgress) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [inProgress]);
-
-  const startedMs = ride?.started_at ? Date.parse(ride.started_at) : null;
-  const elapsedSec = startedMs ? Math.max(0, Math.floor((now - startedMs) / 1000)) : 0;
 
   // Frame the map: in-progress follows the rider; pre-pickup keeps both the
   // driver and the pickup in view so the rider watches the car approach.
@@ -272,9 +271,36 @@ export default function RideTrackingScreen() {
     return () => clearTimeout(t);
   }, [ride?.status, rideId]);
 
+  // Once we've given up, load which OTHER tiers currently have drivers (tier-lock
+  // means only the chosen tier's drivers ever saw this request) so we can offer a
+  // switch. Priced for this same trip via the shared fare maths.
+  useEffect(() => {
+    if (!noDrivers || !ride) return;
+    let active = true;
+    Promise.all([listRideTypes(), listTiersWithDrivers()])
+      .then(([types, withDrivers]) => {
+        if (!active) return;
+        setCurrentTierName(types.find((t) => t.id === ride.ride_type)?.name ?? '');
+        const mins = ride.duration_min ?? 0;
+        setSwitchTiers(
+          types
+            .filter((t) => t.id !== ride.ride_type && withDrivers.includes(t.id))
+            .map((t) => ({
+              id: t.id,
+              name: t.name,
+              ratePerMin: t.per_minute,
+              fare: mins > 0 ? estimateFare(mins, t.per_minute) : (t.base_price ?? 0),
+            })),
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [noDrivers, ride?.ride_type, ride?.duration_min]);
+
   const matched = !!ride?.driver_id;
   const driverName = ride?.driver_name ?? '';
-  const firstName = driverName.split(' ')[0] || 'your driver';
   const carModel = ride?.car_model ?? '';
   const pickup = ride?.pickup ?? 'your pickup';
   const dropoff = ride?.dropoff ?? 'your destination';
@@ -308,17 +334,71 @@ export default function RideTrackingScreen() {
     if (ride?.driver_phone) Linking.openURL(`tel:${ride.driver_phone}`);
   };
 
-  const shareTrip = () =>
-    Share.share({
-      message:
-        `I'm on a SheDrives ride with ${driverName}${carModel ? ` (${carModel})` : ''}. ` +
-        `Heading to ${dropoff}. Track me on the SheDrives app.`,
-    });
+  // Share the ride WITH a map pin (mirrors the SOS alert): the rider's live
+  // location if we have a fix, otherwise a directions link to the drop-off, so
+  // whoever they share with can actually see where they are / where they're going.
+  const shareTrip = () => {
+    const mapLink = live
+      ? `https://www.google.com/maps?q=${live.latitude},${live.longitude}`
+      : dropoffCoord
+        ? `https://www.google.com/maps/dir/?api=1&destination=${dropoffCoord.latitude},${dropoffCoord.longitude}`
+        : null;
+    const parts = [
+      `I'm on a SheDrives ride${driverName ? ` with ${driverName}` : ''}${carModel ? ` (${carModel})` : ''}.`,
+      `Heading to ${dropoff}.`,
+      mapLink ? `Track my location: ${mapLink}` : null,
+      'Track me on the SheDrives app.',
+    ].filter(Boolean);
+    Share.share({ message: parts.join(' ') });
+  };
 
   const confirmCancel = () => {
     setCancelVisible(false);
     router.push({ pathname: '/cancel-ride', params: { rideId } } as Href);
   };
+
+  // After no driver was found: re-issue the request from this ride's details and
+  // drop back into the finding state, instead of sending the rider all the way
+  // home to re-enter pickup/drop-off/tier. An optional override re-issues with a
+  // DIFFERENT tier (the "switch ride type" path) at its own rate/fare.
+  const reissue = async (override?: { rideType: string; ratePerMin: number | null; fare: number }) => {
+    if (retrying) return;
+    if (!ride) {
+      router.replace('/(tabs)/home');
+      return;
+    }
+    setRetrying(true);
+    try {
+      const fresh = await createRide({
+        ride_type: override?.rideType ?? ride.ride_type,
+        rate_per_min: override?.ratePerMin ?? ride.rate_per_min,
+        pickup: ride.pickup,
+        dropoff: ride.dropoff,
+        pickup_lat: ride.pickup_lat,
+        pickup_lng: ride.pickup_lng,
+        dropoff_lat: ride.dropoff_lat,
+        dropoff_lng: ride.dropoff_lng,
+        fare: override?.fare ?? ride.fare,
+        distance_km: ride.distance_km,
+        duration_min: ride.duration_min,
+        payment_method: ride.payment_method,
+      });
+      // Clear the "no drivers" UI and point this screen at the fresh request.
+      noDriversRef.current = false;
+      statusRef.current = null;
+      setNoDrivers(false);
+      setRide(null);
+      router.replace({
+        pathname: '/ride-tracking',
+        params: { rideId: fresh.id, fare: String(fresh.fare ?? ride.fare) },
+      } as Href);
+    } catch {
+      router.replace('/(tabs)/home');
+    } finally {
+      setRetrying(false);
+    }
+  };
+  const retrySearch = () => reissue();
 
   // If the rider leaves while we're still finding a driver, cancel the open
   // request so it never reaches a driver.
@@ -335,10 +415,10 @@ export default function RideTrackingScreen() {
   const matchedTitle = inProgress
     ? 'Trip in progress'
     : arrived
-      ? `${firstName} is here`
+      ? 'Your driver has arrived'
       : etaMin != null
         ? `Pickup in ${etaMin} min${etaMin > 1 ? 's' : ''}`
-        : `${firstName} is on the way`;
+        : 'Arriving shortly';
 
   // Snap stops for the ride sheet: a peek (driver + notes), a mid stop, and a
   // near-full stop (locations + payment + more).
@@ -393,16 +473,44 @@ export default function RideTrackingScreen() {
             {noDrivers ? (
               <>
                 <View style={styles.findingBlock}>
-                  <Ionicons name="car-outline" size={22} color={Colors.primary} />
-                  <Text style={styles.findingTitle}>No drivers available</Text>
+                  <Text style={styles.findingTitle}>
+                    {currentTierName ? `No ${currentTierName} drivers` : 'No drivers available'}
+                  </Text>
                 </View>
                 <Text style={styles.findingBody}>
-                  We couldn&apos;t find a driver near you right now. Please try again in a moment.
+                  {switchTiers.length > 0
+                    ? `We couldn't reach a${currentTierName ? ` ${currentTierName}` : ''} driver right now. Try again, or switch to a ride type that has drivers available.`
+                    : "We couldn't find a driver near you right now. Please try again in a moment."}
                 </Text>
+
+                {switchTiers.length > 0 ? (
+                  <View style={styles.switchList}>
+                    {switchTiers.map((t) => (
+                      <Pressable
+                        key={t.id}
+                        onPress={() => reissue({ rideType: t.id, ratePerMin: t.ratePerMin, fare: t.fare })}
+                        disabled={retrying}
+                        style={({ pressed }) => [styles.switchRow, pressed && styles.morePressed]}>
+                        <Ionicons name="swap-horizontal" size={18} color={Colors.primary} />
+                        <Text style={styles.switchName}>Switch to {t.name}</Text>
+                        {t.fare > 0 ? <Text style={styles.switchFare}>{formatNaira(t.fare)}</Text> : null}
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
+
+                <Pressable
+                  onPress={retrySearch}
+                  disabled={retrying}
+                  style={({ pressed }) => [styles.retryBtn, pressed && styles.retryPressed]}>
+                  <Text style={styles.retryText}>{retrying ? 'Searching…' : 'Try again'}</Text>
+                </Pressable>
                 <Pressable
                   onPress={() => router.replace('/(tabs)/home')}
-                  style={({ pressed }) => [styles.retryBtn, pressed && styles.retryPressed]}>
-                  <Text style={styles.retryText}>Try again</Text>
+                  disabled={retrying}
+                  hitSlop={10}
+                  style={styles.cancelBtn}>
+                  <Text style={[styles.cancelText, { color: Colors.mutedText }]}>Back to home</Text>
                 </Pressable>
               </>
             ) : (
@@ -433,9 +541,6 @@ export default function RideTrackingScreen() {
                   <View style={styles.progressRow}>
                     <View style={styles.liveDot} />
                     <Text style={styles.progressText}>On your way to {dropoff}</Text>
-                    <View style={styles.elapsedPill}>
-                      <Text style={styles.elapsedText}>{formatClock(elapsedSec)}</Text>
-                    </View>
                   </View>
                 ) : (
                   <View style={styles.driverRow}>
@@ -519,7 +624,7 @@ export default function RideTrackingScreen() {
               </View>
             </View>
 
-            {/* Payment method — read-only (chosen at booking) */}
+            {/* Payment method - read-only (chosen at booking) */}
             <View style={styles.paymentCard}>
               <View style={styles.paymentLeft}>
                 {/* <View style={styles.paymentIcon}>
@@ -779,7 +884,7 @@ const styles = StyleSheet.create({
   },
   progressRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: Spacing.sm,
   },
   liveDot: {
@@ -793,17 +898,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.regular,
     fontSize: 14,
     color: Colors.mutedText,
-  },
-  elapsedPill: {
-    backgroundColor: Colors.lightGray,
-    borderRadius: Radius.pill,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
-  },
-  elapsedText: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 15,
-    color: Colors.black,
   },
   notesRow: {
     flexDirection: 'row',
@@ -973,6 +1067,31 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bold,
     fontSize: 14,
     color: Colors.danger,
+  },
+  switchList: {
+    gap: Spacing.sm,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    backgroundColor: Colors.white,
+  },
+  switchName: {
+    flex: 1,
+    fontFamily: Fonts.bold,
+    fontSize: 15,
+    color: Colors.black,
+  },
+  switchFare: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 15,
+    color: Colors.primary,
   },
   retryBtn: {
     height: 52,

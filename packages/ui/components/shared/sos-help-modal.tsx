@@ -28,7 +28,7 @@ function mapsLink(lat: number, lng: number): string {
 }
 
 function buildSosMessage(locationLink: string | null): string {
-  const base = 'SOS from SheDrives — I need help. Please check on me.';
+  const base = 'SOS from SheDrives - I need help. Please check on me.';
   return locationLink ? `${base} My current location: ${locationLink}` : base;
 }
 

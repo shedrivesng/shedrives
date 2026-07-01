@@ -116,14 +116,34 @@ export async function createRide(input: NewRide): Promise<Ride> {
   return data as Ride;
 }
 
-/** Open ride requests a driver can accept (unclaimed), newest first. */
+/**
+ * Open ride requests a driver can accept (unclaimed), newest first. Tier-locked:
+ * a driver only sees requests for the ride tier they've been assigned
+ * (profiles.ride_type_id, set by a super admin at approval). A driver without an
+ * assigned tier (legacy / not yet approved) still sees everything, so they're
+ * never silently starved of rides.
+ */
 export async function listAvailableRequests(): Promise<Ride[]> {
-  const { data, error } = await supabase
+  const { data: auth } = await supabase.auth.getUser();
+  let rideTypeId: string | null = null;
+  if (auth.user) {
+    const { data: prof } = await supabase
+      .from('profiles')
+      .select('ride_type_id')
+      .eq('id', auth.user.id)
+      .single();
+    rideTypeId = prof?.ride_type_id ?? null;
+  }
+
+  let query = supabase
     .from('rides')
     .select('*')
     .eq('status', 'requested')
     .is('driver_id', null)
     .order('created_at', { ascending: false });
+  if (rideTypeId) query = query.eq('ride_type', rideTypeId);
+
+  const { data, error } = await query;
   if (error) throw error;
   return (data ?? []) as Ride[];
 }

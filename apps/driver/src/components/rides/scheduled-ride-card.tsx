@@ -48,7 +48,7 @@ export function ScheduledRideCard({ ride, onPress }: Props) {
           </View>
         </View>
 
-        {/* Map preview — non-interactive so the whole card stays tappable */}
+        {/* Map preview - non-interactive so the whole card stays tappable */}
         <View style={styles.mapWrap} pointerEvents="none">
           <MapView
             style={StyleSheet.absoluteFillObject}

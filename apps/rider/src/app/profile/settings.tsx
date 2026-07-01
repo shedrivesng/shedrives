@@ -75,7 +75,7 @@ export default function SettingsScreen() {
           Manage how SheDrives notifies you and keeps your account secure.
         </Text>
 
-        {/* Language / i18n is deferred — it needs a full translation system.
+        {/* Language / i18n is deferred - it needs a full translation system.
             Re-enable the Preferences section + LinkRow once that's built. */}
 
         <View style={styles.section}>

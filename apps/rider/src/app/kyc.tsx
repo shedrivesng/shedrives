@@ -260,7 +260,7 @@ export default function KycScreen() {
 
         <KeyboardAvoidingView
           style={styles.flex}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          behavior={Platform.OS === "ios" ? "padding" : "height"}>
           <ScrollView
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
@@ -333,7 +333,7 @@ export default function KycScreen() {
                   onChangeText={(t) =>
                     setNin(t.replace(/\D/g, "").slice(0, 11))
                   }
-                  placeholder="12345678901"
+                  placeholder="Enter your NIN"
                   keyboardType="number-pad"
                   maxLength={11}
                 />

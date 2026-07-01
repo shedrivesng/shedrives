@@ -49,8 +49,8 @@ function toRideWithSection(r: DbRide): RideWithSection {
     carModel: r.car_model ?? undefined,
     priceNgn: r.status === 'cancelled' ? 0 : r.fare,
     dateLabel: formatDateLabel(r.created_at),
-    pickup: r.pickup ?? '—',
-    destination: r.dropoff ?? '—',
+    pickup: r.pickup ?? '-',
+    destination: r.dropoff ?? '-',
   };
   return { ...ride, section: sectionFor(new Date(r.created_at)) };
 }

@@ -12,7 +12,7 @@ export type RiderRideTarget = 'tracking' | 'chat' | 'summary' | 'home';
 export function riderRideTarget(status: Ride['status']): RiderRideTarget {
   switch (status) {
     case 'requested': // still finding a driver
-    case 'accepted': // driver confirmed — heading to pickup
+    case 'accepted': // driver confirmed - heading to pickup
     case 'arrived': // driver at the pickup point
     case 'in_progress': // trip underway
       return 'tracking';
@@ -75,6 +75,6 @@ export function riderChatRedirect(ride: Ride): Href | null {
     case 'cancelled':
       return hrefForTarget('home', ride);
     default:
-      return null; // requested / accepted / arrived — stay in chat
+      return null; // requested / accepted / arrived - stay in chat
   }
 }

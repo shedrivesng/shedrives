@@ -202,7 +202,7 @@ export default function DriverHomeTab() {
       <StatusBar style="dark" />
 
       <MapBackground ref={mapRef} centerOn={live}>
-        {/* Reach circle — how far out riders can reach this driver, set via the
+        {/* Reach circle - how far out riders can reach this driver, set via the
             range button. Centred on the live car position (falls back to the
             default region before a fix), radius in metres. */}
         <Circle
@@ -257,7 +257,7 @@ export default function DriverHomeTab() {
             style={styles.earningsBadge}
             onPress={() => router.push("/payment")}>
             <Text style={styles.earningsValue}>
-              {todayEarnings == null ? "—" : formatNaira(todayEarnings)}
+              {todayEarnings == null ? "-" : formatNaira(todayEarnings)}
             </Text>
             <Text style={styles.earningsLabel}>Today</Text>
           </Pressable>
@@ -270,7 +270,7 @@ export default function DriverHomeTab() {
       </SafeAreaView>
 
       {/* Floating recenter button, parked bottom-right above the collapsed sheet
-          and Go online CTA — mirrors the rider home placement. */}
+          and Go online CTA - mirrors the rider home placement. */}
       <Pressable
         style={[styles.iconCircle, styles.locateBtn]}
         onPress={() => mapRef.current?.recenter()}

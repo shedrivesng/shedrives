@@ -137,7 +137,7 @@ export default function PaymentScreen() {
 
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <ScrollView
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
@@ -156,12 +156,12 @@ export default function PaymentScreen() {
           <View style={styles.summaryCard}>
             <Text style={styles.summaryLabel}>TOTAL EARNINGS</Text>
             <Text style={styles.summaryAmount}>
-              {loading ? "—" : formatNaira(totalEarnings)}
+              {loading ? "-" : formatNaira(totalEarnings)}
             </Text>
             <Text style={styles.summaryDetail}>
               Based on {earnings?.completedRides ?? 0} completed{" "}
               {(earnings?.completedRides ?? 0) === 1 ? "ride" : "rides"}. Riders
-              pay you directly — SheDrives does not hold this money.
+              pay you directly - SheDrives does not hold this money.
             </Text>
           </View>
 

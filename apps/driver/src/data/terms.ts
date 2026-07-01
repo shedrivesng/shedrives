@@ -44,7 +44,7 @@ export const driverTerms: LegalDocument = {
             },
             {
               title: 'Platform',
-              lines: [{ text: 'SheDrives’ full technology system — the App, dashboards, and any other tools we make available.' }],
+              lines: [{ text: 'SheDrives’ full technology system - the App, dashboards, and any other tools we make available.' }],
             },
             { title: 'Rider', lines: [{ text: 'A person who uses the Platform to request and receive transportation services.' }] },
             { title: 'Trip', lines: [{ text: 'A single completed or attempted journey arranged through the Platform.' }] },
@@ -58,7 +58,7 @@ export const driverTerms: LegalDocument = {
     },
     {
       number: '3',
-      title: 'Your Status — You Are Not an Employee',
+      title: 'Your Status - You Are Not an Employee',
       blocks: [
         {
           type: 'callout',
@@ -154,7 +154,7 @@ export const driverTerms: LegalDocument = {
       blocks: [
         {
           type: 'p',
-          text: 'SheDrives is passwordless — you sign in with your phone number and a one-time code (OTP). Your account is personal to you. You must:',
+          text: 'SheDrives is passwordless - you sign in with your phone number and a one-time code (OTP). Your account is personal to you. You must:',
         },
         {
           type: 'bullets',
@@ -242,7 +242,7 @@ export const driverTerms: LegalDocument = {
             },
             {
               title: 'SheElite',
-              lines: [{ text: 'Our premium tier — top-tier vehicles and drivers. Immediate and scheduled bookings.' }],
+              lines: [{ text: 'Our premium tier - top-tier vehicles and drivers. Immediate and scheduled bookings.' }],
             },
           ],
         },
@@ -255,7 +255,7 @@ export const driverTerms: LegalDocument = {
         { type: 'subheading', number: '9.1', text: 'How Fares Work' },
         {
           type: 'p',
-          text: 'SheDrives sets the fares shown to Riders in the App, based on the ride tier and the time and distance of the Trip. The Rider pays you DIRECTLY — by cash or bank transfer — at the end of the Trip. SheDrives does not collect, hold, or process ride payments on your behalf.',
+          text: 'SheDrives sets the fares shown to Riders in the App, based on the ride tier and the time and distance of the Trip. The Rider pays you DIRECTLY - by cash or bank transfer - at the end of the Trip. SheDrives does not collect, hold, or process ride payments on your behalf.',
         },
         { type: 'subheading', number: '9.2', text: 'Your Earnings' },
         {
@@ -465,17 +465,17 @@ export const driverTerms: LegalDocument = {
       number: '17',
       title: 'Dispute Resolution',
       blocks: [
-        { type: 'subheading', text: 'Step 1 — Contact Us First' },
+        { type: 'subheading', text: 'Step 1 - Contact Us First' },
         {
           type: 'p',
           text: 'If you have a complaint, contact SheDrives first. We will acknowledge within 24 hours and aim to resolve within 10 business days. Contact us in the App or at support@shedrivesng.com.',
         },
-        { type: 'subheading', text: 'Step 2 — Negotiation' },
+        { type: 'subheading', text: 'Step 2 - Negotiation' },
         {
           type: 'p',
           text: 'If the complaint is not resolved, both parties will try to resolve it through good-faith discussion within 30 days of a written notice of dispute.',
         },
-        { type: 'subheading', text: 'Step 3 — Mediation & Arbitration' },
+        { type: 'subheading', text: 'Step 3 - Mediation & Arbitration' },
         {
           type: 'p',
           text: 'If negotiation fails, either party may refer the matter to mediation. If mediation does not resolve it within a further 30 days, the dispute will be settled by binding arbitration under the Arbitration and Mediation Act 2023 (AMA). The seat of arbitration is Lagos, Nigeria, and the language is English. The arbitral award is final and binding. Nothing here prevents either party from seeking urgent court relief in Nigeria if necessary.',

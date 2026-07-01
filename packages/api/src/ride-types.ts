@@ -7,8 +7,8 @@ export type RideType = {
   name: string;
   description: string | null;
   icon: string | null; // Ionicons name (legacy; the apps now show tier images)
-  per_minute: number; // naira charged per ride-minute — source of truth for fares
-  base_price: number; // naira — fallback estimate when distance is unknown
+  per_minute: number; // naira charged per ride-minute - source of truth for fares
+  base_price: number; // naira - fallback estimate when distance is unknown
   surcharge: number; // retired flat per-tier amount (kept at 0); see per_minute
   wait_mins: number | null;
   sort_order: number;
@@ -24,6 +24,28 @@ export async function listRideTypes(): Promise<RideType[]> {
     .order('sort_order', { ascending: true });
   if (error) throw error;
   return (data ?? []) as RideType[];
+}
+
+/**
+ * ride_type ids that currently have at least one verified, active driver. Used
+ * on the rider side to suggest switching tiers when no driver takes the rider's
+ * chosen tier. Granularity is "this tier has drivers", not live presence (the
+ * app has no persistent online/near-me signal to query).
+ */
+export async function listTiersWithDrivers(): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('ride_type_id')
+    .eq('role', 'driver')
+    .eq('verification_status', 'verified')
+    .eq('is_active', true)
+    .not('ride_type_id', 'is', null);
+  if (error) throw error;
+  const ids = new Set<string>();
+  for (const r of (data ?? []) as { ride_type_id: string | null }[]) {
+    if (r.ride_type_id) ids.add(r.ride_type_id);
+  }
+  return [...ids];
 }
 
 /**

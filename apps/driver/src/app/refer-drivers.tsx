@@ -160,7 +160,7 @@ export default function ReferDriversScreen() {
               </Text>
             ) : bonus ? (
               <Text style={[styles.progressHint, styles.bonusEarned]}>
-                Bonus claimed — SheDrives will pay {formatNaira(bonus.amount)} to your payout account
+                Bonus claimed - SheDrives will pay {formatNaira(bonus.amount)} to your payout account
                 shortly.
               </Text>
             ) : done >= goal ? (

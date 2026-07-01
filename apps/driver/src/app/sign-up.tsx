@@ -148,7 +148,7 @@ export default function SignUpStepOne() {
 
         <KeyboardAvoidingView
           style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <ScrollView
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
@@ -170,12 +170,12 @@ export default function SignUpStepOne() {
             <PhoneInput onValid={handleValidPhone} />
 
             <View style={styles.fieldWrapper}>
-              <Text style={styles.fieldLabel}>City</Text>
+              <Text style={styles.fieldLabel}>State</Text>
               <Dropdown
                 value={city}
                 options={CITIES}
                 onChange={setCity}
-                placeholder="Select city"
+                placeholder="Select state"
               />
             </View>
 

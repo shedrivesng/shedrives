@@ -226,7 +226,7 @@ export default function SavedPlacesScreen() {
         onRequestClose={closeModal}>
         <View style={styles.modalBackdrop}>
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={styles.modalKeyboardWrap}>
             <View style={styles.modalCard}>
               <View style={styles.modalHandle} />

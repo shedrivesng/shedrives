@@ -44,7 +44,7 @@ function toEntry(r: Ride): TripHistoryEntry {
       month: "short",
       year: "numeric",
     }),
-    location: `${r.pickup ?? "—"} → ${r.dropoff ?? "—"}`,
+    location: `${r.pickup ?? "-"} → ${r.dropoff ?? "-"}`,
     amount: r.fare,
     tripId: r.id,
   };
