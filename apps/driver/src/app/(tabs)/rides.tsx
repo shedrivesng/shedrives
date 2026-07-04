@@ -11,6 +11,7 @@ import {
   getDriverActiveRide,
   listAvailableRequests,
   supabase,
+  uniqueTopic,
   type Ride,
 } from '@shedrives/api';
 import { useToast } from '@shedrives/ui/components/shared/toast';
@@ -28,6 +29,7 @@ import { Entrance } from '@/components/shared/entrance';
 import { getCurrentLocation, hasLocationPermission, haversineKm, type LatLng } from '@/lib/location';
 import { useLiveLocation } from '@/lib/use-live-location';
 import { type RideRequest } from '@/data/requests';
+import { getUpcomingPickup, type UpcomingPickup } from '@/data/scheduled-rides';
 
 type DistanceSort = 'asc' | 'desc' | null;
 
@@ -38,6 +40,18 @@ const numericDistance = (r: RideRequest) => Number(r.distanceMiles);
 // roads at a typical city speed). Mirrors the rider's ETA estimate.
 function approachMinutes(distanceKm: number): number {
   return Math.max(1, Math.round((distanceKm * 1.3) / 26 * 60));
+}
+
+// "4:30 PM" for an upcoming scheduled pickup.
+function formatPickupClock(iso: string | null): string {
+  if (!iso) return 'soon';
+  return new Date(iso).toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' });
+}
+
+// Whole minutes until the pickup (0 once it's due). Null without a real time.
+function minutesUntilPickup(iso: string | null): number | null {
+  if (!iso) return null;
+  return Math.max(0, Math.round((new Date(iso).getTime() - Date.now()) / 60000));
 }
 
 // Map a real ride row to the card/modal view-model. Riders are all female in a
@@ -68,6 +82,9 @@ function toRequest(r: Ride, driverLoc: LatLng | null): RideRequest {
 export default function RequestsTab() {
   const [rows, setRows] = useState<Ride[]>([]);
   const [activeRide, setActiveRide] = useState<Ride | null>(null);
+  // A confirmed scheduled pickup coming up within 30 min. While set (and no ride
+  // is active), new requests are paused so the driver stays free for it.
+  const [upcoming, setUpcoming] = useState<UpcomingPickup | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedRequest, setSelectedRequest] = useState<RideRequest | null>(null);
   const [showAcceptModal, setShowAcceptModal] = useState(false);
@@ -93,8 +110,13 @@ export default function RequestsTab() {
       // the driver is offline or on a break — mirroring the Home controls.
       if (active || !online || onBreak) {
         setRows([]);
+        setUpcoming(null);
       } else {
-        setRows(await listAvailableRequests());
+        // A confirmed scheduled pickup coming up soon pauses new requests so the
+        // driver isn't mid-trip when it's time to head there.
+        const up = await getUpcomingPickup();
+        setUpcoming(up);
+        setRows(up ? [] : await listAvailableRequests());
       }
     } catch {
       // keep current state on a transient error
@@ -114,7 +136,7 @@ export default function RequestsTab() {
       });
       // Realtime: any ride change (new request, claim, completion) → refetch.
       const channel = supabase
-        .channel('driver-requests')
+        .channel(uniqueTopic('driver-requests'))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'rides' }, () => {
           if (active) load();
         })
@@ -211,6 +233,7 @@ export default function RequestsTab() {
         : 'Heading to pickup';
 
   const hasRequests = requests.length > 0;
+  const upcomingMins = upcoming ? minutesUntilPickup(upcoming.scheduledFor) : null;
 
   // Why the request list is empty — drives the empty-state copy/icon.
   const emptyState: {
@@ -319,6 +342,38 @@ export default function RequestsTab() {
             ))
           )}
         </ScrollView>
+      ) : upcoming ? (
+        <View style={styles.emptyWrap}>
+          <View style={styles.upcomingCard}>
+            <View style={styles.upcomingIcon}>
+              <Ionicons name="time-outline" size={26} color={Colors.primary} />
+            </View>
+            <Text style={styles.upcomingTitle}>
+              Scheduled pickup at {formatPickupClock(upcoming.scheduledFor)}
+            </Text>
+            {upcomingMins != null ? (
+              <Text style={styles.upcomingWhen}>
+                {upcomingMins > 0 ? `in about ${upcomingMins} min` : 'starting now'}
+              </Text>
+            ) : null}
+            <View style={styles.upcomingRoute}>
+              <Text style={styles.upcomingRouteText} numberOfLines={1}>
+                {upcoming.pickup}
+              </Text>
+              <Ionicons name="arrow-forward" size={14} color={Colors.mutedText} />
+              <Text style={styles.upcomingRouteText} numberOfLines={1}>
+                {upcoming.dropoff}
+              </Text>
+            </View>
+            <View style={styles.upcomingNote}>
+              <Ionicons name="pause-circle-outline" size={16} color={Colors.primary} />
+              <Text style={styles.upcomingNoteText}>
+                New requests are paused so you&apos;re free for this pickup. It starts
+                automatically at pickup time.
+              </Text>
+            </View>
+          </View>
+        </View>
       ) : (
         <View style={styles.emptyWrap}>
           <View style={styles.emptyIconCircle}>
@@ -487,6 +542,72 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: Colors.mutedText,
     textAlign: 'center',
+  },
+  upcomingCard: {
+    alignItems: 'center',
+    gap: Spacing.sm,
+    width: '100%',
+    backgroundColor: Colors.white,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.pillBackground,
+    paddingVertical: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 12,
+    elevation: 3,
+  },
+  upcomingIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: Colors.pillBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.xs,
+  },
+  upcomingTitle: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 18,
+    color: Colors.black,
+    textAlign: 'center',
+  },
+  upcomingWhen: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 13,
+    color: Colors.primary,
+  },
+  upcomingRoute: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: Spacing.xs,
+  },
+  upcomingRouteText: {
+    flexShrink: 1,
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    color: Colors.darkGray,
+  },
+  upcomingNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.sm,
+    backgroundColor: Colors.pillBackground,
+    borderRadius: Radius.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    marginTop: Spacing.sm,
+  },
+  upcomingNoteText: {
+    flex: 1,
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Colors.darkGray,
   },
   tip: {
     flexDirection: 'row',

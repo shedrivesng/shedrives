@@ -4,7 +4,7 @@
 // is the single source of truth for emergency contacts. The UI keeps a
 // synchronous in-memory cache (packages/ui trusted-contacts store) for the SOS
 // modal; the app hydrates that cache from here.
-import { supabase } from './client';
+import { supabase, getUserId } from './client';
 
 export type TrustedContact = {
   id: string;
@@ -31,13 +31,13 @@ export async function createTrustedContact(contact: {
   phone: string;
   relationship?: string | null;
 }): Promise<TrustedContact> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Not signed in.');
+  const uid = await getUserId();
+  if (!uid) throw new Error('Not signed in.');
 
   const { data, error } = await supabase
     .from('trusted_contacts')
     .insert({
-      user_id: auth.user.id,
+      user_id: uid,
       name: contact.name,
       phone: contact.phone,
       relationship: contact.relationship ?? null,
@@ -57,11 +57,11 @@ export async function createTrustedContacts(
   contacts: { name: string; phone: string; relationship?: string | null }[],
 ): Promise<TrustedContact[]> {
   if (contacts.length === 0) return [];
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Not signed in.');
+  const uid = await getUserId();
+  if (!uid) throw new Error('Not signed in.');
 
   const rows = contacts.map((c) => ({
-    user_id: auth.user!.id,
+    user_id: uid,
     name: c.name,
     phone: c.phone,
     relationship: c.relationship ?? null,

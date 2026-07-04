@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
 
-import { getRide, supabase, type Ride } from '@shedrives/api';
+import { getRide, supabase, uniqueTopic, type Ride } from '@shedrives/api';
 
 // Watch a ride for a rider-initiated cancellation while the driver is mid-flow
 // (coordinating in chat, or running the trip on the live screen). Without this
@@ -47,8 +47,11 @@ export function useRiderCancelWatch(rideId: string | undefined, onCancelled: () 
     // (e.g. the driver re-opened the ride), then watch for live changes.
     getRide(rideId).then(check).catch(() => {});
 
+    // Unique topic per subscription: chat stays mounted under active-ride and
+    // both run this hook, so a shared `driver-ride-<id>` topic would collide
+    // ("cannot add callbacks after subscribe()"). See uniqueTopic.
     const channel = supabase
-      .channel(`driver-ride-${rideId}`)
+      .channel(uniqueTopic(`driver-ride-${rideId}`))
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'rides', filter: `id=eq.${rideId}` },

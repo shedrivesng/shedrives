@@ -13,6 +13,9 @@ type ToastOptions = {
   tone?: ToastTone;
   // How long the toast stays up before auto-dismissing, in ms.
   duration?: number;
+  // Makes the toast actionable: tapping runs this (then dismisses) instead of
+  // just closing. A chevron is shown to signal it's tappable.
+  onPress?: () => void;
 };
 
 type ToastContextValue = { show: (opts: ToastOptions) => void };
@@ -77,11 +80,19 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             styles.wrap,
             { top: insets.top + Spacing.sm, opacity, transform: [{ translateY }] },
           ]}>
-          <Pressable style={styles.toast} onPress={hide}>
+          <Pressable
+            style={styles.toast}
+            onPress={() => {
+              if (toast.onPress) toast.onPress();
+              hide();
+            }}>
             <Ionicons name={tone.icon} size={20} color={tone.color} />
             <Text style={styles.text} numberOfLines={2}>
               {toast.message}
             </Text>
+            {toast.onPress ? (
+              <Ionicons name="chevron-forward" size={18} color={Colors.mutedText} />
+            ) : null}
           </Pressable>
         </Animated.View>
       ) : null}

@@ -5,7 +5,6 @@ import { router, useFocusEffect, useLocalSearchParams, useNavigation, type Href 
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Linking,
   Pressable,
   Share,
@@ -30,6 +29,7 @@ import {
   listRideTypes,
   listTiersWithDrivers,
   supabase,
+  uniqueTopic,
   updatePickupNotes,
   type Ride,
 } from '@shedrives/api';
@@ -37,8 +37,10 @@ import { PulseMarker } from '@shedrives/ui/components/map/pulse-marker';
 import { RoutePolyline } from '@shedrives/ui/components/map/route-polyline';
 import { CancelConfirmSheet } from '@shedrives/ui/components/shared/cancel-confirm-sheet';
 import { DraggableSheet } from '@shedrives/ui/components/shared/draggable-sheet';
+import { SearchingBar } from '@shedrives/ui/components/shared/searching-bar';
 import { VehicleMarker } from '@shedrives/ui/components/map/vehicle-marker';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
+import { bearingBetween, isValidCoord, metresBetween, regionForCoords } from '@shedrives/ui/lib/map-geo';
 import { Colors, Fonts, Radius, Shadows, Spacing } from '@shedrives/ui/constants/theme';
 
 const PH_REGION = {
@@ -52,9 +54,8 @@ const PH_REGION = {
 const SAFETY_MS = 20000;
 
 // How long we look for a driver before giving up. If no one accepts in this
-// window we cancel the open request and tell the rider to try again. Kept
-// generous so a brief delay (or a live demo) doesn't cancel a valid search.
-const FIND_TIMEOUT_MS = 180000; // 3 minutes
+// window we cancel the open request and tell the rider to try again.
+const FIND_TIMEOUT_MS = 60000; // 1 minute
 
 function formatNaira(amount: number): string {
   return `₦${amount.toLocaleString('en-NG')}`;
@@ -100,8 +101,20 @@ export default function RideTrackingScreen() {
     }, []),
   );
   const [route, setRoute] = useState<LatLng[] | null>(null);
+  // Road-following line from the driver's live position to the pickup, so the
+  // approach leg follows streets instead of cutting a straight diagonal across
+  // the map. Refetched only when the car has moved a meaningful distance.
+  const [approachRoute, setApproachRoute] = useState<LatLng[] | null>(null);
+  const approachFrom = useRef<LatLng | null>(null);
   const mapRef = useRef<MapView>(null);
+  // Only move the camera once the native map has laid out — calling the camera
+  // APIs before that can crash react-native-maps on Android.
+  const [mapReady, setMapReady] = useState(false);
   const live = useLiveLocation();
+  // Heading (compass degrees) of the driver's car, derived from its movement so
+  // the birdseye marker points the way it's actually driving.
+  const [driverHeading, setDriverHeading] = useState(0);
+  const lastDriverPos = useRef<LatLng | null>(null);
 
   // Rider's note to the driver. Seeded once from the ride row so live ride
   // updates (e.g. the driver's moving position) never clobber what they're
@@ -172,38 +185,62 @@ export default function RideTrackingScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route, live?.latitude, live?.longitude, pickupLat, pickupLng, dropoffLat, dropoffLng]);
 
-  // Frame the map: in-progress follows the rider; pre-pickup keeps both the
-  // driver and the pickup in view so the rider watches the car approach.
+  // Point the car marker the way it's driving, and keep a road-following line
+  // from the car to the pickup (refetched only after the car has actually moved
+  // a bit, so we don't hammer the Directions API on every 6s position ping).
   useEffect(() => {
+    if (!driverCoord || inProgress) return;
+    const prev = lastDriverPos.current;
+    if (prev && metresBetween(prev, driverCoord) >= 12) {
+      setDriverHeading(bearingBetween(prev, driverCoord));
+    }
+    lastDriverPos.current = driverCoord;
+
+    if (!pickupCoord) return;
+    const from = approachFrom.current;
+    if (from && metresBetween(from, driverCoord) < 150) return;
+    approachFrom.current = driverCoord;
+    let alive = true;
+    getRoute(driverCoord, pickupCoord).then((pts) => {
+      if (alive && pts) setApproachRoute(pts);
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [driverCoord?.latitude, driverCoord?.longitude, pickupLat, pickupLng, inProgress]);
+
+  // Frame the map. We compute a Region ourselves and animate to it (rather than
+  // the native fitToCoordinates, which crashes on Android with degenerate/near-
+  // identical points or before layout). The route is framed to sit ABOVE the
+  // bottom sheet so the whole trip "compresses to fit" like Bolt does.
+  useEffect(() => {
+    if (!mapReady) return;
+    const fit = (coords: (LatLng | null)[], minDelta?: number) => {
+      const region = regionForCoords(coords, { bottomInsetFraction: 0.42, minDelta });
+      if (region) mapRef.current?.animateToRegion(region, 650);
+    };
+
     if (inProgress) {
-      if (live) {
+      // Follow the rider toward the drop-off at street level.
+      if (isValidCoord(live)) {
         mapRef.current?.animateToRegion(
-          { ...live, latitudeDelta: 0.008, longitudeDelta: 0.008 },
-          700,
+          { ...live, latitudeDelta: 0.01, longitudeDelta: 0.01 },
+          650,
         );
       }
       return;
     }
     if (driverCoord && pickupCoord) {
-      mapRef.current?.fitToCoordinates([driverCoord, pickupCoord], {
-        edgePadding: { top: 90, right: 60, bottom: screenH * 0.45, left: 60 },
-        animated: true,
-      });
+      fit(approachRoute ?? [driverCoord, pickupCoord], 0.008);
     } else if (pickupCoord && dropoffCoord) {
-      // No driver yet (finding) — frame the whole trip so the rider sees the
-      // pickup → drop-off route, not just a dot on the pickup.
-      mapRef.current?.fitToCoordinates(route ?? [pickupCoord, dropoffCoord], {
-        edgePadding: { top: 90, right: 60, bottom: screenH * 0.45, left: 60 },
-        animated: true,
-      });
+      // No driver yet (finding) — frame the whole pickup → drop-off route.
+      fit(route ?? [pickupCoord, dropoffCoord]);
     } else if (pickupCoord) {
-      mapRef.current?.animateToRegion(
-        { ...pickupCoord, latitudeDelta: 0.02, longitudeDelta: 0.02 },
-        700,
-      );
+      fit([pickupCoord], 0.02);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inProgress, live?.latitude, live?.longitude, driverCoord?.latitude, driverCoord?.longitude, pickupLat, pickupLng, dropoffLat, dropoffLng, route]);
+  }, [mapReady, inProgress, live?.latitude, live?.longitude, driverCoord?.latitude, driverCoord?.longitude, pickupLat, pickupLng, dropoffLat, dropoffLng, route, approachRoute]);
 
   // Resolve who accepted (realtime) and keep the rider pinned for the ride's
   // status. Realtime is primary; a slow timer is a safety net.
@@ -233,8 +270,11 @@ export default function RideTrackingScreen() {
       .then((r) => r && apply(r))
       .catch(() => {});
 
+    // Unique topic per subscription so a second ride-tracking instance (e.g.
+    // chat replaced back to tracking while the old one is still torn down at the
+    // status transition) can't collide on a shared `ride-<id>` topic.
     const channel = supabase
-      .channel(`ride-${rideId}`)
+      .channel(uniqueTopic(`ride-${rideId}`))
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'rides', filter: `id=eq.${rideId}` },
@@ -430,13 +470,17 @@ export default function RideTrackingScreen() {
     <View style={styles.root}>
       <StatusBar style="dark" />
 
-      <MapView ref={mapRef} style={StyleSheet.absoluteFillObject} initialRegion={PH_REGION}>
+      <MapView
+        ref={mapRef}
+        style={StyleSheet.absoluteFillObject}
+        initialRegion={PH_REGION}
+        onMapReady={() => setMapReady(true)}>
         {!inProgress && pickupCoord && dropoffCoord ? (
           <RoutePolyline coordinates={route ?? [pickupCoord, dropoffCoord]} />
         ) : null}
         {inProgress && remaining ? <RoutePolyline coordinates={remaining} /> : null}
         {!inProgress && driverCoord && pickupCoord ? (
-          <RoutePolyline coordinates={[driverCoord, pickupCoord]} width={4} />
+          <RoutePolyline coordinates={approachRoute ?? [driverCoord, pickupCoord]} width={4} />
         ) : null}
         {pickupCoord && !inProgress ? (
           <Marker coordinate={pickupCoord} anchor={{ x: 0.5, y: 0.5 }}>
@@ -453,7 +497,8 @@ export default function RideTrackingScreen() {
         {driverCoord && !inProgress ? (
           <VehicleMarker
             coordinate={driverCoord}
-            source={require('@/assets/images/birdseye-rider.webp')}
+            heading={driverHeading}
+            source={require('@/assets/images/birdseye-car.png')}
           />
         ) : null}
         {live && inProgress ? <PulseMarker coordinate={live} /> : null}
@@ -516,9 +561,9 @@ export default function RideTrackingScreen() {
             ) : (
               <>
                 <View style={styles.findingBlock}>
-                  <ActivityIndicator size="small" color={Colors.primary} />
                   <Text style={styles.findingTitle}>Finding your driver</Text>
                 </View>
+                <SearchingBar />
                 <Text style={styles.findingBody}>
                   Connecting you with a nearby verified driver. This usually takes a moment.
                 </Text>

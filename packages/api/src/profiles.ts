@@ -2,7 +2,7 @@
 // sign-up (see the handle_new_user trigger); these functions read and update it.
 // Row-Level Security guarantees a user can only ever touch their OWN row, so we
 // never pass a user id around — `auth.uid()` on the server scopes every query.
-import { supabase } from './client';
+import { supabase, getUserId } from './client';
 import { createTrustedContact } from './contacts';
 
 export type Profile = {
@@ -132,13 +132,14 @@ export async function resolveAccountName(
 
 /** Fetch the signed-in user's profile, or null if not signed in. */
 export async function getMyProfile(): Promise<Profile | null> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return null;
+  // Cached-session id (no auth-server round-trip); RLS still scopes the read.
+  const uid = await getUserId();
+  if (!uid) return null;
 
   const { data, error } = await supabase
     .from('profiles')
     .select('*')
-    .eq('id', auth.user.id)
+    .eq('id', uid)
     .single();
   if (error) throw error;
   return data as Profile;
@@ -146,8 +147,8 @@ export async function getMyProfile(): Promise<Profile | null> {
 
 /** Patch arbitrary columns on the signed-in user's profile. */
 export async function updateMyProfile(patch: Partial<Profile>): Promise<void> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Not signed in.');
+  const uid = await getUserId();
+  if (!uid) throw new Error('Not signed in.');
 
   // `.select()` makes the update return the affected rows. An UPDATE that
   // matches nothing succeeds silently in Postgres, so we check the count and
@@ -155,7 +156,7 @@ export async function updateMyProfile(patch: Partial<Profile>): Promise<void> {
   const { data, error } = await supabase
     .from('profiles')
     .update(patch)
-    .eq('id', auth.user.id)
+    .eq('id', uid)
     .select('id');
   if (error) throw error;
   if (!data || data.length === 0) {

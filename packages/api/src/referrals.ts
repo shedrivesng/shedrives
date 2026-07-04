@@ -2,7 +2,7 @@
 // 0020): a driver shares their code; another driver who signs up with it is
 // linked via profiles.referred_by. We expose the caller's own code + the list
 // of drivers they've referred (with each one's inspector-approval status).
-import { supabase } from './client';
+import { supabase, getUserId } from './client';
 
 export type ReferredDriver = {
   id: string;
@@ -21,13 +21,13 @@ export type MyReferral = {
 
 /** The signed-in driver's own referral code + shareable invite link. */
 export async function getMyReferral(): Promise<MyReferral | null> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Not signed in.');
+  const uid = await getUserId();
+  if (!uid) throw new Error('Not signed in.');
 
   const { data, error } = await supabase
     .from('profiles')
     .select('referral_code')
-    .eq('id', auth.user.id)
+    .eq('id', uid)
     .single();
   if (error) throw error;
 

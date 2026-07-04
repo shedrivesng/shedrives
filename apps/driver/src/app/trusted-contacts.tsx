@@ -163,7 +163,13 @@ export default function TrustedContactsScreen() {
         <EmptyState
           icon="shield-checkmark-outline"
           title="No trusted contacts yet"
-          body="Tap the button below to add someone you trust."
+          body="Add someone you trust to alert if you ever feel unsafe on a ride."
+          actionLabel="Add a contact"
+          actionIcon="add"
+          onAction={() => setModalOpen(true)}
+          secondaryLabel="Import from contacts"
+          // secondaryIcon="people-outline"
+          onSecondary={() => setImportOpen(true)}
         />
       ) : (
         <ScrollView
@@ -180,7 +186,7 @@ export default function TrustedContactsScreen() {
             {contacts.map((contact) => (
               <View key={contact.id} style={styles.row}>
                 <View style={styles.avatar}>
-                  <Ionicons name="person" size={20} color={Colors.primary} />
+                  <Ionicons name="person" size={20} color={Colors.iconMuted} />
                 </View>
                 <View style={styles.rowText}>
                   <Text style={styles.rowName}>{contact.name}</Text>
@@ -200,19 +206,22 @@ export default function TrustedContactsScreen() {
         </ScrollView>
       )}
 
-      <View style={styles.footer}>
-        <OutlineButton
-          label="Import from contacts"
-          fullWidth
-          disabled={atLimit}
-          onPress={() => setImportOpen(true)}
-        />
-        <PrimaryButton
-          label="Add Trusted Contact"
-          onPress={() => setModalOpen(true)}
-          disabled={atLimit}
-        />
-      </View>
+      {/* Only when there's already a list — an empty list has its own CTA. */}
+      {contacts.length > 0 ? (
+        <View style={styles.footer}>
+          <OutlineButton
+            label="Import from contacts"
+            fullWidth
+            disabled={atLimit}
+            onPress={() => setImportOpen(true)}
+          />
+          <PrimaryButton
+            label="Add Trusted Contact"
+            onPress={() => setModalOpen(true)}
+            disabled={atLimit}
+          />
+        </View>
+      ) : null}
 
       <ImportContactsSheet
         visible={importOpen}
@@ -315,7 +324,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: Colors.pillBackground,
+    backgroundColor: Colors.lightGray,
     alignItems: 'center',
     justifyContent: 'center',
   },

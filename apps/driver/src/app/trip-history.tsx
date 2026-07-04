@@ -114,64 +114,69 @@ export default function TripHistoryScreen() {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
+          style={styles.filterScroll}
           contentContainerStyle={styles.filterRow}>
-        <HistoryFilterChip
-          label={range}
-          active={range !== "All time"}
-          onPress={() => {
-            Haptics.selectionAsync();
-            setRange(cycle(RANGES, range));
-          }}
-        />
-        <HistoryFilterChip
-          label={sort}
-          leadingIcon="swap-vertical"
-          active={sort !== "Newest"}
-          onPress={() => {
-            Haptics.selectionAsync();
-            setSort(cycle(SORTS, sort));
-          }}
-        />
-        <HistoryFilterChip
-          label={status === "All" ? "Status" : status}
-          active={status !== "All"}
-          onPress={() => {
-            Haptics.selectionAsync();
-            setStatus(cycle(STATUSES, status));
-          }}
-        />
+          <HistoryFilterChip
+            label={range}
+            active={range !== "All time"}
+            onPress={() => {
+              Haptics.selectionAsync();
+              setRange(cycle(RANGES, range));
+            }}
+          />
+          <HistoryFilterChip
+            label={sort}
+            leadingIcon="swap-vertical"
+            active={sort !== "Newest"}
+            onPress={() => {
+              Haptics.selectionAsync();
+              setSort(cycle(SORTS, sort));
+            }}
+          />
+          <HistoryFilterChip
+            label={status === "All" ? "Status" : status}
+            active={status !== "All"}
+            onPress={() => {
+              Haptics.selectionAsync();
+              setStatus(cycle(STATUSES, status));
+            }}
+          />
         </ScrollView>
       ) : null}
 
-      {loading ? (
-        <View style={styles.centerFill}>
-          <ActivityIndicator size="large" color={Colors.primary} />
-        </View>
-      ) : entries.length === 0 ? (
-        <EmptyState
-          icon="car-outline"
-          title={rides.length === 0 ? "No trips yet" : "No trips match these filters"}
-          body={
-            rides.length === 0
-              ? "Your completed and cancelled rides will show up here."
-              : "Try a wider date range or a different status."
-          }
-        />
-      ) : (
-        <ScrollView
-          contentContainerStyle={styles.listWrap}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
-          }>
-          {entries.map((entry, i) => (
+      {/* One scroll view whose content grows to fill: the empty/loading states
+          centre, while a populated list starts at the top (same pattern as the
+          rider Rides tab). This is what keeps the list from floating to the
+          middle of the screen on Android. */}
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+        }>
+        {loading ? (
+          <View style={styles.centerFill}>
+            <ActivityIndicator size="large" color={Colors.primary} />
+          </View>
+        ) : entries.length === 0 ? (
+          <EmptyState
+            icon="car-outline"
+            title={rides.length === 0 ? "No trips yet" : "No trips match these filters"}
+            body={
+              rides.length === 0
+                ? "Your completed and cancelled rides will show up here."
+                : "Try a wider date range or a different status."
+            }
+          />
+        ) : (
+          entries.map((entry, i) => (
             <Fragment key={entry.id}>
               <TripHistoryItem entry={entry} onPress={() => handleItemPress(entry)} />
               {i < entries.length - 1 ? <View style={styles.divider} /> : null}
             </Fragment>
-          ))}
-        </ScrollView>
-      )}
+          ))
+        )}
+      </ScrollView>
     </View>
   );
 }
@@ -186,13 +191,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  // Keep the horizontal chip strip at its natural height so it never expands to
+  // eat vertical space (which pushed the list down on Android).
+  filterScroll: {
+    flexGrow: 0,
+  },
   filterRow: {
     flexDirection: "row",
+    alignItems: "center",
     gap: Spacing.sm,
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.md,
   },
-  listWrap: {
+  scroll: {
+    flexGrow: 1,
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xxl,
   },

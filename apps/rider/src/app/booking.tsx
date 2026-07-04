@@ -39,6 +39,7 @@ import {
 import { Dropdown } from '@shedrives/ui/components/shared/dropdown';
 import { estimateFare, estimateTripMinutes, haversineKm } from '@/lib/fare';
 import { getCurrentLocation, getRoute, reverseGeocode, type LatLng } from '@/lib/location';
+import { isValidCoord, regionForCoords } from '@shedrives/ui/lib/map-geo';
 import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
 
 // Raw ride tier from the backend (before we price it for the current trip).
@@ -100,6 +101,7 @@ export default function BookingScreen() {
     scheduled?: string;
     windowLabel?: string;
     dayGroup?: string;
+    scheduledFor?: string;
   }>();
 
   const destination = params.destAddress ?? 'Set destination';
@@ -122,6 +124,9 @@ export default function BookingScreen() {
   // can't be fetched, in which case we fall back to a straight line).
   const [route, setRoute] = useState<LatLng[] | null>(null);
   const mapRef = useRef<MapView>(null);
+  // Gate camera moves on the native map having laid out — moving it earlier can
+  // crash react-native-maps on Android.
+  const [mapReady, setMapReady] = useState(false);
   const { height: screenH } = useWindowDimensions();
   // The rider's live position — used to centre the map until we have a drop-off.
   const live = useLiveLocation();
@@ -190,41 +195,36 @@ export default function BookingScreen() {
   }, [pickupCoord?.latitude, pickupCoord?.longitude, dropoffCoord?.latitude, dropoffCoord?.longitude]);
 
   // Frame the map around the trip. Once we have both ends, COMPRESS the view to
-  // fit the whole pickup → drop-off direction (with padding for the bottom sheet)
-  // so the route is always fully on screen instead of spreading off the edges.
-  // Before a drop-off is known, just centre on the rider (nudged above the sheet).
+  // fit the whole pickup → drop-off direction (biased above the bottom sheet) so
+  // the route is always fully on screen instead of spreading off the edges. We
+  // compute the Region ourselves and animate to it rather than calling the
+  // native fitToCoordinates, which crashes on Android with degenerate points or
+  // before the map has laid out. Before a drop-off is known, just centre on the
+  // rider (nudged above the sheet).
   useEffect(() => {
+    if (!mapReady) return;
+    // Fraction of the screen the sheet covers, so the route frames above it.
+    const sheetH = sheetHeight > 0 ? sheetHeight : Math.round(screenH * 0.5);
+    const sheetFraction = Math.min(0.6, sheetH / screenH);
+
     if (pickupCoord && dropoffCoord) {
-      const coords = route ?? [pickupCoord, dropoffCoord];
-      const id = setTimeout(() => {
-        mapRef.current?.fitToCoordinates(coords, {
-          edgePadding: {
-            top: 120,
-            right: 70,
-            bottom: (sheetHeight > 0 ? sheetHeight : Math.round(screenH * 0.5)) + Spacing.lg,
-            left: 70,
-          },
-          animated: true,
-        });
-      }, 300);
-      return () => clearTimeout(id);
+      const region = regionForCoords(route ?? [pickupCoord, dropoffCoord], {
+        bottomInsetFraction: sheetFraction,
+        paddingFactor: 1.4,
+      });
+      if (region) mapRef.current?.animateToRegion(region, 600);
+      return;
     }
     const target = live ?? pickupCoord;
-    if (!target) return;
-    const id = setTimeout(() => {
-      mapRef.current?.animateToRegion(
-        {
-          latitude: target.latitude - 0.0035,
-          longitude: target.longitude,
-          latitudeDelta: 0.012,
-          longitudeDelta: 0.012,
-        },
-        500,
-      );
-    }, 300);
-    return () => clearTimeout(id);
+    if (!isValidCoord(target)) return;
+    const region = regionForCoords([target], {
+      minDelta: 0.012,
+      bottomInsetFraction: sheetFraction,
+    });
+    if (region) mapRef.current?.animateToRegion(region, 500);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    mapReady,
     route,
     live?.latitude,
     live?.longitude,
@@ -295,6 +295,9 @@ export default function BookingScreen() {
           price: selectedRideType.priceNgn,
           windowLabel: windowLabel ?? 'Scheduled',
           dayGroup: params.dayGroup ?? 'Scheduled',
+          scheduledFor: params.scheduledFor ?? null,
+          rideType: selectedRideType.id,
+          ratePerMin: selectedRideType.perMinute,
           distanceKm,
           durationMin: tripMinutes ?? selectedRideType.waitMins,
           pickup,
@@ -380,6 +383,9 @@ export default function BookingScreen() {
         price: selectedRideType.priceNgn,
         windowLabel: payload.windowLabel,
         dayGroup: payload.dayGroup,
+        scheduledFor: payload.scheduledFor,
+        rideType: selectedRideType.id,
+        ratePerMin: selectedRideType.perMinute,
         distanceKm,
         durationMin: tripMinutes ?? selectedRideType.waitMins,
         pickup,
@@ -408,7 +414,11 @@ export default function BookingScreen() {
     <View style={styles.root}>
       <StatusBar style="dark" />
 
-      <MapView ref={mapRef} style={StyleSheet.absoluteFillObject} initialRegion={PH_REGION}>
+      <MapView
+        ref={mapRef}
+        style={StyleSheet.absoluteFillObject}
+        initialRegion={PH_REGION}
+        onMapReady={() => setMapReady(true)}>
         {pickupCoord && dropoffCoord ? (
           <>
             <RoutePolyline coordinates={route ?? [pickupCoord, dropoffCoord]} />

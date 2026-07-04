@@ -82,13 +82,17 @@ export default function PaymentScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    // Only show the full-screen spinner on the very first load. On later filter
+    // changes we keep the current chart on screen while the new range loads, so
+    // switching ranges feels instant instead of blanking to a spinner each tap.
+    setLoading((prev) => (earnings === null ? true : prev));
     loadEarnings().finally(() => {
       if (!cancelled) setLoading(false);
     });
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadEarnings]);
 
   // Arriving from the Home payout nudge (`/payment?add=1`) opens the sheet

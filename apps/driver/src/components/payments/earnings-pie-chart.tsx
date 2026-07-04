@@ -1,3 +1,4 @@
+import { memo, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 
@@ -70,10 +71,12 @@ function describeArc(
   ].join(" ");
 }
 
-export function EarningsPieChart({ data, centerAmount, size = 180 }: Props) {
+function EarningsPieChartBase({ data, centerAmount, size = 180 }: Props) {
   const radius = size / 2 - 10;
   const center = size / 2;
-  const slices = generatePieSlices(data);
+  // Recompute the arcs only when the slice data changes, not on every parent
+  // re-render (e.g. pull-to-refresh spinner state on the earnings screen).
+  const slices = useMemo(() => generatePieSlices(data), [data]);
 
   return (
     <View style={styles.container}>
@@ -114,6 +117,9 @@ export function EarningsPieChart({ data, centerAmount, size = 180 }: Props) {
     </View>
   );
 }
+
+// Memoised so it only re-renders when its props actually change.
+export const EarningsPieChart = memo(EarningsPieChartBase);
 
 const styles = StyleSheet.create({
   container: {

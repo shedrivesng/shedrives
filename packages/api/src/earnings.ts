@@ -50,14 +50,18 @@ function rangeBounds(range: EarningsRange): { start: Date; end: Date } {
 
 /** The signed-in driver's earnings over the given range. */
 export async function getDriverEarnings(range: EarningsRange): Promise<DriverEarnings> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Not signed in.');
+  // getSession() reads the cached session locally; getUser() would add a network
+  // round-trip to the auth server before the earnings query even starts, which
+  // is a noticeable chunk of the "chart loads slow" delay on mobile data.
+  const { data: auth } = await supabase.auth.getSession();
+  const userId = auth.session?.user.id;
+  if (!userId) throw new Error('Not signed in.');
   const { start, end } = rangeBounds(range);
 
   const { data, error } = await supabase
     .from('rides')
     .select('fare, ride_type')
-    .eq('driver_id', auth.user.id)
+    .eq('driver_id', userId)
     .eq('status', 'completed')
     .gte('created_at', start.toISOString())
     .lt('created_at', end.toISOString());

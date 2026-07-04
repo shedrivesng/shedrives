@@ -1,5 +1,5 @@
 // Shared data layer for both apps. Import from '@shedrives/api'.
-export { supabase } from './src/client';
+export { supabase, uniqueTopic, getUserId } from './src/client';
 export {
   startPhoneSignUp,
   startPhoneLogin,
@@ -123,6 +123,7 @@ export {
 export {
   listScheduledRides,
   listAllScheduledRides,
+  getMyUpcomingScheduledRide,
   createScheduledRide,
   claimScheduledRide,
   deleteScheduledRide,

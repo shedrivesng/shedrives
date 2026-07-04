@@ -2,14 +2,16 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { completeRide, getRide, type Ride } from '@shedrives/api';
 import { MapBackground } from '@shedrives/ui/components/map/map-background';
 import { RoutePolyline } from '@shedrives/ui/components/map/route-polyline';
+import { VehicleMarker } from '@shedrives/ui/components/map/vehicle-marker';
 import { useToast } from '@shedrives/ui/components/shared/toast';
+import { bearingBetween, metresBetween } from '@shedrives/ui/lib/map-geo';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
 import { EndRideModal } from '@/components/rides/end-ride-modal';
@@ -92,6 +94,17 @@ export default function ActiveRideScreen() {
   // until the first fix arrives); the map follows it.
   const carCoord = live ?? pickupCoord;
 
+  // Point the car the way it's actually driving: bearing between successive GPS
+  // fixes (only once it has moved enough to be a real direction, not jitter).
+  const [heading, setHeading] = useState(0);
+  const lastPos = useRef<LatLng | null>(null);
+  useEffect(() => {
+    if (!live) return;
+    const prev = lastPos.current;
+    if (prev && metresBetween(prev, live) >= 12) setHeading(bearingBetween(prev, live));
+    lastPos.current = live;
+  }, [live?.latitude, live?.longitude]);
+
   // Trim the route to the part still ahead of the driver so the pink line closes
   // up as they actually drive - based on real position, not an elapsed timer.
   const remaining = useMemo<LatLng[] | null>(() => {
@@ -135,16 +148,18 @@ export default function ActiveRideScreen() {
 
       <MapBackground centerOn={carCoord} follow>
         {remaining ? <RoutePolyline coordinates={remaining} /> : null}
+        {/* The car is a real map marker (not a screen overlay) so it stays glued
+            to its GPS position when the driver pans the map, and rotates to face
+            the direction of travel. */}
+        {carCoord ? (
+          <VehicleMarker
+            coordinate={carCoord}
+            heading={heading}
+            size={56}
+            source={require('@/assets/images/birdseye-car.png')}
+          />
+        ) : null}
       </MapBackground>
-
-      {/* Vehicle marker pinned to the centre of the map */}
-      <View style={styles.markerLayer} pointerEvents="none">
-        <Image
-          source={require('@/assets/images/birdseye-driver.webp')}
-          style={styles.carImage}
-          resizeMode="contain"
-        />
-      </View>
 
       <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.topOverlay}>
         <View style={styles.topRow} pointerEvents="box-none">
@@ -196,15 +211,6 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: Colors.white,
-  },
-  markerLayer: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  carImage: {
-    width: 56,
-    height: 56,
   },
   topOverlay: {
     position: 'absolute',

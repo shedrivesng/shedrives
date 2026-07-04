@@ -1,6 +1,6 @@
 // Rider feedback: star ratings (after a ride) and complaints (from "Get help").
 // Both live in `reviews`. RLS scopes to the signed-in rider.
-import { supabase } from './client';
+import { supabase, getUserId } from './client';
 
 /** Submit a 1–5 star rating for a completed ride. */
 export async function createRating(input: {
@@ -9,11 +9,11 @@ export async function createRating(input: {
   rating: number;
   message?: string | null;
 }): Promise<void> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Not signed in.');
+  const uid = await getUserId();
+  if (!uid) throw new Error('Not signed in.');
 
   const { error } = await supabase.from('reviews').insert({
-    rider_id: auth.user.id,
+    rider_id: uid,
     driver_id: input.driverId ?? null,
     ride_id: input.rideId ?? null,
     kind: 'rating',
@@ -29,11 +29,11 @@ export async function createComplaint(input: {
   driverId?: string | null;
   message: string;
 }): Promise<void> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Not signed in.');
+  const uid = await getUserId();
+  if (!uid) throw new Error('Not signed in.');
 
   const { error } = await supabase.from('reviews').insert({
-    rider_id: auth.user.id,
+    rider_id: uid,
     driver_id: input.driverId ?? null,
     ride_id: input.rideId ?? null,
     kind: 'complaint',
@@ -80,13 +80,13 @@ export type DriverRatingSummary = {
  * identities aren't exposed here — the screen shows ratings anonymously.
  */
 export async function getDriverRatingSummary(): Promise<DriverRatingSummary> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Not signed in.');
+  const uid = await getUserId();
+  if (!uid) throw new Error('Not signed in.');
 
   const { data, error } = await supabase
     .from('reviews')
     .select('id, rating, message, created_at')
-    .eq('driver_id', auth.user.id)
+    .eq('driver_id', uid)
     .eq('kind', 'rating')
     .not('rating', 'is', null)
     .order('created_at', { ascending: false });

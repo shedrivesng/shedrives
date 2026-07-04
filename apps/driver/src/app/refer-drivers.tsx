@@ -155,9 +155,12 @@ export default function ReferDriversScreen() {
               <View style={[styles.fill, { width: `${progress * 100}%` }]} />
             </View>
             {bonus?.status === 'paid' ? (
-              <Text style={[styles.progressHint, styles.bonusPaid]}>
-                🎉 Your {formatNaira(bonus.amount)} bonus has been paid out.
-              </Text>
+              <View style={styles.bonusPaidRow}>
+                <Ionicons name="checkmark-circle" size={15} color={Colors.success} />
+                <Text style={[styles.progressHint, styles.bonusPaid]}>
+                  Your {formatNaira(bonus.amount)} bonus has been paid out.
+                </Text>
+              </View>
             ) : bonus ? (
               <Text style={[styles.progressHint, styles.bonusEarned]}>
                 Bonus claimed - SheDrives will pay {formatNaira(bonus.amount)} to your payout account
@@ -357,6 +360,11 @@ const styles = StyleSheet.create({
   bonusEarned: {
     fontFamily: Fonts.semiBold,
     color: Colors.primary,
+  },
+  bonusPaidRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
   },
   bonusPaid: {
     fontFamily: Fonts.semiBold,

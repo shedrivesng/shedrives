@@ -1,7 +1,7 @@
 // Saved places CRUD. RLS scopes every query to the signed-in user, so we never
 // pass a user id — `auth.uid()` does the filtering server-side. The `icon` shown
 // in the UI is derived from the label on the client; it isn't stored.
-import { supabase } from './client';
+import { supabase, getUserId } from './client';
 
 export type SavedPlace = {
   id: string;
@@ -31,13 +31,13 @@ export type NewSavedPlace = {
 
 /** Add a place and return the created row. user_id is set from the session. */
 export async function createSavedPlace(place: NewSavedPlace): Promise<SavedPlace> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Not signed in.');
+  const uid = await getUserId();
+  if (!uid) throw new Error('Not signed in.');
 
   const { data, error } = await supabase
     .from('saved_places')
     .insert({
-      user_id: auth.user.id,
+      user_id: uid,
       label: place.label,
       address: place.address,
       latitude: place.latitude ?? null,

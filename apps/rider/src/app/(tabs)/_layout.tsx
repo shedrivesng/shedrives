@@ -5,11 +5,16 @@ import { StyleSheet } from 'react-native';
 import { listTrustedContacts, sendSosAlert } from '@shedrives/api';
 import { BiometricGate } from '@/components/biometric-gate';
 import { TabBarIcon } from '@/components/home/tab-bar-icon';
+import { useScheduledRideConfirmedWatch } from '@/lib/use-scheduled-ride-confirmed-watch';
 import { Colors, Fonts } from '@shedrives/ui/constants/theme';
 import { setSosSender } from '@shedrives/ui/lib/sos-sender';
 import { setTrustedContacts } from '@shedrives/ui/lib/trusted-contacts';
 
 export default function TabsLayout() {
+  // App-wide: alert (tappable → Scheduled Rides) when a driver confirms one of
+  // the rider's scheduled bookings.
+  useScheduledRideConfirmedWatch();
+
   // Hydrate the trusted-contacts cache once the user is in the app shell, so the
   // SOS modal (which reads it synchronously) has the latest data.
   useEffect(() => {

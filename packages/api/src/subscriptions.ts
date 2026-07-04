@@ -7,7 +7,7 @@
 //      and activates the sub (a Paystack webhook does the same as a backstop).
 // The backend stays the single source of truth for active/inactive (the
 // referral bonus reads profiles.subscription_status, kept in sync server-side).
-import { supabase } from './client';
+import { supabase, getUserId } from './client';
 
 // A non-2xx edge-function response makes supabase-js throw a FunctionsHttpError
 // whose `message` is generic ("...non-2xx status code"). The real reason lives in
@@ -114,13 +114,13 @@ export async function getDriverEntitlement(): Promise<DriverEntitlement> {
 
 /** The signed-in driver's current subscription, or null if they've never subscribed. */
 export async function getMySubscription(): Promise<DriverSubscription | null> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return null;
+  const uid = await getUserId();
+  if (!uid) return null;
 
   const { data, error } = await supabase
     .from('driver_subscriptions')
     .select('*')
-    .eq('driver_id', auth.user.id)
+    .eq('driver_id', uid)
     .maybeSingle();
   if (error) throw error;
   return data ? mapSubscription(data as SubscriptionRow) : null;
@@ -186,13 +186,13 @@ export type SavedCard = {
  * Paystack's reusable token plus these display fields.
  */
 export async function getSavedCard(): Promise<SavedCard | null> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return null;
+  const uid = await getUserId();
+  if (!uid) return null;
 
   const { data, error } = await supabase
     .from('driver_subscriptions')
     .select('card_last4, card_brand, card_exp, paystack_authorization_code')
-    .eq('driver_id', auth.user.id)
+    .eq('driver_id', uid)
     .maybeSingle();
   if (error) throw error;
   if (!data || !data.paystack_authorization_code || !data.card_last4) return null;
@@ -214,15 +214,15 @@ export type PaymentInstrument =
   | { type: 'direct_debit'; accountLast4: string; bank: string; status: MandateStatus };
 
 export async function getPaymentInstrument(): Promise<PaymentInstrument | null> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return null;
+  const uid = await getUserId();
+  if (!uid) return null;
 
   const { data, error } = await supabase
     .from('driver_subscriptions')
     .select(
       'payment_method, mandate_status, paystack_authorization_code, card_last4, card_brand, card_exp, dd_account_last4, dd_bank'
     )
-    .eq('driver_id', auth.user.id)
+    .eq('driver_id', uid)
     .maybeSingle();
   if (error) throw error;
   if (!data || !data.paystack_authorization_code) return null;

@@ -12,7 +12,7 @@ import {
   uploadDriverDocsToCloudinary,
   type DriverDocUpload,
 } from './cloudinary';
-import { supabase } from './client';
+import { supabase, getUserId } from './client';
 import { updateMyProfile } from './profiles';
 
 /** One file ready to upload. */
@@ -42,9 +42,8 @@ export type DriverKycInput = {
 };
 
 export async function saveDriverKyc(input: DriverKycInput): Promise<void> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Not signed in.');
-  const userId = auth.user.id;
+  const userId = await getUserId();
+  if (!userId) throw new Error('Not signed in.');
 
   // Build the full slot list. Multi-file docs are indexed so a re-save overwrites
   // the same slots (Cloudinary upload uses overwrite=true on a stable public_id).

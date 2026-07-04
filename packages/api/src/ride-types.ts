@@ -1,6 +1,6 @@
 // The catalog of ride tiers (SheGo, SheComfort, SheElite) shown in the booking
 // and schedule flows. Read-only for clients; seeded via migration 0008.
-import { supabase } from './client';
+import { supabase, getUserId } from './client';
 
 export type RideType = {
   id: string;
@@ -54,13 +54,13 @@ export async function listTiersWithDrivers(): Promise<string[]> {
  * row in a single query.
  */
 export async function getMyRideType(): Promise<RideType | null> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return null;
+  const uid = await getUserId();
+  if (!uid) return null;
 
   const { data, error } = await supabase
     .from('profiles')
     .select('ride_type:ride_types(*)')
-    .eq('id', auth.user.id)
+    .eq('id', uid)
     .single();
   if (error) throw error;
 

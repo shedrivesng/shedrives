@@ -26,6 +26,7 @@ import {
   subscribeToMessages,
   subscribeToPresence,
   supabase,
+  uniqueTopic,
   type ChatMessage,
   type Ride,
 } from '@shedrives/api';
@@ -77,7 +78,7 @@ export default function ChatScreen() {
     // The rider can edit their pickup note after the driver opens this chat —
     // keep it live.
     const channel = supabase
-      .channel(`driver-chat-ride-${id}`)
+      .channel(uniqueTopic(`driver-chat-ride-${id}`))
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'rides', filter: `id=eq.${id}` },

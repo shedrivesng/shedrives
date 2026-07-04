@@ -1,6 +1,7 @@
 import { Polyline } from 'react-native-maps';
 
 import { Colors } from '../../constants/theme';
+import { sanitizeCoords } from '../../lib/map-geo';
 
 type Coord = { latitude: number; longitude: number };
 
@@ -22,11 +23,14 @@ export function RoutePolyline({
   color = Colors.primary,
   casingColor = 'rgba(255,255,255,0.95)',
 }: Props) {
-  if (!coordinates || coordinates.length < 2) return null;
+  // Drop any NaN/null/(0,0) points before they reach the native map — a single
+  // bad coordinate in the array crashes react-native-maps on Android.
+  const pts = sanitizeCoords(coordinates);
+  if (pts.length < 2) return null;
   return (
     <>
       <Polyline
-        coordinates={coordinates}
+        coordinates={pts}
         strokeColor={casingColor}
         strokeWidth={width + 4}
         lineCap="round"
@@ -34,7 +38,7 @@ export function RoutePolyline({
         zIndex={1}
       />
       <Polyline
-        coordinates={coordinates}
+        coordinates={pts}
         strokeColor={color}
         strokeWidth={width}
         lineCap="round"
