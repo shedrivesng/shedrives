@@ -26,7 +26,7 @@ const ANCHOR_Y = (BUBBLE_H + STEM_H + HALO / 2) / TOTAL_H;
 // "your car can be HERE in 9 minutes".
 export function EtaPin({ coordinate, minutes }: Props) {
   return (
-    <StaticMarker coordinate={coordinate} anchor={{ x: 0.5, y: ANCHOR_Y }}>
+    <StaticMarker coordinate={coordinate} anchor={{ x: 0.5, y: ANCHOR_Y }} redrawKey={minutes}>
       <View style={styles.wrap}>
         <View style={styles.bubble}>
           <Text style={styles.minutes}>{minutes}</Text>

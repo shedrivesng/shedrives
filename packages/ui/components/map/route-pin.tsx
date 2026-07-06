@@ -24,7 +24,11 @@ type Props = {
 export function RoutePin({ coordinate, tone, label, value, onPress }: Props) {
   const isPickup = tone === 'pickup';
   return (
-    <StaticMarker coordinate={coordinate} anchor={{ x: 0.5, y: 1 }} onPress={onPress}>
+    <StaticMarker
+      coordinate={coordinate}
+      anchor={{ x: 0.5, y: 1 }}
+      onPress={onPress}
+      redrawKey={`${tone}|${label}|${value ?? ''}`}>
       <View style={styles.wrap}>
         <View style={[styles.pill, isPickup ? styles.pillPickup : styles.pillDropoff]}>
           <Text style={styles.label}>{label}</Text>
