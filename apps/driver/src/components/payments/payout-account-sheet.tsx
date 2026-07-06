@@ -392,7 +392,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
-    maxHeight: "85%",
+    height: "85%",
     paddingTop: Spacing.md,
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xl,

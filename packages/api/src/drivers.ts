@@ -68,6 +68,7 @@ export async function assignDemoDriver(rideId: string): Promise<Ride | null> {
       driver_id: demo.id,
       driver_name: demo.name,
       car_model: carModel,
+      car_plate: demo.vehicle?.plate ?? null,
       status: 'accepted',
     })
     .eq('id', rideId)

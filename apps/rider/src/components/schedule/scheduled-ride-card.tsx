@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import MapView, { Marker, Polyline } from 'react-native-maps';
+import MapView, { Polyline } from 'react-native-maps';
 
+import { MAP_PROVIDER } from '@shedrives/ui/components/map/map-provider';
+import { StaticMarker } from '@shedrives/ui/components/map/static-marker';
 import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
 import { Colors, Fonts, Radius, Shadows, Spacing } from '@shedrives/ui/constants/theme';
 
@@ -50,6 +52,7 @@ export function ScheduledRideCard({ ride, onPress }: Props) {
         {/* Map preview - non-interactive so the whole card stays tappable */}
         <View style={styles.mapWrap} pointerEvents="none">
           <MapView
+            provider={MAP_PROVIDER}
             style={StyleSheet.absoluteFillObject}
             initialRegion={regionForRide(ride)}
             scrollEnabled={false}
@@ -57,16 +60,16 @@ export function ScheduledRideCard({ ride, onPress }: Props) {
             rotateEnabled={false}
             pitchEnabled={false}
             pointerEvents="none">
-            <Marker coordinate={ride.pickupCoord}>
+            <StaticMarker coordinate={ride.pickupCoord}>
               <View style={styles.pickupMarker}>
                 <View style={styles.pickupMarkerInner} />
               </View>
-            </Marker>
-            <Marker coordinate={ride.dropoffCoord}>
+            </StaticMarker>
+            <StaticMarker coordinate={ride.dropoffCoord}>
               <View style={styles.dropMarker}>
                 <Ionicons name="location" size={12} color={Colors.white} />
               </View>
-            </Marker>
+            </StaticMarker>
             <Polyline
               coordinates={[ride.pickupCoord, ride.dropoffCoord]}
               strokeColor={Colors.primary}

@@ -6,13 +6,16 @@ import { Colors } from '../../constants/theme';
 type Props = {
   // Height of the bar. Defaults to a slim 6pt track.
   height?: number;
+  // When true the sweep stops and the bar fills solid — the "driver found"
+  // completion beat before the ride sheet takes over.
+  fill?: boolean;
 };
 
 // An indeterminate progress bar: a coloured segment that sweeps across a track
 // on a loop. Reads as active "we're working on it" motion — a friendlier signal
 // than a spinner while we look for a driver. Purely animated (no real progress),
 // runs on the native driver so it stays smooth.
-export function SearchingBar({ height = 6 }: Props) {
+export function SearchingBar({ height = 6, fill = false }: Props) {
   const [trackW, setTrackW] = useState(0);
   const x = useRef(new Animated.Value(0)).current;
 
@@ -20,7 +23,7 @@ export function SearchingBar({ height = 6 }: Props) {
   const segW = Math.max(40, Math.round(trackW * 0.4));
 
   useEffect(() => {
-    if (trackW === 0) return;
+    if (trackW === 0 || fill) return;
     x.setValue(0);
     const anim = Animated.loop(
       Animated.timing(x, {
@@ -32,7 +35,7 @@ export function SearchingBar({ height = 6 }: Props) {
     );
     anim.start();
     return () => anim.stop();
-  }, [trackW, x]);
+  }, [trackW, x, fill]);
 
   const translateX = x.interpolate({
     inputRange: [0, 1],
@@ -46,7 +49,9 @@ export function SearchingBar({ height = 6 }: Props) {
     <View
       onLayout={onLayout}
       style={[styles.track, { height, borderRadius: height / 2 }]}>
-      {trackW > 0 ? (
+      {trackW > 0 && fill ? (
+        <View style={[styles.segment, { width: trackW, borderRadius: height / 2 }]} />
+      ) : trackW > 0 ? (
         <Animated.View
           style={[
             styles.segment,

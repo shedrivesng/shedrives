@@ -1,9 +1,7 @@
-import { memo, useMemo } from "react";
-import { StyleSheet, View } from "react-native";
-import Svg, { Circle, Path } from "react-native-svg";
+import { memo } from "react";
+import { StyleSheet, Text, View } from "react-native";
 
 import { Colors, Fonts } from "@shedrives/ui/constants/theme";
-import { Text } from "react-native";
 
 export type ChartData = {
   label: string;
@@ -13,140 +11,93 @@ export type ChartData = {
 
 type Props = {
   data: ChartData[];
-  centerAmount: string;
+  // Kept for call-site compatibility (previously the donut's centre / diameter);
+  // this pure-View breakdown doesn't need them.
+  centerAmount?: string;
   size?: number;
 };
 
-interface PieSlice {
-  startAngle: number;
-  endAngle: number;
-  color: string;
-  label: string;
-  value: number;
+function formatNaira(amount: number): string {
+  return `₦${amount.toLocaleString("en-NG", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
-function generatePieSlices(data: ChartData[]): PieSlice[] {
-  const total = data.reduce((sum, item) => sum + item.value, 0);
-  let currentAngle = -Math.PI / 2; // Start from the top
-  const slices: PieSlice[] = [];
-
-  data.forEach((item) => {
-    const sliceAngle = (item.value / total) * 2 * Math.PI;
-    slices.push({
-      startAngle: currentAngle,
-      endAngle: currentAngle + sliceAngle,
-      color: item.color,
-      label: item.label,
-      value: item.value,
-    });
-    currentAngle += sliceAngle;
-  });
-
-  return slices;
-}
-
-function polarToCartesian(angle: number, radius: number) {
-  return {
-    x: radius * Math.cos(angle),
-    y: radius * Math.sin(angle),
-  };
-}
-
-function describeArc(
-  centerX: number,
-  centerY: number,
-  radius: number,
-  startAngle: number,
-  endAngle: number,
-): string {
-  const start = polarToCartesian(startAngle, radius);
-  const end = polarToCartesian(endAngle, radius);
-  const largeArc = endAngle - startAngle > Math.PI ? 1 : 0;
-
-  return [
-    `M ${centerX} ${centerY}`,
-    `L ${centerX + start.x} ${centerY + start.y}`,
-    `A ${radius} ${radius} 0 ${largeArc} 1 ${centerX + end.x} ${centerY + end.y}`,
-    "Z",
-  ].join(" ");
-}
-
-function EarningsPieChartBase({ data, centerAmount, size = 180 }: Props) {
-  const radius = size / 2 - 10;
-  const center = size / 2;
-  // Recompute the arcs only when the slice data changes, not on every parent
-  // re-render (e.g. pull-to-refresh spinner state on the earnings screen).
-  const slices = useMemo(() => generatePieSlices(data), [data]);
+// Earnings-by-ride-type breakdown. Rendered with plain Views (no SVG) so it
+// draws identically on iOS and Android — the previous SVG donut relied on arc
+// <Path>s, and a single ride type produced a degenerate 360° arc that Android's
+// renderer drew as nothing, leaving the chart blank. A proportion bar handles a
+// single 100% segment cleanly and reads as a modern earnings breakdown.
+function EarningsBreakdownBase({ data }: Props) {
+  // Guard against a zero total so the flex weights and percentages stay finite.
+  const total = data.reduce((sum, item) => sum + item.value, 0) || 1;
 
   return (
     <View style={styles.container}>
-      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        {slices.map((slice, idx) => (
-          <Path
+      {/* Proportion bar: each segment's width is its share of the total. */}
+      <View style={styles.bar}>
+        {data.map((item, idx) => (
+          <View
             key={idx}
-            d={describeArc(
-              center,
-              center,
-              radius,
-              slice.startAngle,
-              slice.endAngle,
-            )}
-            fill={slice.color}
-            strokeWidth={0}
+            style={{ flex: Math.max(item.value, 0), backgroundColor: item.color }}
           />
         ))}
-
-        {/* Center circle for donut effect */}
-        <Circle cx={center} cy={center} r={radius * 0.55} fill={Colors.white} />
-      </Svg>
-
-      {/* Center text overlay */}
-      <View style={styles.centerContent}>
-        <Text style={styles.centerAmount}>{centerAmount}</Text>
       </View>
 
-      {/* Legend */}
+      {/* Legend: colour • label on the left, amount + share on the right. */}
       <View style={styles.legend}>
-        {data.map((item, idx) => (
-          <View key={idx} style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: item.color }]} />
-            <Text style={styles.legendLabel}>{item.label}</Text>
-          </View>
-        ))}
+        {data.map((item, idx) => {
+          const pct = Math.round((item.value / total) * 100);
+          return (
+            <View key={idx} style={styles.legendItem}>
+              <View style={styles.legendLeft}>
+                <View style={[styles.legendDot, { backgroundColor: item.color }]} />
+                <Text style={styles.legendLabel} numberOfLines={1}>
+                  {item.label}
+                </Text>
+              </View>
+              <View style={styles.legendRight}>
+                <Text style={styles.legendAmount}>{formatNaira(item.value)}</Text>
+                <Text style={styles.legendPct}>{pct}%</Text>
+              </View>
+            </View>
+          );
+        })}
       </View>
     </View>
   );
 }
 
 // Memoised so it only re-renders when its props actually change.
-export const EarningsPieChart = memo(EarningsPieChartBase);
+export const EarningsPieChart = memo(EarningsBreakdownBase);
 
 const styles = StyleSheet.create({
   container: {
-    alignItems: "center",
-    gap: 24,
+    gap: 20,
   },
-  centerContent: {
-    position: "absolute",
-    width: 180,
-    height: 180,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  centerAmount: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 24,
-    color: Colors.black,
-    textAlign: "center",
+  bar: {
+    flexDirection: "row",
+    height: 14,
+    borderRadius: 7,
+    overflow: "hidden",
+    backgroundColor: Colors.lightGray,
   },
   legend: {
-    width: "100%",
-    gap: 12,
+    gap: 14,
   },
   legendItem: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  legendLeft: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
+    minWidth: 0,
   },
   legendDot: {
     width: 12,
@@ -154,8 +105,26 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   legendLabel: {
+    flexShrink: 1,
     fontFamily: Fonts.medium,
-    fontSize: 13,
+    fontSize: 14,
     color: Colors.black,
+  },
+  legendRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  legendAmount: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 14,
+    color: Colors.black,
+  },
+  legendPct: {
+    fontFamily: Fonts.medium,
+    fontSize: 12,
+    color: Colors.mutedText,
+    minWidth: 34,
+    textAlign: "right",
   },
 });

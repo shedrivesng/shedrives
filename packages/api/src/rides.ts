@@ -42,6 +42,8 @@ export type Ride = {
   driver_account_number: string | null;
   driver_account_name: string | null;
   car_model: string | null;
+  // Plate number, snapshotted at accept time so the rider can identify the car.
+  car_plate: string | null;
   cancel_reason: string | null;
   // Driver's live position, refreshed by the driver app while the ride is active
   // so the rider can watch the car approach (and see a real distance/ETA).
@@ -165,7 +167,7 @@ export async function acceptRide(id: string): Promise<Ride> {
       .single(),
     supabase
       .from('vehicles')
-      .select('manufacturer, model, color')
+      .select('manufacturer, model, color, plate')
       .eq('driver_id', uid)
       .maybeSingle(),
   ]);
@@ -185,6 +187,7 @@ export async function acceptRide(id: string): Promise<Ride> {
       driver_account_number: prof?.payout_account_number ?? null,
       driver_account_name: prof?.payout_account_name ?? null,
       car_model: carModel,
+      car_plate: veh?.plate ?? null,
     })
     .eq('id', id)
     .eq('status', 'requested')
@@ -229,6 +232,31 @@ export async function updateDriverLocation(
     })
     .eq('id', id);
   if (error) throw error;
+}
+
+/**
+ * Rider moves the pickup point while the request is still open. The WHERE
+ * guards the status so an edit can never land after a driver has accepted and
+ * is already navigating to the old pickup. Returns the updated row, or null if
+ * the ride was no longer editable (just accepted / cancelled).
+ */
+export async function updateRidePickup(
+  id: string,
+  input: { pickup: string; latitude: number | null; longitude: number | null },
+): Promise<Ride | null> {
+  const { data, error } = await supabase
+    .from('rides')
+    .update({
+      pickup: input.pickup,
+      pickup_lat: input.latitude,
+      pickup_lng: input.longitude,
+    })
+    .eq('id', id)
+    .eq('status', 'requested')
+    .select('*')
+    .maybeSingle();
+  if (error) throw error;
+  return (data as Ride) ?? null;
 }
 
 /** Rider sets/updates the pickup note shown to the driver. Empty string clears it. */

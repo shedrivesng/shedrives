@@ -76,6 +76,7 @@ export {
   markArrived,
   startRide,
   updateDriverLocation,
+  updateRidePickup,
   updatePickupNotes,
   completeRide,
   cancelRide,

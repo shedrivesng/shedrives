@@ -8,7 +8,10 @@
     "scheme": "shedrivesdriver",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "ng.shedrives.driver"
+      "bundleIdentifier": "ng.shedrives.driver",
+      "config": {
+        "googleMapsApiKey": "AIzaSyCCBJI8vL1Gp_KypQyW9E7yL1tZ5S78XxU"
+      }
     },
     "android": {
       "adaptiveIcon": {

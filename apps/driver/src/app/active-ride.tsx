@@ -3,11 +3,12 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { completeRide, getRide, type Ride } from '@shedrives/api';
 import { MapBackground } from '@shedrives/ui/components/map/map-background';
+import { RoutePin } from '@shedrives/ui/components/map/route-pin';
 import { RoutePolyline } from '@shedrives/ui/components/map/route-polyline';
 import { VehicleMarker } from '@shedrives/ui/components/map/vehicle-marker';
 import { useToast } from '@shedrives/ui/components/shared/toast';
@@ -29,6 +30,12 @@ export default function ActiveRideScreen() {
   // Road-following route for the in-progress map. Null until it loads (or if the
   // Directions lookup fails) - we fall back to a straight pickup->drop-off line.
   const [route, setRoute] = useState<LatLng[] | null>(null);
+  // Whether the route lookup has finished (success OR failure) - used to hold the
+  // opening loader until the directions are ready to draw.
+  const [routeLoaded, setRouteLoaded] = useState(false);
+  // Safety valve: reveal the map even if the GPS fix is slow/denied, so the
+  // loader can never hang forever.
+  const [revealTimedOut, setRevealTimedOut] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [ending, setEnding] = useState(false);
 
@@ -52,12 +59,14 @@ export default function ActiveRideScreen() {
   // trip map shows the directions to the drop-off (like the rider's map).
   useEffect(() => {
     const r = ride;
+    if (r == null) return; // wait for the ride details first
     if (
-      r?.pickup_lat == null ||
-      r?.pickup_lng == null ||
-      r?.dropoff_lat == null ||
-      r?.dropoff_lng == null
+      r.pickup_lat == null ||
+      r.pickup_lng == null ||
+      r.dropoff_lat == null ||
+      r.dropoff_lng == null
     ) {
+      setRouteLoaded(true); // no coords to route - don't hold the loader
       return;
     }
     let active = true;
@@ -65,12 +74,25 @@ export default function ActiveRideScreen() {
       { latitude: r.pickup_lat, longitude: r.pickup_lng },
       { latitude: r.dropoff_lat, longitude: r.dropoff_lng },
     ).then((pts) => {
-      if (active) setRoute(pts);
+      if (active) {
+        setRoute(pts);
+        setRouteLoaded(true);
+      }
     });
     return () => {
       active = false;
     };
   }, [ride?.pickup_lat, ride?.pickup_lng, ride?.dropoff_lat, ride?.dropoff_lng]);
+
+  // Hold a loader over the trip screen until everything it needs is on-screen at
+  // once: the ride details, the road route, and a first GPS fix. The map still
+  // mounts underneath the loader, so the car marker and directions finish drawing
+  // behind it and are already there the moment the loader lifts - no pop-in.
+  useEffect(() => {
+    const t = setTimeout(() => setRevealTimedOut(true), 6000);
+    return () => clearTimeout(t);
+  }, []);
+  const ready = !!ride && routeLoaded && (!!live || revealTimedOut);
 
   // If the rider cancels mid-trip, drop the driver back to home with a heads-up.
   useRiderCancelWatch(
@@ -148,14 +170,16 @@ export default function ActiveRideScreen() {
 
       <MapBackground centerOn={carCoord} follow>
         {remaining ? <RoutePolyline coordinates={remaining} /> : null}
+        {dropCoord ? <RoutePin coordinate={dropCoord} tone="dropoff" label="Drop-off" /> : null}
         {/* The car is a real map marker (not a screen overlay) so it stays glued
             to its GPS position when the driver pans the map, and rotates to face
-            the direction of travel. */}
+            the direction of travel. The "In ride" pill floats above it. */}
         {carCoord ? (
           <VehicleMarker
             coordinate={carCoord}
             heading={heading}
             size={56}
+            label="In ride"
             source={require('@/assets/images/birdseye-car.png')}
           />
         ) : null}
@@ -203,6 +227,15 @@ export default function ActiveRideScreen() {
         onClose={() => setConfirmOpen(false)}
         onEnd={confirmEndRide}
       />
+
+      {/* Opening loader: sits over the map (which is mounting underneath) until
+          the ride, route and first GPS fix are all ready. */}
+      {!ready ? (
+        <View style={styles.loaderOverlay}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+          <Text style={styles.loaderText}>Starting your trip…</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -323,5 +356,18 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.semiBold,
     fontSize: 14,
     color: Colors.black,
+  },
+  loaderOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.md,
+    zIndex: 10,
+  },
+  loaderText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 15,
+    color: Colors.mutedText,
   },
 });

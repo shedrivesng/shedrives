@@ -1,6 +1,5 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, Platform, StyleSheet, View } from 'react-native';
 import { Marker } from 'react-native-maps';
 
 import { Colors } from '../../constants/theme';
@@ -13,15 +12,20 @@ type Props = {
   variant?: 'pin' | 'car';
 };
 
-// A map marker with a softly pulsing halo. Used for the rider's live location
-// and for a moving car. Re-renders smoothly as `coordinate` updates.
-export function PulseMarker({ coordinate, variant = 'pin' }: Props) {
+const IS_IOS = Platform.OS === 'ios';
+
+// A map marker for a live location: a soft halo behind a solid dot. Re-renders
+// smoothly as `coordinate` updates.
+//
+// Android draws a custom marker by snapshotting its view into a bitmap, which a
+// JS transform animation can't play inside — worse, snapshotting a mid-animation
+// scaled view makes the rounded halo capture as a hard SQUARE. So we animate the
+// pulse only on iOS; on Android the halo is a clean static ring. tracksViewChanges
+// is kept on briefly (re-armed whenever the marker moves) so the dot is captured,
+// then switched off for performance.
+export function PulseMarker({ coordinate }: Props) {
   const pulse = useRef(new Animated.Value(0)).current;
 
-  // Android renders a custom marker by snapshotting its view to a bitmap. With
-  // tracksViewChanges=false from the first render it captures an EMPTY view and
-  // the dot never appears. Keep tracking on briefly (re-armed whenever the marker
-  // moves) so the rendered dot is captured, then switch it off for performance.
   const [tracks, setTracks] = useState(true);
   useEffect(() => {
     setTracks(true);
@@ -30,6 +34,7 @@ export function PulseMarker({ coordinate, variant = 'pin' }: Props) {
   }, [coordinate.latitude, coordinate.longitude]);
 
   useEffect(() => {
+    if (!IS_IOS) return;
     const anim = Animated.loop(
       Animated.timing(pulse, { toValue: 1, duration: 1800, useNativeDriver: true }),
     );
@@ -43,10 +48,12 @@ export function PulseMarker({ coordinate, variant = 'pin' }: Props) {
   return (
     <Marker coordinate={coordinate} anchor={{ x: 0.5, y: 0.5 }} flat tracksViewChanges={tracks}>
       <View style={styles.wrap}>
-        <Animated.View style={[styles.halo, { transform: [{ scale }], opacity }]} />
-        <View style={[styles.core]}>
-          {/* <Ionicons name={variant === "car" ? "car-sport" : "location"} size={26} color={Colors.white} /> */}
-        </View>
+        {IS_IOS ? (
+          <Animated.View style={[styles.halo, { transform: [{ scale }], opacity }]} />
+        ) : (
+          <View style={styles.staticHalo} />
+        )}
+        <View style={styles.core} />
       </View>
     </Marker>
   );
@@ -59,6 +66,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // iOS: the halo the pulse animation scales/fades.
   halo: {
     position: 'absolute',
     width: 44,
@@ -66,14 +74,14 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: Colors.primary,
   },
-  // core: {
-  //   width: 30,
-  //   height: 30,
-  //   borderRadius: 15,
-  //   backgroundColor: Colors.primary,
-  //   borderWidth: 2,
-  //   borderColor: Colors.white,
-  // },
+  // Android: a static soft ring (no transform, so it snapshots as a real circle).
+  staticHalo: {
+    position: 'absolute',
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255,20,147,0.18)',
+  },
   core: {
     width: 20,
     height: 20,
