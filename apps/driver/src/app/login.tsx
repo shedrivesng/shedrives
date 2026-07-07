@@ -25,11 +25,11 @@ import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { devSafeRedirect, runOAuthBrowserSession } from '@shedrives/ui/lib/google-oauth-browser';
 
-// Google sign-in is hidden in RELEASE builds: the OAuth return leg is still
-// unverified on Android release builds. It stays visible in dev (Expo Go) where
-// it's proven to work, so it can keep being tested. Once a release-build test
-// passes on an Android phone, change __DEV__ to true to restore it everywhere.
-const GOOGLE_LOGIN_ENABLED = __DEV__;
+// Google sign-in: verified end-to-end in Expo Go (2026-07-07). The Android
+// release-build return leg (browser → shedrivesdriver:// deep link) is the one
+// path not yet seen working on a device — if the APK misbehaves, set this to
+// false (or __DEV__) and republish the update to hide the button again.
+const GOOGLE_LOGIN_ENABLED = true;
 
 export default function LoginScreen() {
   const [phoneDigits, setPhoneDigits] = useState('');
