@@ -12,7 +12,9 @@
       "Skill(artifact-design)",
       "Skill(artifact-design:*)",
       "Bash(npx eas-cli *)",
-      "Read(//home/airstr/Code/sheDrivesNG/**)"
+      "Read(//home/airstr/Code/sheDrivesNG/**)",
+      "Bash(echo \"rider exit: $?\")",
+      "Bash(echo \"driver exit: $?\")"
     ]
   },
   "enabledPlugins": {

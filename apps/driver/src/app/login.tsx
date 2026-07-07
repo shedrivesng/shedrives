@@ -11,6 +11,7 @@ import {
   emailPendingVerification,
   finishGoogleOAuth,
   getMyProfile,
+  getPhoneRole,
   signOut,
   startGoogleOAuth,
   startPhoneLogin,
@@ -24,10 +25,11 @@ import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { devSafeRedirect, runOAuthBrowserSession } from '@shedrives/ui/lib/google-oauth-browser';
 
-// Google sign-in is hidden for the handover build: the OAuth return leg is
-// still unverified on Android release builds. Everything behind it (handleGoogle,
-// auth-callback, the server-side guards) stays intact — flip to true to restore.
-const GOOGLE_LOGIN_ENABLED = false;
+// Google sign-in is hidden in RELEASE builds: the OAuth return leg is still
+// unverified on Android release builds. It stays visible in dev (Expo Go) where
+// it's proven to work, so it can keep being tested. Once a release-build test
+// passes on an Android phone, change __DEV__ to true to restore it everywhere.
+const GOOGLE_LOGIN_ENABLED = __DEV__;
 
 export default function LoginScreen() {
   const [phoneDigits, setPhoneDigits] = useState('');
@@ -53,6 +55,12 @@ export default function LoginScreen() {
     setError(null);
     setLoading(true);
     try {
+      // A rider's number would pass the OTP (shared auth pool) — catch it
+      // before spending an SMS. Fails open; verify-otp still enforces the role.
+      if ((await getPhoneRole(phone)) === 'rider') {
+        setError('This number belongs to a rider account. Please log in on the SheDrives rider app.');
+        return;
+      }
       await startPhoneLogin(phone);
       router.push({ pathname: '/verify-otp', params: { phone, flow: 'login' } });
     } catch (e) {

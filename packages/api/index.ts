@@ -6,6 +6,7 @@ export {
   verifyPhoneOtp,
   isIdentityBlocked,
   isIdentityRegistered,
+  getPhoneRole,
   startGoogleOAuth,
   finishGoogleOAuth,
   emailPendingVerification,

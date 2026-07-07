@@ -98,6 +98,19 @@ export async function isIdentityRegistered(
   return data === true;
 }
 
+/**
+ * Soft pre-check: which app does this phone's account belong to? Riders and
+ * drivers share one auth pool, so a driver's number would pass the login OTP
+ * in the rider app (and vice versa) — this lets the login screen refuse the
+ * number BEFORE spending an SMS. Fails open (null): the post-OTP role guard
+ * is the real enforcement.
+ */
+export async function getPhoneRole(phone: string): Promise<'rider' | 'driver' | null> {
+  const { data, error } = await supabase.rpc('phone_account_role', { p_phone: phone });
+  if (error) return null;
+  return data === 'rider' || data === 'driver' ? data : null;
+}
+
 // --- Google sign-in (augmented with phone) ---------------------------------
 // The app is phone-first, so Google only AUTHENTICATES + prefills name/email/
 // photo; the user still verifies a phone number, which stays the canonical id
