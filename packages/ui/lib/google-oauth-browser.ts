@@ -21,15 +21,17 @@ export function devSafeRedirect(url: string): string {
 }
 
 /**
- * A server-side guard (migration 0052) blocks Google from linking to an
- * account whose email was never verified — otherwise a stranger's Gmail
- * typo'd at sign-up would let that Gmail's owner log into the account.
- * Supabase reports any trigger rejection as a generic "Database error ..."
- * string, so translate it into the step the user can actually take.
+ * Server-side guards reject a Google sign-in that (a) would link to an
+ * account whose email was never verified (migration 0052 — otherwise a
+ * stranger's Gmail typo'd at sign-up would let that Gmail's owner log into
+ * the account) or (b) matches no account at all (migration 0053 — Google is
+ * login-only, so it must never create one). Supabase reports both trigger
+ * rejections as a generic "Database error ..." string, so translate it into
+ * the steps the user can actually take.
  */
 export function friendlyGoogleAuthError(message: string): string {
   return /database error/i.test(message)
-    ? 'Google sign-in was blocked for this email. If it belongs to your SheDrives account, log in with your phone number, verify your email under Personal Info, then try Google again.'
+    ? 'Google sign-in was blocked for this email. If you already have a SheDrives account, log in with your phone number and verify your email under Personal Info, then try Google again. Otherwise, please sign up with your phone number first.'
     : message;
 }
 

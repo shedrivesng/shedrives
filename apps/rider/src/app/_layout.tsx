@@ -13,7 +13,7 @@ import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { getMyProfile, getSession } from '@shedrives/api';
+import { getMyProfile, getSession, signOut } from '@shedrives/api';
 import { AnimatedSplash } from '@shedrives/ui/components/shared/animated-splash';
 import { EmailVerificationProvider } from '@shedrives/ui/lib/email-verification';
 import { ToastProvider } from '@shedrives/ui/components/shared/toast';
@@ -63,6 +63,13 @@ export default function RootLayout() {
         return;
       }
       const profile = await getMyProfile();
+      // A DRIVER session must never live in the rider app (both apps share one
+      // auth pool) — sign it out rather than resume it.
+      if (profile && profile.role !== 'rider') {
+        await signOut();
+        router.replace('/onboarding');
+        return;
+      }
       if (profile?.kyc_completed_at) {
         router.replace('/home');
       } else {

@@ -24,6 +24,11 @@ import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { devSafeRedirect, runOAuthBrowserSession } from '@shedrives/ui/lib/google-oauth-browser';
 
+// Google sign-in is hidden for the handover build: the OAuth return leg is
+// still unverified on Android release builds. Everything behind it (handleGoogle,
+// auth-callback, the server-side guards) stays intact — flip to true to restore.
+const GOOGLE_LOGIN_ENABLED = false;
+
 export default function LoginScreen() {
   const [phoneDigits, setPhoneDigits] = useState('');
   const [loading, setLoading] = useState(false);
@@ -137,11 +142,15 @@ export default function LoginScreen() {
 
             <PhoneInput onValid={handleValidPhone} autoFocus />
 
-            <DividerWithText text="OR CONTINUE WITH" />
+            {GOOGLE_LOGIN_ENABLED && (
+              <>
+                <DividerWithText text="OR CONTINUE WITH" />
 
-            <View style={styles.socialRow}>
-              <SocialButton provider="google" onPress={handleGoogle} />
-            </View>
+                <View style={styles.socialRow}>
+                  <SocialButton provider="google" onPress={handleGoogle} />
+                </View>
+              </>
+            )}
           </ScrollView>
 
           <View style={styles.footer}>
