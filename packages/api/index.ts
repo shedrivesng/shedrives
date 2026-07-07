@@ -8,6 +8,8 @@ export {
   isIdentityRegistered,
   startGoogleOAuth,
   finishGoogleOAuth,
+  emailPendingVerification,
+  discardGoogleOnlyAccount,
   startPhoneLink,
   confirmPhoneLink,
   signOut,

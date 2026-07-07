@@ -129,12 +129,64 @@ export async function startGoogleOAuth(redirectTo: string): Promise<string> {
 /**
  * Finish Google OAuth: exchange the `code` from the redirect URL for a session.
  * Returns whether the account still needs a phone number (true for a brand-new
- * Google account — auth.users.phone is null until they link one).
+ * Google account — auth.users.phone is null until they link one) plus the
+ * Google email, so screens can explain a rejected login.
+ *
+ * On Android the same redirect can be delivered twice (once as the browser
+ * result on the login screen, once as a deep link into the auth-callback
+ * route). The code is single-use, so the duplicate call shares the first
+ * call's promise instead of exchanging again and failing.
  */
-export async function finishGoogleOAuth(code: string): Promise<{ needsPhone: boolean }> {
-  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-  if (error) throw error;
-  return { needsPhone: !data.session?.user?.phone };
+type GoogleExchangeResult = { needsPhone: boolean; email: string | null };
+let googleExchange: { code: string; promise: Promise<GoogleExchangeResult> } | null = null;
+
+export function finishGoogleOAuth(code: string): Promise<GoogleExchangeResult> {
+  if (googleExchange?.code === code) return googleExchange.promise;
+  const promise = (async () => {
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error) throw error;
+    return {
+      needsPhone: !data.session?.user?.phone,
+      email: data.session?.user?.email ?? null,
+    };
+  })();
+  googleExchange = { code, promise };
+  // A failed exchange shouldn't poison retries of the whole sign-in flow.
+  promise.catch(() => {
+    if (googleExchange?.code === code) googleExchange = null;
+  });
+  return promise;
+}
+
+/**
+ * True when some OTHER account carries this email but never verified it.
+ * (GoTrue itself would happily auto-link an UNVERIFIED email; migration 0052
+ * blocks that server-side, so unverified matches usually fail earlier with a
+ * "Database error" the screens translate. This RPC covers the remaining
+ * cases where GoTrue created a fresh user instead — it lets screens say
+ * "verify your email first" rather than "no account found".) Best-effort: any
+ * failure just means the generic message. Must be called while the failed
+ * login's session is still active.
+ */
+export async function emailPendingVerification(email: string | null): Promise<boolean> {
+  if (!email) return false;
+  const { data, error } = await supabase.rpc('email_pending_verification', { p_email: email });
+  return !error && data === true;
+}
+
+/**
+ * Clean up after a Google sign-in that didn't match a SheDrives account: the
+ * exchange left a brand-new phone-less auth user behind. Delete it so failed
+ * attempts don't pile up junk accounts (self-deletion is NOT denylisted —
+ * migration 0042 reserves the denylist for inspector deactivations); fall back
+ * to a plain sign-out if the edge function is unavailable.
+ */
+export async function discardGoogleOnlyAccount(): Promise<void> {
+  try {
+    await deleteMyAccount();
+  } catch {
+    await supabase.auth.signOut().catch(() => {});
+  }
 }
 
 /**
