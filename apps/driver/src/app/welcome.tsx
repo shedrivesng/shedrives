@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+// import { ContactSupportLink } from "@shedrives/ui/components/shared/contact-support-link";
 import { PrimaryButton } from "@shedrives/ui/components/ui/primary-button";
 import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
 
@@ -49,6 +50,8 @@ export default function WelcomeScreen() {
             onPress={() => router.push("/login")}
           />
         </View>
+
+        {/* <ContactSupportLink /> */}
       </SafeAreaView>
     </View>
   );

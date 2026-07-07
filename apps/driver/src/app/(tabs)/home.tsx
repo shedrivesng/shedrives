@@ -2,7 +2,6 @@ import {
   getDriverEarnings,
   getDriverEntitlement,
   getMyProfile,
-  getPayoutAccount,
   type DriverEntitlement,
 } from "@shedrives/api";
 import { Ionicons } from "@expo/vector-icons";
@@ -19,7 +18,7 @@ import {
   PORT_HARCOURT_REGION,
   type MapBackgroundHandle,
 } from "@shedrives/ui/components/map/map-background";
-import { VehicleMarker } from "@shedrives/ui/components/map/vehicle-marker";
+import { PulseMarker } from "@shedrives/ui/components/map/pulse-marker";
 import { DraggableSheet } from "@shedrives/ui/components/shared/draggable-sheet";
 import { MapSosButton } from "@shedrives/ui/components/shared/map-sos-button";
 import { useToast } from "@shedrives/ui/components/shared/toast";
@@ -119,9 +118,11 @@ export default function DriverHomeTab() {
             return;
           }
           // Cleared driver: nudge for a payout account if they haven't added one
-          // (occasionally — at most once a day, see payout-prompt throttle).
-          const account = await getPayoutAccount();
-          if (active && !account && (await shouldShowPayoutPrompt())) {
+          // (occasionally — at most once a day, see payout-prompt throttle). We
+          // read it off the profile we already fetched instead of a second
+          // round-trip via getPayoutAccount().
+          const hasPayout = !!p.payout_account_number;
+          if (active && !hasPayout && (await shouldShowPayoutPrompt())) {
             setPayoutPromptVisible(true);
             await markPayoutPromptShown();
           }
@@ -202,7 +203,7 @@ export default function DriverHomeTab() {
       <StatusBar style="dark" />
 
       <MapBackground ref={mapRef} centerOn={live}>
-        {/* Reach circle — how far out riders can reach this driver, set via the
+        {/* Reach circle - how far out riders can reach this driver, set via the
             range button. Centred on the live car position (falls back to the
             default region before a fix), radius in metres. */}
         <Circle
@@ -217,12 +218,10 @@ export default function DriverHomeTab() {
           strokeWidth={2}
           fillColor="rgba(255,20,147,0.12)"
         />
-        {live ? (
-          <VehicleMarker
-            coordinate={live}
-            source={require("@/assets/images/birdseye-driver.webp")}
-          />
-        ) : null}
+        {/* "You are here" dot, matching the rider home. The birdseye car is kept
+            for in-ride screens (active-ride); on the idle home a location dot at
+            the centre of the reach circle reads cleaner. */}
+        {live ? <PulseMarker coordinate={live} /> : null}
       </MapBackground>
 
       <SafeAreaView
@@ -257,7 +256,7 @@ export default function DriverHomeTab() {
             style={styles.earningsBadge}
             onPress={() => router.push("/payment")}>
             <Text style={styles.earningsValue}>
-              {todayEarnings == null ? "—" : formatNaira(todayEarnings)}
+              {todayEarnings == null ? "-" : formatNaira(todayEarnings)}
             </Text>
             <Text style={styles.earningsLabel}>Today</Text>
           </Pressable>
@@ -270,7 +269,7 @@ export default function DriverHomeTab() {
       </SafeAreaView>
 
       {/* Floating recenter button, parked bottom-right above the collapsed sheet
-          and Go online CTA — mirrors the rider home placement. */}
+          and Go online CTA - mirrors the rider home placement. */}
       <Pressable
         style={[styles.iconCircle, styles.locateBtn]}
         onPress={() => mapRef.current?.recenter()}

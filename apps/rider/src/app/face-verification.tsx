@@ -48,7 +48,7 @@ export default function FaceVerificationScreen() {
       <ScreenHeader title="Take a photo" onBack={() => router.back()} />
       <VerificationPhoto
         onDone={handleDone}
-        description="Take a clear, live selfie. We use this to verify your identity, and it becomes your SheDrives profile picture — so look straight at the camera."
+        description="Take a clear, live selfie. We use this to verify your identity, and it becomes your SheDrives profile picture - so look straight at the camera."
       />
 
       <Modal visible={uploading} transparent animationType="fade">

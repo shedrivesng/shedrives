@@ -2,6 +2,8 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 
 import { StyleSheet } from 'react-native';
 import MapView, { type Region } from 'react-native-maps';
 
+import { MAP_PROVIDER } from './map-provider';
+
 export const PORT_HARCOURT_REGION: Region = {
   latitude: 4.8156,
   longitude: 7.0498,
@@ -68,7 +70,11 @@ export const MapBackground = forwardRef<MapBackgroundHandle, Props>(function Map
   }, [centerOn?.latitude, centerOn?.longitude, follow]);
 
   return (
-    <MapView ref={mapRef} style={StyleSheet.absoluteFillObject} initialRegion={region}>
+    <MapView
+      ref={mapRef}
+      provider={MAP_PROVIDER}
+      style={StyleSheet.absoluteFillObject}
+      initialRegion={region}>
       {children}
     </MapView>
   );

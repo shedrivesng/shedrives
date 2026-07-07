@@ -23,6 +23,11 @@ export type ScheduledRide = {
   windowLabel: string;
   // Bucket the card is grouped under on the list ("Today", "Tomorrow"…).
   dayGroup: string;
+  // The exact pickup moment (ISO) the ride auto-starts at; null on legacy rows.
+  scheduledFor: string | null;
+  // Chosen ride tier + its per-minute rate, carried into the converted live ride.
+  rideType: string | null;
+  ratePerMin: number | null;
   distanceKm: number;
   durationMin: number;
   pickup: string;
@@ -42,6 +47,9 @@ function fromRow(r: ScheduledRideRow): ScheduledRide {
     price: r.price,
     windowLabel: r.window_label,
     dayGroup: r.day_group,
+    scheduledFor: r.scheduled_for,
+    rideType: r.ride_type,
+    ratePerMin: r.rate_per_min,
     distanceKm: r.distance_km ?? 0,
     durationMin: r.duration_min ?? 0,
     pickup: r.pickup,
@@ -69,6 +77,9 @@ export async function addScheduledRide(ride: Omit<ScheduledRide, 'id'>): Promise
     price: ride.price,
     window_label: ride.windowLabel,
     day_group: ride.dayGroup,
+    scheduled_for: ride.scheduledFor,
+    ride_type: ride.rideType,
+    rate_per_min: ride.ratePerMin,
     distance_km: ride.distanceKm,
     duration_min: ride.durationMin,
     pickup: ride.pickup,

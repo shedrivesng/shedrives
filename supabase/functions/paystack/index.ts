@@ -196,6 +196,42 @@ Deno.serve(async (req) => {
       return json({ status: tx.status, subscription: null });
     }
 
+    // --- banks: Nigerian bank list (name + code) for the payout dropdown ------
+    if (action === 'banks') {
+      const res = await fetch(
+        'https://api.paystack.co/bank?country=nigeria&currency=NGN&perPage=100',
+        { headers: { Authorization: `Bearer ${PAYSTACK_SECRET}` } },
+      );
+      const jsonRes = await res.json();
+      if (!res.ok || !jsonRes.status) {
+        return json({ error: jsonRes.message ?? 'Could not load banks.' }, 400);
+      }
+      const seen = new Set<string>();
+      const banks = (jsonRes.data as { name: string; code: string }[])
+        .filter((b) => b.code && b.name && !seen.has(b.code) && seen.add(b.code))
+        .map((b) => ({ name: b.name, code: b.code }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      return json({ banks });
+    }
+
+    // --- resolve: account number + bank code -> the real account name --------
+    if (action === 'resolve') {
+      const accountNumber = String(body.accountNumber ?? '').replace(/\D/g, '');
+      const bankCode = String(body.bankCode ?? '');
+      if (accountNumber.length !== 10 || !bankCode) {
+        return json({ error: 'Enter a 10-digit account number and pick a bank.' }, 400);
+      }
+      const res = await fetch(
+        `https://api.paystack.co/bank/resolve?account_number=${accountNumber}&bank_code=${encodeURIComponent(bankCode)}`,
+        { headers: { Authorization: `Bearer ${PAYSTACK_SECRET}` } },
+      );
+      const jsonRes = await res.json();
+      if (!res.ok || !jsonRes.status) {
+        return json({ error: jsonRes.message ?? 'Could not verify that account.' }, 400);
+      }
+      return json({ accountName: jsonRes.data.account_name as string });
+    }
+
     return json({ error: 'Unknown action.' }, 400);
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : 'Unexpected error.' }, 500);

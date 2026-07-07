@@ -9,7 +9,10 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "ng.shedrives.rider"
+      "bundleIdentifier": "ng.shedrives.rider",
+      "config": {
+        "googleMapsApiKey": "AIzaSyCCBJI8vL1Gp_KypQyW9E7yL1tZ5S78XxU"
+      }
     },
     "android": {
       "adaptiveIcon": {

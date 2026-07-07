@@ -38,9 +38,9 @@ export default function ScheduleSuccessScreen() {
           <View style={styles.card}>
             <Row label="When" value={windowLabel ?? 'Scheduled'} emphasized />
             <View style={styles.divider} />
-            <Row label="Drop-off" value={destination ?? '—'} />
+            <Row label="Drop-off" value={destination ?? '-'} />
             <View style={styles.divider} />
-            <Row label="Driver" value={driverName ?? '—'} />
+            <Row label="Driver" value={driverName ?? '-'} />
             <View style={styles.divider} />
             <Row label="Estimated fare" value={formatNaira(fareValue)} />
           </View>
@@ -149,6 +149,7 @@ const styles = StyleSheet.create({
   footer: {
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.md,
+    paddingBottom: Spacing.xl,
     gap: Spacing.sm,
   },
 });

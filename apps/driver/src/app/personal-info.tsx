@@ -193,7 +193,7 @@ export default function PersonalInfoScreen() {
       ) : (
         <KeyboardAvoidingView
           style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <ScrollView
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
@@ -201,7 +201,7 @@ export default function PersonalInfoScreen() {
 
             {saveError ? <Text style={styles.saveErrorText}>{saveError}</Text> : null}
 
-            {/* Avatar — set once from the onboarding profile photo; read-only. */}
+            {/* Avatar - set once from the onboarding profile photo; read-only. */}
             <View style={styles.avatarSection}>
               <View style={styles.staticAvatar}>
                 {photo ? (
@@ -238,7 +238,7 @@ export default function PersonalInfoScreen() {
                 <EmailRow email={email} verified={verified} />
               )}
 
-              {/* Phone is the auth identity — read-only here (changing it needs a
+              {/* Phone is the auth identity - read-only here (changing it needs a
                   fresh OTP, a separate flow). */}
               <InfoRow label="Phone Number" value={phone} />
               {editing ? (
@@ -273,7 +273,7 @@ export default function PersonalInfoScreen() {
             </View>
 
             {/* Trusted contacts managed inline (the trusted_contacts table is the
-                single source of truth — migration 0034). */}
+                single source of truth - migration 0034). */}
             <TrustedContactsSection />
           </ScrollView>
         </KeyboardAvoidingView>

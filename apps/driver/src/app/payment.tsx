@@ -82,13 +82,17 @@ export default function PaymentScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    // Only show the full-screen spinner on the very first load. On later filter
+    // changes we keep the current chart on screen while the new range loads, so
+    // switching ranges feels instant instead of blanking to a spinner each tap.
+    setLoading((prev) => (earnings === null ? true : prev));
     loadEarnings().finally(() => {
       if (!cancelled) setLoading(false);
     });
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadEarnings]);
 
   // Arriving from the Home payout nudge (`/payment?add=1`) opens the sheet
@@ -137,7 +141,7 @@ export default function PaymentScreen() {
 
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <ScrollView
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
@@ -156,12 +160,12 @@ export default function PaymentScreen() {
           <View style={styles.summaryCard}>
             <Text style={styles.summaryLabel}>TOTAL EARNINGS</Text>
             <Text style={styles.summaryAmount}>
-              {loading ? "—" : formatNaira(totalEarnings)}
+              {loading ? "-" : formatNaira(totalEarnings)}
             </Text>
             <Text style={styles.summaryDetail}>
               Based on {earnings?.completedRides ?? 0} completed{" "}
               {(earnings?.completedRides ?? 0) === 1 ? "ride" : "rides"}. Riders
-              pay you directly — SheDrives does not hold this money.
+              pay you directly - SheDrives does not hold this money.
             </Text>
           </View>
 
@@ -200,17 +204,19 @@ export default function PaymentScreen() {
               <View style={styles.payoutDetails}>
                 <View style={styles.payoutRow}>
                   <Text style={styles.payoutLabel}>Bank</Text>
-                  <Text style={styles.payoutValue}>{payoutAccount.bankName}</Text>
+                  <Text style={styles.payoutValue} numberOfLines={1}>
+                    {payoutAccount.bankName}
+                  </Text>
                 </View>
                 <View style={styles.payoutRow}>
                   <Text style={styles.payoutLabel}>Account Number</Text>
-                  <Text style={styles.payoutValue}>
+                  <Text style={styles.payoutValue} numberOfLines={1}>
                     {payoutAccount.accountNumber}
                   </Text>
                 </View>
                 <View style={styles.payoutRow}>
                   <Text style={styles.payoutLabel}>Account Name</Text>
-                  <Text style={styles.payoutValue}>
+                  <Text style={styles.payoutValue} numberOfLines={1}>
                     {payoutAccount.accountName}
                   </Text>
                 </View>
@@ -337,13 +343,19 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: Spacing.md,
   },
   payoutLabel: {
+    flexShrink: 0,
     fontFamily: Fonts.medium,
     fontSize: 13,
     color: Colors.mutedText,
   },
+  // Takes the remaining width and ellipsizes, so a long verified account name
+  // (e.g. a double-barrelled name) truncates instead of overflowing the card.
   payoutValue: {
+    flex: 1,
+    textAlign: "right",
     fontFamily: Fonts.semiBold,
     fontSize: 13,
     color: Colors.black,

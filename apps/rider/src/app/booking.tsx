@@ -7,24 +7,26 @@ import {
   ActivityIndicator,
   Alert,
   Animated,
-  KeyboardAvoidingView,
+  Easing,
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import MapView from 'react-native-maps';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { createRide, listRideTypes } from '@shedrives/api';
+import { EtaPin } from '@shedrives/ui/components/map/eta-pin';
+import { MAP_PROVIDER } from '@shedrives/ui/components/map/map-provider';
+import { RoutePin } from '@shedrives/ui/components/map/route-pin';
 import { RoutePolyline } from '@shedrives/ui/components/map/route-polyline';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { PickupEditSheet } from '@/components/booking/pickup-edit-sheet';
 import { rideTypeImage } from '@/data/ride-type-images';
 import { useLiveLocation } from '@/lib/use-live-location';
 import {
@@ -36,9 +38,9 @@ import {
   ScheduleTimeSheet,
   type SchedulePayload,
 } from '@/components/schedule/schedule-time-sheet';
-import { Dropdown } from '@shedrives/ui/components/shared/dropdown';
 import { estimateFare, estimateTripMinutes, haversineKm } from '@/lib/fare';
-import { getCurrentLocation, getRoute, reverseGeocode, type LatLng } from '@/lib/location';
+import { getCurrentLocation, reverseGeocode, getRoute, type LatLng } from '@/lib/location';
+import { isValidCoord, regionForCoords } from '@shedrives/ui/lib/map-geo';
 import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
 
 // Raw ride tier from the backend (before we price it for the current trip).
@@ -68,21 +70,16 @@ const PH_REGION = {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Rider booking flow (how real ride-hailing works):
-//   1. 'confirm'   — rider confirms pickup + drop-off (drop-off was entered on
-//                    the search screen before landing here).
-//   2. 'ride'      — rider picks an available ride OFFER (SheGo, etc.) + payment.
-//   3. 'order'     — rider reviews and RE-CONFIRMS the full order (route, ride,
-//                    fare, payment) before anything is dispatched.
-//   4. 'suggested' — the SYSTEM suggests/assigns a driver based on proximity,
-//                    price, rating, etc. The rider does NOT choose the driver —
-//                    a driver is matched to the rider (and, on the real backend,
-//                    the driver is the one who accepts the rider). This screen
-//                    just shows who was matched, then proceeds to tracking.
-// NOTE: the old flow let the rider pick a driver from a list — that was wrong.
-// Keep the driver as a SUGGESTION here; real assignment happens server-side.
+// Rider booking flow (Bolt-style, two steps on one map screen):
+//   1. 'ride'  — the route is framed on the map (labelled pickup/drop-off pins
+//                with live ETAs) and the rider picks a tier + how she'll pay,
+//                all in one sheet. Top bar shows pickup → destination.
+//   2. 'order' — the map zooms into the pickup point (ETA pin) and a short
+//                sheet re-confirms just the pickup address + price before the
+//                request is dispatched. The pickup is editable here.
+// The rider does NOT choose a driver — a driver accepts the open request.
 // ─────────────────────────────────────────────────────────────────────────────
-type Step = 'confirm' | 'ride' | 'order';
+type Step = 'ride' | 'order';
 
 // The fare shown is the real, distance-based quote (per-minute rate × estimated
 // trip minutes); until we have the route it's 0 and the UI shows a spinner. We
@@ -92,55 +89,68 @@ function formatNaira(amount: number): string {
   return `₦${amount.toLocaleString('en-NG')}`;
 }
 
+// First segment of an address ("28 Kaduna Street, Port Harcourt" → "28 Kaduna
+// Street") for the compact route bar at the top of the screen.
+function shortAddress(addr: string): string {
+  return addr.split(',')[0].trim() || addr;
+}
+
 export default function BookingScreen() {
   const params = useLocalSearchParams<{
+    destLabel?: string;
     destAddress?: string;
     destLat?: string;
     destLng?: string;
     scheduled?: string;
     windowLabel?: string;
     dayGroup?: string;
+    scheduledFor?: string;
   }>();
 
   const destination = params.destAddress ?? 'Set destination';
   const isScheduled = params.scheduled === '1';
   const windowLabel = params.windowLabel;
 
-  const dropoffCoord: LatLng | null =
-    params.destLat && params.destLng
-      ? { latitude: Number(params.destLat), longitude: Number(params.destLng) }
-      : null;
+  const dropoffCoord = useMemo<LatLng | null>(
+    () =>
+      params.destLat && params.destLng
+        ? { latitude: Number(params.destLat), longitude: Number(params.destLng) }
+        : null,
+    [params.destLat, params.destLng],
+  );
 
-  const [step, setStep] = useState<Step>('confirm');
+  const [step, setStep] = useState<Step>('ride');
   const [scheduling, setScheduling] = useState(false);
   // How the rider will pay the driver for THIS ride (SheDrives takes no money).
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'transfer'>('cash');
-  // Tapped the calendar button on the order step → pick a date/time in place
-  // (reusing the drop-off already entered, so the rider never re-types it).
+  // Tapped the calendar button → pick a date/time in place (reusing the
+  // drop-off already entered, so the rider never re-types it).
   const [scheduleSheet, setScheduleSheet] = useState(false);
   // Road-following route from Google Directions; null until it loads (or if it
   // can't be fetched, in which case we fall back to a straight line).
   const [route, setRoute] = useState<LatLng[] | null>(null);
   const mapRef = useRef<MapView>(null);
+  // Gate camera moves on the native map having laid out — moving it earlier can
+  // crash react-native-maps on Android.
+  const [mapReady, setMapReady] = useState(false);
   const { height: screenH } = useWindowDimensions();
   // The rider's live position — used to centre the map until we have a drop-off.
   const live = useLiveLocation();
-  // Height of the FIRST sheet (the "Confirm your trip" step). We lock the map's
-  // route framing to this single height so the map looks identical across every
-  // booking step, rather than re-compressing as each step's sheet changes size.
+  // Current sheet height, so the map frames its content in the visible band
+  // above the sheet (the Bolt "compress to fit" look).
   const [sheetHeight, setSheetHeight] = useState(0);
 
   // Raw ride tiers from the backend; priced below once we know the trip length.
   const [rideTypesRaw, setRideTypesRaw] = useState<RawRideType[]>([]);
   const [rideTypeId, setRideTypeId] = useState<string>('');
 
-  // Pickup defaults to the rider's current location; editable via the modal.
+  // Pickup defaults to the rider's current location; editable via the sheet.
   const [pickup, setPickup] = useState('Locating you…');
   const [pickupCoord, setPickupCoord] = useState<LatLng | null>(null);
   const [editingPickup, setEditingPickup] = useState(false);
-  // True while we're resolving the rider's current location — the Continue
-  // button stays disabled until we have a pickup so they can't advance with an
-  // unresolved "Locating you…" pickup.
+  // True while we're resolving the rider's current location — the Select button
+  // stays disabled until we have a pickup so she can't order from an unresolved
+  // "Locating you…" pickup.
   const [locating, setLocating] = useState(true);
 
   useEffect(() => {
@@ -189,42 +199,44 @@ export default function BookingScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickupCoord?.latitude, pickupCoord?.longitude, dropoffCoord?.latitude, dropoffCoord?.longitude]);
 
-  // Frame the map around the trip. Once we have both ends, COMPRESS the view to
-  // fit the whole pickup → drop-off direction (with padding for the bottom sheet)
-  // so the route is always fully on screen instead of spreading off the edges.
-  // Before a drop-off is known, just centre on the rider (nudged above the sheet).
+  // Frame the map for the current step. 'ride': COMPRESS the whole pickup →
+  // drop-off route into the band above the sheet. 'order': zoom into the pickup
+  // point (Bolt's confirm-order look). We compute the Region ourselves and
+  // animate to it rather than calling the native fitToCoordinates, which
+  // crashes on Android with degenerate points or before the map has laid out.
   useEffect(() => {
+    if (!mapReady) return;
+    // Fraction of the screen the sheet covers, so content frames above it.
+    const sheetH = sheetHeight > 0 ? sheetHeight : Math.round(screenH * 0.5);
+    const sheetFraction = Math.min(0.6, sheetH / screenH);
+
+    if (step === 'order' && pickupCoord) {
+      const region = regionForCoords([pickupCoord], {
+        minDelta: 0.008,
+        bottomInsetFraction: sheetFraction,
+      });
+      if (region) mapRef.current?.animateToRegion(region, 600);
+      return;
+    }
     if (pickupCoord && dropoffCoord) {
-      const coords = route ?? [pickupCoord, dropoffCoord];
-      const id = setTimeout(() => {
-        mapRef.current?.fitToCoordinates(coords, {
-          edgePadding: {
-            top: 120,
-            right: 70,
-            bottom: (sheetHeight > 0 ? sheetHeight : Math.round(screenH * 0.5)) + Spacing.lg,
-            left: 70,
-          },
-          animated: true,
-        });
-      }, 300);
-      return () => clearTimeout(id);
+      const region = regionForCoords(route ?? [pickupCoord, dropoffCoord], {
+        bottomInsetFraction: sheetFraction,
+        paddingFactor: 1.4,
+      });
+      if (region) mapRef.current?.animateToRegion(region, 600);
+      return;
     }
     const target = live ?? pickupCoord;
-    if (!target) return;
-    const id = setTimeout(() => {
-      mapRef.current?.animateToRegion(
-        {
-          latitude: target.latitude - 0.0035,
-          longitude: target.longitude,
-          latitudeDelta: 0.012,
-          longitudeDelta: 0.012,
-        },
-        500,
-      );
-    }, 300);
-    return () => clearTimeout(id);
+    if (!isValidCoord(target)) return;
+    const region = regionForCoords([target], {
+      minDelta: 0.012,
+      bottomInsetFraction: sheetFraction,
+    });
+    if (region) mapRef.current?.animateToRegion(region, 500);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    mapReady,
+    step,
     route,
     live?.latitude,
     live?.longitude,
@@ -246,8 +258,8 @@ export default function BookingScreen() {
   );
 
   // Price each tier at its per-minute rate × trip minutes. Until we can compute
-  // the trip distance the price is 0 (shown as "Calculating…") — we never show
-  // the base_price as a stand-in.
+  // the trip distance the price is 0 (shown as a spinner) — we never show the
+  // base_price as a stand-in.
   const rideTypes: UiRideType[] = useMemo(
     () =>
       rideTypesRaw.map((t) => ({
@@ -272,12 +284,9 @@ export default function BookingScreen() {
     return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
   }, [tripMinutes]);
 
-  const handleContinue = () => setStep('ride');
-
   // Step back through the sheet stages; leave the screen from the first stage.
   const handleBack = () => {
     if (step === 'order') setStep('ride');
-    else if (step === 'ride') setStep('confirm');
     else router.back();
   };
 
@@ -295,6 +304,9 @@ export default function BookingScreen() {
           price: selectedRideType.priceNgn,
           windowLabel: windowLabel ?? 'Scheduled',
           dayGroup: params.dayGroup ?? 'Scheduled',
+          scheduledFor: params.scheduledFor ?? null,
+          rideType: selectedRideType.id,
+          ratePerMin: selectedRideType.perMinute,
           distanceKm,
           durationMin: tripMinutes ?? selectedRideType.waitMins,
           pickup,
@@ -320,8 +332,8 @@ export default function BookingScreen() {
       return;
     }
 
-    // Immediate ride: create the trip record (in_progress), then track it. The
-    // ride id rides along so completion/cancellation can finalise it.
+    // Immediate ride: create the trip record, then track it. The ride id rides
+    // along so completion/cancellation can finalise it.
     if (scheduling) return;
     setScheduling(true);
     let rideId: string;
@@ -380,6 +392,9 @@ export default function BookingScreen() {
         price: selectedRideType.priceNgn,
         windowLabel: payload.windowLabel,
         dayGroup: payload.dayGroup,
+        scheduledFor: payload.scheduledFor,
+        rideType: selectedRideType.id,
+        ratePerMin: selectedRideType.perMinute,
         distanceKm,
         durationMin: tripMinutes ?? selectedRideType.waitMins,
         pickup,
@@ -404,67 +419,92 @@ export default function BookingScreen() {
     } as Href);
   };
 
+  const destShort = params.destLabel || shortAddress(destination);
+  const pickupShort = locating ? 'Locating you…' : shortAddress(pickup);
+
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
 
-      <MapView ref={mapRef} style={StyleSheet.absoluteFillObject} initialRegion={PH_REGION}>
-        {pickupCoord && dropoffCoord ? (
+      <MapView
+        ref={mapRef}
+        provider={MAP_PROVIDER}
+        style={StyleSheet.absoluteFillObject}
+        initialRegion={PH_REGION}
+        onMapReady={() => setMapReady(true)}>
+        {step === 'order' && pickupCoord ? (
+          // Confirm-order: just the pickup point, Bolt-style ETA pin.
+          selectedRideType?.waitMins ? (
+            <EtaPin coordinate={pickupCoord} minutes={selectedRideType.waitMins} />
+          ) : (
+            <RoutePin coordinate={pickupCoord} tone="pickup" label="Pickup here" />
+          )
+        ) : pickupCoord && dropoffCoord ? (
           <>
             <RoutePolyline coordinates={route ?? [pickupCoord, dropoffCoord]} />
-            <Marker coordinate={pickupCoord} anchor={{ x: 0.5, y: 1 }}>
-              <RoutePin tone="pickup" label="Pickup" value={pickupEta} />
-            </Marker>
-            <Marker coordinate={dropoffCoord} anchor={{ x: 0.5, y: 1 }}>
-              <RoutePin tone="dropoff" label="Drop-off" value={dropoffEta} />
-            </Marker>
+            <RoutePin coordinate={pickupCoord} tone="pickup" label="Pickup" value={pickupEta} />
+            <RoutePin coordinate={dropoffCoord} tone="dropoff" label="Drop-off" value={dropoffEta} />
           </>
         ) : null}
       </MapView>
 
       <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.topOverlay}>
         <Pressable onPress={handleBack} hitSlop={10} style={styles.backButton}>
-          <Ionicons name="chevron-back" size={22} color={Colors.black} />
+          <Ionicons name={step === 'order' ? 'chevron-back' : 'close'} size={22} color={Colors.black} />
         </Pressable>
+        {step === 'ride' ? (
+          // Bolt-style route bar: pickup → destination. Tapping it goes back to
+          // the search screen to change the destination.
+          <Pressable onPress={() => router.push('/search')} style={styles.routeBar} hitSlop={4}>
+            <Text style={styles.routeBarPickup} numberOfLines={1}>
+              {pickupShort}
+            </Text>
+            <Ionicons name="arrow-forward" size={14} color={Colors.black} style={styles.routeBarArrow} />
+            <Text style={styles.routeBarDest} numberOfLines={1}>
+              {destShort}
+            </Text>
+          </Pressable>
+        ) : (
+          <View style={styles.routeBarSpacer} />
+        )}
         <SosButton />
       </SafeAreaView>
 
       <View style={styles.sheetWrap} pointerEvents="box-none">
         <View
           style={styles.sheet}
-          onLayout={(e) => {
-            // Only measure the first ('confirm') sheet; keep that height for the
-            // rest so the map framing stays the same through the whole flow.
-            if (step === 'confirm') setSheetHeight(e.nativeEvent.layout.height);
-          }}>
+          onLayout={(e) => setSheetHeight(e.nativeEvent.layout.height)}>
           <View style={styles.handle} />
-          {step === 'confirm' ? (
-            <ConfirmStep
-              pickup={pickup}
-              destination={destination}
-              scheduledWindow={isScheduled ? windowLabel : undefined}
-              onEditPickup={() => setEditingPickup(true)}
-              onContinue={handleContinue}
-              locating={locating}
-            />
-          ) : step === 'ride' ? (
-            <RideStep
-              rideTypes={rideTypes}
-              rideTypeId={rideTypeId}
-              onChangeRideType={setRideTypeId}
-              tripMinutes={tripMinutes}
-              onContinue={() => setStep('order')}
-            />
-          ) : step === 'order' && selectedRideType ? (
-            <OrderStep
-              pickup={pickup}
-              destination={destination}
-              rideType={selectedRideType}
-              paymentMethod={paymentMethod}
-              onChangePaymentMethod={setPaymentMethod}
-              onConfirm={handleConfirmRide}
-              onSchedule={isScheduled ? undefined : openSchedule}
-            />
+          {step === 'ride' ? (
+            rideTypes.length > 0 ? (
+              <StepTransition key="ride">
+                <RideStep
+                  rideTypes={rideTypes}
+                  rideTypeId={rideTypeId}
+                  onChangeRideType={setRideTypeId}
+                  scheduledWindow={isScheduled ? windowLabel : undefined}
+                  paymentMethod={paymentMethod}
+                  onChangePaymentMethod={setPaymentMethod}
+                  locating={locating}
+                  onSelect={() => setStep('order')}
+                  onSchedule={isScheduled ? undefined : openSchedule}
+                />
+              </StepTransition>
+            ) : (
+              <View style={styles.loadingStep}>
+                <ActivityIndicator color={Colors.primary} />
+              </View>
+            )
+          ) : selectedRideType ? (
+            <StepTransition key="order">
+              <OrderStep
+                pickup={pickup}
+                rideType={selectedRideType}
+                confirming={scheduling}
+                onEditPickup={() => setEditingPickup(true)}
+                onConfirm={handleConfirmRide}
+              />
+            </StepTransition>
           ) : (
             <View style={styles.loadingStep}>
               <ActivityIndicator color={Colors.primary} />
@@ -473,30 +513,12 @@ export default function BookingScreen() {
         </View>
       </View>
 
-      <PickupEditModal
+      <PickupEditSheet
         visible={editingPickup}
-        current={pickup}
         onClose={() => setEditingPickup(false)}
-        onUseCurrent={async () => {
-          setEditingPickup(false);
-          setPickup('Locating you…');
-          setLocating(true);
-          try {
-            const coord = await getCurrentLocation();
-            if (!coord) {
-              setPickup('Set pickup location');
-              return;
-            }
-            setPickupCoord(coord);
-            const addr = await reverseGeocode(coord);
-            setPickup(addr ?? 'Current location');
-          } finally {
-            setLocating(false);
-          }
-        }}
-        onSave={(value) => {
-          setPickup(value);
-          setEditingPickup(false);
+        onSelect={(address, coord) => {
+          setPickup(address);
+          if (coord) setPickupCoord(coord);
         }}
       />
 
@@ -510,68 +532,28 @@ export default function BookingScreen() {
   );
 }
 
-type ConfirmStepProps = {
-  pickup: string;
-  destination: string;
-  scheduledWindow?: string;
-  onEditPickup: () => void;
-  onContinue: () => void;
-  locating: boolean;
-};
+// Fades/slides a step's content in when it mounts, so switching between the
+// tier sheet and the confirm-order sheet feels animated rather than a hard swap
+// (the parent keys this by step).
+function StepTransition({ children }: { children: React.ReactNode }) {
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(anim, {
+      toValue: 1,
+      duration: 240,
+      easing: Easing.out(Easing.ease),
+      useNativeDriver: true,
+    }).start();
+  }, [anim]);
 
-function ConfirmStep({
-  pickup,
-  destination,
-  scheduledWindow,
-  onEditPickup,
-  onContinue,
-  locating,
-}: ConfirmStepProps) {
   return (
-    <View style={styles.stepContent}>
-      <View style={styles.titleBlock}>
-        {scheduledWindow ? (
-          <View style={styles.schedulePill}>
-            <Ionicons name="calendar-outline" size={14} color={Colors.primary} />
-            <Text style={styles.schedulePillText}>{scheduledWindow}</Text>
-          </View>
-        ) : null}
-        <Text style={styles.title}>{scheduledWindow ? 'Confirm scheduled trip' : 'Confirm your trip'}</Text>
-        <Text style={styles.subtitle}>Make sure the pickup and drop-off are correct.</Text>
-      </View>
-
-      <View style={styles.routeCard}>
-        <View style={styles.routeLine}>
-          <View style={styles.pickupDot}>
-            <View style={styles.pickupDotInner} />
-          </View>
-          <View style={styles.connector} />
-          <Ionicons name="location" size={18} color={Colors.primary} />
-        </View>
-        <View style={styles.routeText}>
-          <View style={styles.routeBlock}>
-            <View style={styles.pickupHeader}>
-              <Text style={styles.routeLabel}>Pickup</Text>
-              <Pressable onPress={onEditPickup} hitSlop={8}>
-                <Text style={styles.changeLink}>Change</Text>
-              </Pressable>
-            </View>
-            <Text style={styles.routeValue}>{pickup}</Text>
-          </View>
-          <View style={styles.routeBlock}>
-            <Text style={styles.routeLabel}>Drop-off</Text>
-            <Text style={styles.routeValue}>{destination}</Text>
-          </View>
-        </View>
-      </View>
-
-      <PrimaryButton
-        label={locating ? 'Locating you…' : 'Continue'}
-        onPress={onContinue}
-        disabled={locating}
-        loading={locating}
-      />
-    </View>
+    <Animated.View
+      style={{
+        opacity: anim,
+        transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
+      }}>
+      {children}
+    </Animated.View>
   );
 }
 
@@ -579,23 +561,47 @@ type RideStepProps = {
   rideTypes: UiRideType[];
   rideTypeId: string;
   onChangeRideType: (id: string) => void;
-  // Estimated trip duration in minutes, or null when we couldn't compute the
-  // route (no pickup/drop-off coords) — in which case the fares are rough too.
-  tripMinutes: number | null;
-  onContinue: () => void;
+  scheduledWindow?: string;
+  paymentMethod: 'cash' | 'transfer';
+  onChangePaymentMethod: (m: 'cash' | 'transfer') => void;
+  // Still resolving the rider's GPS pickup — hold the CTA until we have one.
+  locating: boolean;
+  onSelect: () => void;
+  // When provided (i.e. not already a scheduled booking), show a calendar
+  // button beside Select so the rider can schedule this trip for later.
+  onSchedule?: () => void;
 };
 
-function RideStep({ rideTypes, rideTypeId, onChangeRideType, tripMinutes, onContinue }: RideStepProps) {
+// Step 1 — the Bolt-style tier sheet: pick a ride, pick how to pay, Select.
+function RideStep({
+  rideTypes,
+  rideTypeId,
+  onChangeRideType,
+  scheduledWindow,
+  paymentMethod,
+  onChangePaymentMethod,
+  locating,
+  onSelect,
+  onSchedule,
+}: RideStepProps) {
+  const selected = rideTypes.find((r) => r.id === rideTypeId);
+  // Tag the tier that reaches the rider soonest (Bolt's "FASTER" chip).
+  const fastestId = useMemo(() => {
+    const withEta = rideTypes.filter((t) => t.waitMins > 0);
+    if (withEta.length < 2) return null;
+    const min = Math.min(...withEta.map((t) => t.waitMins));
+    const fastest = withEta.filter((t) => t.waitMins === min);
+    return fastest.length === 1 ? fastest[0].id : null;
+  }, [rideTypes]);
+
   return (
     <View style={styles.stepContent}>
-      <View style={styles.titleBlock}>
-        <Text style={styles.title}>Choose a ride</Text>
-        <Text style={styles.subtitle}>
-          {tripMinutes == null
-            ? 'Fares are estimates — set your pickup for an exact quote.'
-            : `About ${tripMinutes} min trip · fares by distance and time.`}
-        </Text>
-      </View>
+      {scheduledWindow ? (
+        <View style={styles.schedulePill}>
+          <Ionicons name="calendar-outline" size={14} color={Colors.primary} />
+          <Text style={styles.schedulePillText}>{scheduledWindow}</Text>
+        </View>
+      ) : null}
 
       <View style={styles.rideTypeList}>
         {rideTypes.map((type) => (
@@ -603,26 +609,29 @@ function RideStep({ rideTypes, rideTypeId, onChangeRideType, tripMinutes, onCont
             key={type.id}
             type={type}
             selected={rideTypeId === type.id}
+            fastest={type.id === fastestId}
             onPress={() => onChangeRideType(type.id)}
           />
         ))}
       </View>
 
-      <PayNote />
+      <PaymentChip method={paymentMethod} onChange={onChangePaymentMethod} />
 
-      <PrimaryButton label="Continue" onPress={onContinue} />
-    </View>
-  );
-}
-
-// SheDrives doesn't process payments — riders settle with the driver directly.
-function PayNote() {
-  return (
-    <View style={styles.payNote}>
-      <Ionicons name="cash-outline" size={18} color={Colors.primary} />
-      <Text style={styles.payNoteText}>
-        You pay your driver directly (cash or transfer) at the end of the trip.
-      </Text>
+      <View style={styles.ctaRow}>
+        <View style={styles.ctaFlex}>
+          <PrimaryButton
+            label={locating ? 'Locating you…' : `Select ${selected?.name ?? 'ride'}`}
+            onPress={onSelect}
+            disabled={locating || !selected}
+            loading={locating}
+          />
+        </View>
+        {onSchedule ? (
+          <Pressable onPress={onSchedule} hitSlop={6} style={styles.scheduleCta}>
+            <Ionicons name="calendar-outline" size={22} color={Colors.white} />
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -630,10 +639,12 @@ function PayNote() {
 function RideTypeRow({
   type,
   selected,
+  fastest,
   onPress,
 }: {
   type: UiRideType;
   selected: boolean;
+  fastest: boolean;
   onPress: () => void;
 }) {
   const press = useAnimatedPress(0.98);
@@ -651,7 +662,16 @@ function RideTypeRow({
         />
         <View style={styles.rideInfo}>
           <Text style={[styles.rideName, selected && styles.rideNameSelected]}>{type.name}</Text>
-          <Text style={styles.rideMeta}>{type.description}</Text>
+          <Text style={styles.rideMeta} numberOfLines={1}>
+            {type.waitMins > 0 ? `${type.waitMins} min` : null}
+            {type.waitMins > 0 && type.description ? ' · ' : null}
+            {type.description}
+          </Text>
+          {fastest ? (
+            <View style={styles.fasterBadge}>
+              <Text style={styles.fasterText}>FASTER</Text>
+            </View>
+          ) : null}
         </View>
         {type.priceNgn > 0 ? (
           <Text style={[styles.ridePrice, selected && styles.ridePriceSelected]}>
@@ -665,173 +685,111 @@ function RideTypeRow({
   );
 }
 
-type OrderStepProps = {
-  pickup: string;
-  destination: string;
-  rideType: UiRideType;
-  paymentMethod: 'cash' | 'transfer';
-  onChangePaymentMethod: (m: 'cash' | 'transfer') => void;
-  onConfirm: () => void;
-  // When provided (i.e. not already a scheduled booking), show a calendar button
-  // beside Confirm so the rider can switch to scheduling this trip for later.
-  onSchedule?: () => void;
-};
-
-// Step 3 — the rider re-confirms the whole order before a driver is matched.
-function OrderStep({
-  pickup,
-  destination,
-  rideType,
-  paymentMethod,
-  onChangePaymentMethod,
-  onConfirm,
-  onSchedule,
-}: OrderStepProps) {
-  return (
-    <View style={styles.stepContent}>
-      <View style={styles.titleBlock}>
-        <Text style={styles.title}>Confirm your order</Text>
-        <Text style={styles.subtitle}>Review everything before we match you with a driver.</Text>
-      </View>
-
-      <View style={styles.routeCard}>
-        <View style={styles.routeLine}>
-          <View style={styles.pickupDot}>
-            <View style={styles.pickupDotInner} />
-          </View>
-          <View style={styles.connector} />
-          <Ionicons name="location" size={18} color={Colors.primary} />
-        </View>
-        <View style={styles.routeText}>
-          <View style={styles.routeBlock}>
-            <Text style={styles.routeLabel}>Pickup</Text>
-            <Text style={styles.routeValue}>{pickup}</Text>
-          </View>
-          <View style={styles.routeBlock}>
-            <Text style={styles.routeLabel}>Drop-off</Text>
-            <Text style={styles.routeValue}>{destination}</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Just the chosen ride + its fare — the fare is the ride's price, so a
-          separate "estimated fare" total would only repeat it. */}
-      <View style={styles.orderSummary}>
-        <View style={styles.orderRow}>
-          <View style={styles.orderRowLeft}>
-            <Image source={rideTypeImage(rideType.id)} style={styles.orderImage} contentFit="contain" />
-            <Text style={styles.orderLabel}>{rideType.name}</Text>
-          </View>
-          {rideType.priceNgn > 0 ? (
-            <Text style={styles.orderTotalValue}>{formatNaira(rideType.priceNgn)}</Text>
-          ) : (
-            <ActivityIndicator size="small" color={Colors.primary} />
-          )}
-        </View>
-      </View>
-
-      {/* Rider picks how they'll pay the driver for this ride. Cash by default. */}
-      <View style={styles.paySection}>
-        <Text style={styles.payTitle}>How will you pay?</Text>
-        <Dropdown
-          value={paymentMethod === 'transfer' ? 'Transfer' : 'Cash'}
-          options={['Cash', 'Transfer']}
-          onChange={(label) => onChangePaymentMethod(label === 'Transfer' ? 'transfer' : 'cash')}
-        />
-        <Text style={styles.payHint}>
-          You pay your driver directly at the end of the trip
-          {paymentMethod === 'transfer' ? " via transfer." : '.'}
-        </Text>
-      </View>
-
-      <View style={styles.ctaRow}>
-        <View style={styles.ctaFlex}>
-          <PrimaryButton label="Confirm order" onPress={onConfirm} />
-        </View>
-        {onSchedule ? (
-          <Pressable onPress={onSchedule} hitSlop={6} style={styles.scheduleCta}>
-            <Ionicons name="calendar-outline" size={22} color={Colors.white} />
-          </Pressable>
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
-// Lets the rider override the GPS-derived pickup with a typed address, or
-// re-fetch their current location.
-function PickupEditModal({
-  visible,
-  current,
-  onClose,
-  onUseCurrent,
-  onSave,
+// Compact Bolt-style payment selector ("Cash ⌄"). Opens a small bottom sheet —
+// SheDrives takes no money, so this is just how the rider settles with the
+// driver at the end of the trip.
+function PaymentChip({
+  method,
+  onChange,
 }: {
-  visible: boolean;
-  current: string;
-  onClose: () => void;
-  onUseCurrent: () => void;
-  onSave: (value: string) => void;
+  method: 'cash' | 'transfer';
+  onChange: (m: 'cash' | 'transfer') => void;
 }) {
-  const [text, setText] = useState(current);
-  useEffect(() => {
-    if (visible) setText(current);
-  }, [visible, current]);
+  const [open, setOpen] = useState(false);
+  const insets = useSafeAreaInsets();
+  const label = method === 'transfer' ? 'Transfer' : 'Cash';
+
+  const pick = (m: 'cash' | 'transfer') => {
+    onChange(m);
+    setOpen(false);
+  };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.pickupModalAvoider}>
-        <Pressable style={styles.pickupBackdrop} onPress={onClose}>
-          <Pressable style={styles.pickupSheet} onPress={() => {}}>
+    <>
+      <Pressable onPress={() => setOpen(true)} hitSlop={6} style={styles.paymentChip}>
+        <View style={styles.paymentChipIcon}>
+          <Ionicons
+            name={method === 'transfer' ? 'swap-horizontal' : 'cash-outline'}
+            size={15}
+            color={Colors.black}
+          />
+        </View>
+        <Text style={styles.paymentChipText}>{label}</Text>
+        <Ionicons name="chevron-down" size={15} color={Colors.black} />
+      </Pressable>
+
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable style={styles.paymentBackdrop} onPress={() => setOpen(false)}>
+          <Pressable
+            style={[styles.paymentSheet, { paddingBottom: insets.bottom + Spacing.lg }]}
+            onPress={() => {}}>
             <View style={styles.handle} />
-            <Text style={styles.pickupTitle}>Pickup location</Text>
-            <TextInput
-              value={text}
-              onChangeText={setText}
-              placeholder="Enter a pickup address"
-              placeholderTextColor={Colors.mutedText}
-              style={styles.pickupInput}
-              multiline
-            />
-            <Pressable style={styles.useCurrentRow} onPress={onUseCurrent} hitSlop={6}>
-              <Ionicons name="locate" size={18} color={Colors.primary} />
-              <Text style={styles.useCurrentText}>Use my current location</Text>
-            </Pressable>
-            <PrimaryButton
-              label="Save pickup"
-              onPress={() => onSave(text.trim() || current)}
-              disabled={text.trim().length < 3}
-            />
+            <Text style={styles.paymentTitle}>How will you pay your driver?</Text>
+            {(
+              [
+                { id: 'cash', label: 'Cash', icon: 'cash-outline' },
+                { id: 'transfer', label: 'Transfer', icon: 'swap-horizontal' },
+              ] as const
+            ).map((opt) => (
+              <Pressable
+                key={opt.id}
+                onPress={() => pick(opt.id)}
+                style={({ pressed }) => [styles.paymentOption, pressed && styles.paymentOptionPressed]}>
+                <Ionicons name={opt.icon} size={20} color={Colors.black} />
+                <Text style={styles.paymentOptionText}>{opt.label}</Text>
+                {method === opt.id ? (
+                  <Ionicons name="checkmark-circle" size={20} color={Colors.primary} />
+                ) : null}
+              </Pressable>
+            ))}
+            <Text style={styles.paymentHint}>
+              You pay your driver directly at the end of the trip.
+            </Text>
           </Pressable>
         </Pressable>
-      </KeyboardAvoidingView>
-    </Modal>
+      </Modal>
+    </>
   );
 }
 
-// Bolt-style labelled map pin: a coloured pill (with an optional ETA), a tail,
-// and the location dot. The dot sits at the very bottom so the marker's anchor
-// (y: 1) points it exactly at the coordinate.
-function RoutePin({
-  tone,
-  label,
-  value,
-}: {
-  tone: 'pickup' | 'dropoff';
-  label: string;
-  value: string | null;
-}) {
-  const isPickup = tone === 'pickup';
+type OrderStepProps = {
+  pickup: string;
+  rideType: UiRideType;
+  confirming: boolean;
+  onEditPickup: () => void;
+  onConfirm: () => void;
+};
+
+// Step 2 — Bolt's short confirm-order sheet: just the pickup address (editable)
+// and the chosen ride + price above the Confirm button. The map behind zooms
+// into the pickup point with the ETA pin.
+function OrderStep({ pickup, rideType, confirming, onEditPickup, onConfirm }: OrderStepProps) {
   return (
-    <View style={styles.pinWrap}>
-      <View style={[styles.pinPill, isPickup ? styles.pinPillPickup : styles.pinPillDropoff]}>
-        <Text style={styles.pinLabel}>{label}</Text>
-        {value ? <Text style={styles.pinValue}>{value}</Text> : null}
+    <View style={styles.stepContent}>
+      <View style={styles.orderHeader}>
+        <Text style={styles.orderAddress} numberOfLines={2}>
+          {pickup}
+        </Text>
+        <Pressable onPress={onEditPickup} hitSlop={8} style={styles.orderSearchBtn}>
+          <Ionicons name="search" size={20} color={Colors.black} />
+        </Pressable>
       </View>
-      <View style={[styles.pinTail, isPickup ? styles.pinTailPickup : styles.pinTailDropoff]} />
-      <View style={isPickup ? styles.pinDotPickup : styles.pinDotDropoff} />
+
+      <View style={styles.orderMetaRow}>
+        <Text style={styles.orderTier}>{rideType.name}</Text>
+        {rideType.priceNgn > 0 ? (
+          <Text style={styles.orderPrice}>{formatNaira(rideType.priceNgn)}</Text>
+        ) : (
+          <ActivityIndicator size="small" color={Colors.primary} />
+        )}
+      </View>
+
+      <PrimaryButton
+        label="Confirm order"
+        onPress={onConfirm}
+        loading={confirming}
+        disabled={confirming}
+      />
     </View>
   );
 }
@@ -840,73 +798,6 @@ const styles = StyleSheet.create({
   loadingStep: {
     paddingVertical: Spacing.xxxl,
     alignItems: 'center',
-  },
-  // Labelled route pin (pill + tail + dot).
-  pinWrap: {
-    alignItems: 'center',
-  },
-  pinPill: {
-    minWidth: 54,
-    alignItems: 'center',
-    borderRadius: Radius.md,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
-  },
-  pinPillPickup: {
-    backgroundColor: Colors.primary,
-  },
-  pinPillDropoff: {
-    backgroundColor: Colors.black,
-  },
-  pinLabel: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 10,
-    color: Colors.white,
-    opacity: 0.85,
-  },
-  pinValue: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 13,
-    color: Colors.white,
-    marginTop: -1,
-  },
-  pinTail: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 5,
-    borderRightWidth: 5,
-    borderTopWidth: 6,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-  },
-  pinTailPickup: {
-    borderTopColor: Colors.primary,
-  },
-  pinTailDropoff: {
-    borderTopColor: Colors.black,
-  },
-  pinDotPickup: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    marginTop: 1,
-    backgroundColor: Colors.white,
-    borderWidth: 3,
-    borderColor: Colors.primary,
-  },
-  pinDotDropoff: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    marginTop: 1,
-    backgroundColor: Colors.primary,
-    borderWidth: 3,
-    borderColor: Colors.white,
   },
   ctaRow: {
     flexDirection: 'row',
@@ -924,106 +815,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  payNote: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.sm,
-    backgroundColor: Colors.pillBackground,
-    borderRadius: Radius.md,
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.md,
-  },
-  payNoteText: {
-    flex: 1,
-    fontFamily: Fonts.medium,
-    fontSize: 13,
-    lineHeight: 18,
-    color: Colors.darkGray,
-  },
-  paySection: {
-    gap: Spacing.sm,
-  },
-  payTitle: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 14,
-    color: Colors.black,
-  },
-  payHint: {
-    fontFamily: Fonts.regular,
-    fontSize: 12,
-    lineHeight: 17,
-    color: Colors.mutedText,
-  },
-  pickupHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  changeLink: {
-    fontFamily: Fonts.bold,
-    fontSize: 13,
-    marginBottom: 10,
-    color: Colors.primary,
-  },
-  pickupModalAvoider: {
-    flex: 1,
-  },
-  pickupBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  pickupSheet: {
-    backgroundColor: Colors.white,
-    borderTopLeftRadius: Radius.xl,
-    borderTopRightRadius: Radius.xl,
-    paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.xxl,
-    gap: Spacing.lg,
-  },
-  pickupTitle: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 20,
-    color: Colors.black,
-  },
-  pickupInput: {
-    minHeight: 56,
-    borderWidth: 1,
-    borderColor: Colors.inputBorder,
-    borderRadius: Radius.md,
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.md,
-    fontFamily: Fonts.regular,
-    fontSize: 13,
-    color: Colors.black,
-    textAlignVertical: 'top',
-  },
-  useCurrentRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  useCurrentText: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 15,
-    color: Colors.primary,
-  },
   root: {
     flex: 1,
     backgroundColor: Colors.lightGray,
   },
   topOverlay: {
-    paddingHorizontal: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: Spacing.sm,
   },
   backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: Colors.white,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1032,6 +838,39 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 4,
     elevation: 3,
+  },
+  routeBar: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.white,
+    borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.md,
+    height: 40,
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  routeBarSpacer: {
+    flex: 1,
+  },
+  routeBarPickup: {
+    flexShrink: 1,
+    fontFamily: Fonts.bold,
+    fontSize: 13,
+    color: Colors.primary,
+  },
+  routeBarArrow: {
+    marginHorizontal: 6,
+  },
+  routeBarDest: {
+    flexShrink: 1,
+    fontFamily: Fonts.bold,
+    fontSize: 13,
+    color: Colors.black,
   },
   sheetWrap: {
     position: 'absolute',
@@ -1063,9 +902,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     gap: Spacing.lg,
   },
-  titleBlock: {
-    gap: 4,
-  },
   schedulePill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1075,117 +911,63 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
     paddingHorizontal: Spacing.sm,
     paddingVertical: 4,
-    marginBottom: 2,
   },
   schedulePillText: {
     fontFamily: Fonts.semiBold,
     fontSize: 12,
     color: Colors.primary,
   },
-  title: {
-    fontFamily: Fonts.extraBold,
-    fontSize: 20,
-    color: Colors.black,
-  },
-  subtitle: {
-    fontFamily: Fonts.regular,
-    fontSize: 13,
-    color: Colors.mutedText,
-  },
-  routeCard: {
-    flexDirection: 'row',
-    padding: Spacing.lg,
-    backgroundColor: Colors.lightGray,
-    borderRadius: Radius.md,
-    gap: Spacing.md,
-  },
-  routeLine: {
-    alignItems: 'center',
-    paddingTop: 2,
-  },
-  pickupDot: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pickupDotInner: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: Colors.primary,
-  },
-  connector: {
-    width: 2,
-    flex: 1,
-    backgroundColor: Colors.inputBorder,
-    marginVertical: 6,
-  },
-  routeText: {
-    flex: 1,
-    gap: Spacing.lg,
-  },
-  routeBlock: {
-    gap: 2,
-  },
-  routeLabel: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 11,
-    color: Colors.primary,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  routeValue: {
-    fontFamily: Fonts.regular,
-    fontSize: 12,
-    color: Colors.black,
-    lineHeight: 20,
-  },
   rideTypeList: {
-    gap: Spacing.sm,
+    gap: Spacing.xs,
   },
   rideRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
-    padding: Spacing.md,
-    borderRadius: Radius.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.lg,
     borderWidth: 1.5,
     borderColor: 'transparent',
-    backgroundColor: Colors.lightGray,
   },
   rideRowSelected: {
-    backgroundColor: Colors.pillBackground,
     borderColor: Colors.primary,
+    backgroundColor: Colors.pillBackground,
   },
   rideImage: {
-    width: 56,
-    height: 40,
-  },
-  orderImage: {
-    width: 32,
-    height: 24,
+    width: 60,
+    height: 42,
   },
   rideInfo: {
     flex: 1,
     gap: 2,
   },
   rideName: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 15,
+    fontFamily: Fonts.bold,
+    fontSize: 16,
     color: Colors.black,
   },
   rideNameSelected: {
-    fontFamily: Fonts.bold,
-    color: Colors.primary,
+    color: Colors.black,
   },
   rideMeta: {
     fontFamily: Fonts.regular,
-    fontSize: 11,
+    fontSize: 12,
     color: Colors.mutedText,
+  },
+  fasterBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: Colors.pillBackground,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    marginTop: 2,
+  },
+  fasterText: {
+    fontFamily: Fonts.bold,
+    fontSize: 10,
+    letterSpacing: 0.5,
+    color: Colors.primary,
   },
   ridePrice: {
     fontFamily: Fonts.bold,
@@ -1193,55 +975,106 @@ const styles = StyleSheet.create({
     color: Colors.black,
   },
   ridePriceSelected: {
+    fontFamily: Fonts.extraBold,
     color: Colors.primary,
   },
-  utilityRow: {
+  paymentChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: Spacing.xs,
-  },
-  utilityItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    alignSelf: 'flex-start',
     gap: 6,
-  },
-  utilityText: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 13,
-    color: Colors.black,
-  },
-  orderSummary: {
-    padding: Spacing.lg,
-    borderRadius: Radius.md,
     backgroundColor: Colors.lightGray,
+    borderRadius: Radius.pill,
+    paddingLeft: 6,
+    paddingRight: Spacing.md,
+    paddingVertical: 5,
   },
-  orderRow: {
-    flexDirection: 'row',
+  paymentChipIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: Colors.white,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: Spacing.sm,
+    justifyContent: 'center',
   },
-  orderRowLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    flexShrink: 1,
-  },
-  orderLabel: {
+  paymentChipText: {
     fontFamily: Fonts.semiBold,
     fontSize: 14,
     color: Colors.black,
-    flexShrink: 1,
   },
-  orderMuted: {
-    fontFamily: Fonts.regular,
-    fontSize: 12,
-    color: Colors.mutedText,
+  paymentBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'flex-end',
   },
-  orderTotalValue: {
+  paymentSheet: {
+    backgroundColor: Colors.white,
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.sm,
+    gap: Spacing.xs,
+  },
+  paymentTitle: {
     fontFamily: Fonts.extraBold,
     fontSize: 18,
-    color: Colors.primary,
+    color: Colors.black,
+    marginBottom: Spacing.sm,
+  },
+  paymentOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingVertical: Spacing.md,
+  },
+  paymentOptionPressed: {
+    opacity: 0.6,
+  },
+  paymentOptionText: {
+    flex: 1,
+    fontFamily: Fonts.semiBold,
+    fontSize: 15,
+    color: Colors.black,
+  },
+  paymentHint: {
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: Colors.mutedText,
+    marginTop: Spacing.xs,
+  },
+  orderHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+  },
+  orderAddress: {
+    flex: 1,
+    fontFamily: Fonts.extraBold,
+    fontSize: 20,
+    lineHeight: 26,
+    color: Colors.black,
+  },
+  orderSearchBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  orderMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  orderTier: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 14,
+    color: Colors.mutedText,
+  },
+  orderPrice: {
+    fontFamily: Fonts.bold,
+    fontSize: 14,
+    color: Colors.black,
   },
 });

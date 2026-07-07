@@ -6,6 +6,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   confirmPhoneLink,
+  getMyProfile,
+  signOut,
   startPhoneLink,
   startPhoneLogin,
   startPhoneSignUp,
@@ -47,6 +49,16 @@ export default function VerifyOtpScreen() {
       // Confirms the code and sets the session. For sign-up this is also the
       // moment the account + profile row are created (via the DB trigger).
       await verifyPhoneOtp(phone, code);
+      // Riders and drivers share one auth pool, so a DRIVER's number passes the
+      // OTP here too — turn it away (mirrors the Google login's role guard).
+      if (flow !== 'sign-up') {
+        const profile = await getMyProfile();
+        if (profile && profile.role !== 'rider') {
+          await signOut();
+          setError('This number belongs to a driver account. Please log in on the SheDrives Driver app.');
+          return;
+        }
+      }
       if (flow === 'sign-up') {
         // Email verification is no longer part of sign-up — users verify their
         // email later from Personal Info. Continue straight into the face check.
@@ -89,7 +101,7 @@ export default function VerifyOtpScreen() {
       <AppHeader showBack onBack={() => router.back()} />
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"

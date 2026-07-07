@@ -105,6 +105,7 @@ export default function ScheduleRideScreen() {
         scheduled: '1',
         windowLabel: payload.windowLabel,
         dayGroup: payload.dayGroup,
+        scheduledFor: payload.scheduledFor,
       },
     } as Href);
   };

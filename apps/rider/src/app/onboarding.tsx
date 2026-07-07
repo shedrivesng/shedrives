@@ -9,6 +9,7 @@ import { PaginationDots } from '@/components/onboarding/pagination-dots';
 import { SlideOne } from '@/components/onboarding/slide-one';
 import { SlideThree } from '@/components/onboarding/slide-three';
 import { SlideTwo } from '@/components/onboarding/slide-two';
+// import { ContactSupportLink } from '@shedrives/ui/components/shared/contact-support-link';
 import { Colors, Spacing } from '@shedrives/ui/constants/theme';
 
 const SLIDE_COUNT = 3;
@@ -83,6 +84,7 @@ export default function OnboardingScreen() {
 
       <SafeAreaView edges={['bottom']} style={styles.dotsArea}>
         <PaginationDots count={SLIDE_COUNT} activeIndex={index} />
+        {/* <ContactSupportLink /> */}
       </SafeAreaView>
     </View>
   );
@@ -109,5 +111,7 @@ const styles = StyleSheet.create({
   dotsArea: {
     backgroundColor: Colors.white,
     paddingVertical: Spacing.lg,
+    alignItems: 'center',
+    gap: Spacing.sm,
   },
 });

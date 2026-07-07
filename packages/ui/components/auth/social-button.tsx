@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { GoogleIcon } from './google-icon';
-import { Colors, Fonts, Radius, Spacing } from '../../constants/theme';
+import { Colors, Fonts, Radius, Shadows, Spacing } from '../../constants/theme';
 import { useAnimatedPress } from '../../hooks/use-animated-press';
 
 type Provider = 'google' | 'apple';
@@ -55,18 +55,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.inputBorder,
     borderRadius: Radius.md,
-    // Lift the button off the sheet so it reads as a tappable, elevated control.
-    shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
+    // Subtle lift matching the app's cards (soft, not a heavy drop shadow).
+    ...Shadows.card,
   },
   pressed: {
     opacity: 0.9,
-    // Press it "into" the surface: smaller shadow on tap.
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
+    // Press it "into" the surface: flatten the shadow on tap.
+    shadowOpacity: 0.02,
     elevation: 1,
   },
   iconWrap: {

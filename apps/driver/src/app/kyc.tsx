@@ -390,7 +390,7 @@ export default function KycScreen() {
 
         <KeyboardAvoidingView
           style={styles.flex}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          behavior={Platform.OS === "ios" ? "padding" : "height"}>
           <ScrollView
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
@@ -483,7 +483,7 @@ export default function KycScreen() {
                   onChangeText={(t) =>
                     setNin(t.replace(/\D/g, "").slice(0, 11))
                   }
-                  placeholder="12345678901"
+                  placeholder="Enter your NIN"
                   keyboardType="number-pad"
                   maxLength={11}
                 />
@@ -518,13 +518,13 @@ export default function KycScreen() {
                   <TextField
                     value={licenseNumber}
                     onChangeText={setLicenseNumber}
-                    placeholder="AB235235"
+                    placeholder="Enter licence or NIN number"
                     autoCapitalize="characters"
                   />
                   {licenseNumber.trim().length > 0 &&
                   !isValidLicenseNumber(licenseNumber) ? (
                     <Text style={[styles.helperText, { color: Colors.danger }]}>
-                      Enter a valid licence/NIN number — 8–15 letters or numbers,
+                      Enter a valid licence/NIN number - 8–15 letters or numbers,
                       no spaces.
                     </Text>
                   ) : (
@@ -645,12 +645,12 @@ export default function KycScreen() {
                   required
                   value={plate}
                   onChangeText={(t) => setPlate(t.toUpperCase())}
-                  placeholder="ABC123DE"
+                  placeholder="Enter plate number"
                   autoCapitalize="characters"
                 />
                 {plate.trim().length > 0 && !isValidPlate(plate) ? (
                   <Text style={[styles.helperText, { color: Colors.danger }]}>
-                    Enter a valid plate number, e.g. ABC123DE.
+                    Enter a valid plate number.
                   </Text>
                 ) : null}
 

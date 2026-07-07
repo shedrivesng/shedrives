@@ -34,6 +34,31 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   },
 });
 
+// Build a UNIQUE realtime channel topic from a base name. The Supabase client
+// keys channels by topic, so if two subscribers use the same topic at once (two
+// screens mounted together, or a screen re-mounting before its old channel is
+// torn down) the second `.on('postgres_changes', ...)` throws "cannot add
+// callbacks after subscribe()". For postgres_changes the topic is just a label
+// (the real filter lives in `.on(...)`), so appending a random suffix makes every
+// subscription its own channel and removes the collision.
+// NOTE: do NOT use this for presence/broadcast channels — those must SHARE a
+// topic so the participants land in the same room.
+export function uniqueTopic(base: string): string {
+  return `${base}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+// The signed-in user's id from the LOCALLY-CACHED session. Unlike
+// `auth.getUser()` (which makes a network round-trip to the auth server to
+// re-validate the JWT on every call), `getSession()` reads from memory/storage,
+// so it's the right choice for the common "whose data is this?" lookups that
+// precede a query. RLS still enforces auth on the query itself, so an
+// occasionally-stale session can never leak another user's rows. Returns null
+// when signed out.
+export async function getUserId(): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user.id ?? null;
+}
+
 // Supabase recommends only refreshing tokens while the app is foregrounded.
 AppState.addEventListener('change', (state) => {
   if (state === 'active') {

@@ -64,7 +64,7 @@ export function AcceptRideModal({ visible, request, onClose, onConfirm, onDeclin
               </View>
               <View style={styles.locationContent}>
                 <View style={styles.locationItem}>
-                  <Text style={styles.locationLabel}>PICKUP ({request.distanceMiles} mi, {request.etaMin} min)</Text>
+                  <Text style={styles.locationLabel}>PICKUP ({request.distanceMiles} km away, {request.etaMin} min)</Text>
                   <Text style={styles.locationValue}>{request.pickup}</Text>
                 </View>
                 <View style={styles.locationItem}>

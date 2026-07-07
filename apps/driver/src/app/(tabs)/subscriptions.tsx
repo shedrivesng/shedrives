@@ -224,7 +224,7 @@ export default function SubscriptionsScreen() {
             }>
             <Text style={styles.intro}>
               Choose a plan for full access to SheDrives. You keep 100% of your ride
-              earnings — no commission, ever.
+              earnings - no commission, ever.
             </Text>
 
             {subscription?.status === "pending" ? (
@@ -234,7 +234,7 @@ export default function SubscriptionsScreen() {
                   <Text style={styles.pendingTitle}>Direct Debit activating</Text>
                   <Text style={styles.pendingText}>
                     Your bank mandate is being set up. Your plan activates once the
-                    first payment clears — this can take a few hours.
+                    first payment clears - this can take a few hours.
                   </Text>
                 </View>
               </View>
@@ -398,11 +398,11 @@ function PlanRow({ plan, selected, isCurrent, showDivider, onSelect }: PlanRowPr
       <View style={styles.planRowLeft}>
         <View style={styles.planRowTitleRow}>
           <Text style={styles.planName}>{plan.name}</Text>
-          {plan.popular ? (
+          {/* {plan.popular ? (
             <View style={styles.popularBadge}>
-              <Text style={styles.popularBadgeText}>BEST VALUE</Text>
+              <Text style={styles.popularBadgeText}>BEST</Text>
             </View>
-          ) : null}
+          ) : null} */}
           {isCurrent ? (
             <View style={styles.currentBadge}>
               <Text style={styles.currentBadgeText}>CURRENT</Text>
@@ -680,16 +680,17 @@ const styles = StyleSheet.create({
     color: Colors.darkGray,
   },
   methodRow: {
-    flexDirection: "row",
+    flexDirection: "column",
     gap: Spacing.sm,
   },
   methodPill: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    justifyContent: "flex-start",
     gap: 6,
     paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
     borderRadius: Radius.md,
     borderWidth: 1,
     borderColor: "#eee",

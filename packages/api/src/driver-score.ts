@@ -4,7 +4,7 @@
 // signals we actually have: how reliably they finish accepted rides, how riders
 // rate them, and how much driving experience they've built up. A brand-new
 // driver (no finished rides, no ratings) scores 0 across the board.
-import { supabase } from './client';
+import { supabase, getUserId } from './client';
 
 export type ScoreFactor = {
   id: string;
@@ -42,9 +42,8 @@ const clampPct = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 
 /** The signed-in driver's overall score + factor breakdown. */
 export async function getDriverScore(): Promise<DriverScore> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Not signed in.');
-  const uid = auth.user.id;
+  const uid = await getUserId();
+  if (!uid) throw new Error('Not signed in.');
 
   const [completed, cancelled, ratings] = await Promise.all([
     supabase

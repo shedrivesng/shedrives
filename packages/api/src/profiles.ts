@@ -2,7 +2,7 @@
 // sign-up (see the handle_new_user trigger); these functions read and update it.
 // Row-Level Security guarantees a user can only ever touch their OWN row, so we
 // never pass a user id around — `auth.uid()` on the server scopes every query.
-import { supabase } from './client';
+import { supabase, getUserId } from './client';
 import { createTrustedContact } from './contacts';
 
 export type Profile = {
@@ -85,15 +85,61 @@ export async function savePayoutAccount(account: PayoutAccount): Promise<void> {
   });
 }
 
+// A non-2xx edge-function response makes supabase-js throw a FunctionsHttpError
+// whose `message` is generic. The real reason lives in the JSON body (via
+// `error.context`) - unwrap it so callers see the actual Paystack message.
+async function unwrapFunctionError(error: unknown): Promise<Error> {
+  const ctx = (error as { context?: Response } | null)?.context;
+  if (ctx && typeof ctx.json === 'function') {
+    try {
+      const body = await ctx.json();
+      if (body?.error) return new Error(body.error as string);
+    } catch {
+      // Body wasn't JSON - fall through to the original error.
+    }
+  }
+  return error instanceof Error ? error : new Error('Request failed.');
+}
+
+export type Bank = { name: string; code: string };
+
+/** Nigerian banks (name + code) for the payout account dropdown (via Paystack). */
+export async function listBanks(): Promise<Bank[]> {
+  const { data, error } = await supabase.functions.invoke('paystack', {
+    body: { action: 'banks' },
+  });
+  if (error) throw await unwrapFunctionError(error);
+  if (data?.error) throw new Error(data.error);
+  return (data?.banks ?? []) as Bank[];
+}
+
+/**
+ * Resolve the real account name from an account number + bank code (via
+ * Paystack). Throws a friendly error if the account can't be verified.
+ */
+export async function resolveAccountName(
+  accountNumber: string,
+  bankCode: string,
+): Promise<string> {
+  const { data, error } = await supabase.functions.invoke('paystack', {
+    body: { action: 'resolve', accountNumber, bankCode },
+  });
+  if (error) throw await unwrapFunctionError(error);
+  if (data?.error) throw new Error(data.error);
+  if (!data?.accountName) throw new Error('Could not verify that account.');
+  return data.accountName as string;
+}
+
 /** Fetch the signed-in user's profile, or null if not signed in. */
 export async function getMyProfile(): Promise<Profile | null> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return null;
+  // Cached-session id (no auth-server round-trip); RLS still scopes the read.
+  const uid = await getUserId();
+  if (!uid) return null;
 
   const { data, error } = await supabase
     .from('profiles')
     .select('*')
-    .eq('id', auth.user.id)
+    .eq('id', uid)
     .single();
   if (error) throw error;
   return data as Profile;
@@ -101,8 +147,8 @@ export async function getMyProfile(): Promise<Profile | null> {
 
 /** Patch arbitrary columns on the signed-in user's profile. */
 export async function updateMyProfile(patch: Partial<Profile>): Promise<void> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Not signed in.');
+  const uid = await getUserId();
+  if (!uid) throw new Error('Not signed in.');
 
   // `.select()` makes the update return the affected rows. An UPDATE that
   // matches nothing succeeds silently in Postgres, so we check the count and
@@ -110,7 +156,7 @@ export async function updateMyProfile(patch: Partial<Profile>): Promise<void> {
   const { data, error } = await supabase
     .from('profiles')
     .update(patch)
-    .eq('id', auth.user.id)
+    .eq('id', uid)
     .select('id');
   if (error) throw error;
   if (!data || data.length === 0) {

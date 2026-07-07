@@ -15,6 +15,9 @@ export type SchedulePayload = {
   dayGroup: string;
   timeLabel: string;
   windowLabel: string;
+  // The exact chosen pickup moment (ISO). This is what actually gets persisted
+  // and fired on — the labels above are just for display.
+  scheduledFor: string;
 };
 
 type Props = {
@@ -86,6 +89,7 @@ export function ScheduleTimeSheet({ visible, destAddress, onClose, onContinue }:
       dayGroup: dayGroupFor(date),
       timeLabel,
       windowLabel: `${formatLongDate(date)} · ${timeLabel}`,
+      scheduledFor: date.toISOString(),
     });
   };
 

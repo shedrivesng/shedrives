@@ -5,22 +5,19 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { getRide, ratePerMinuteFor } from '@shedrives/api';
+import { getRide } from '@shedrives/api';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
-import { formatDuration } from '@/lib/fare';
-
 export default function RideSummaryScreen() {
-  const { id, seconds, fare } = useLocalSearchParams<{
+  const { id, fare } = useLocalSearchParams<{
     id: string;
-    seconds: string;
     fare?: string;
   }>();
-  // Name the rider and recover the tier rate from the real completed ride row.
+  // Name the rider and read the fixed quoted fare from the real completed ride row.
   const [riderName, setRiderName] = useState('Rider');
-  const [perMinute, setPerMinute] = useState<number>(ratePerMinuteFor(undefined));
   const [payment, setPayment] = useState<'cash' | 'transfer'>('cash');
+  const [total, setTotal] = useState<number>(fare != null ? Number(fare) : 0);
 
   useEffect(() => {
     if (!id) return;
@@ -29,20 +26,14 @@ export default function RideSummaryScreen() {
       .then((ride) => {
         if (!active || !ride) return;
         if (ride.rider_name) setRiderName(ride.rider_name);
-        setPerMinute(ride.rate_per_min ?? ratePerMinuteFor(ride.ride_type));
         setPayment(ride.payment_method ?? 'cash');
+        setTotal(ride.fare ?? (fare != null ? Number(fare) : 0));
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [id]);
-
-  const totalSeconds = Number(seconds) || 0;
-  const minutes = totalSeconds / 60;
-  // Total comes from the live meter (already includes any traffic half-rate);
-  // fall back to a flat rate × minutes only if the meter figure didn't arrive.
-  const total = fare != null ? Number(fare) : Math.round(minutes * perMinute);
+  }, [id, fare]);
 
   return (
     <View style={styles.root}>
@@ -57,10 +48,6 @@ export default function RideSummaryScreen() {
           <Text style={styles.subtitle}>Trip with {riderName} has ended.</Text>
 
           <View style={styles.card}>
-            <Row label="Duration" value={formatDuration(totalSeconds)} />
-            <View style={styles.cardDivider} />
-            <Row label="Minutes billed" value={minutes.toFixed(1)} />
-            <View style={styles.cardDivider} />
             <Row label="Total fare" value={`₦${total.toLocaleString()}`} emphasized />
             <View style={styles.cardDivider} />
             <Row label="Paid by" value={payment === 'transfer' ? 'Bank transfer' : 'Cash'} />

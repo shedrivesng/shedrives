@@ -14,7 +14,7 @@ export async function shouldShowPayoutPrompt(): Promise<boolean> {
     const last = Number(raw);
     return Number.isNaN(last) || Date.now() - last > INTERVAL_MS;
   } catch {
-    return false; // storage unavailable — don't nag
+    return false; // storage unavailable - don't nag
   }
 }
 

@@ -2,7 +2,7 @@
 // only by its rider and driver (enforced by RLS). They're ephemeral: a pg_cron
 // job purges anything older than 24h, so this is coordination chat for a live
 // ride, not a durable message history.
-import { supabase } from './client';
+import { supabase, uniqueTopic, getUserId } from './client';
 
 export type ChatMessage = {
   id: string;
@@ -30,10 +30,12 @@ function mapMessage(r: MessageRow): ChatMessage {
   };
 }
 
-/** The signed-in user's id, or null if not signed in (to align chat bubbles). */
+/** The signed-in user's id, or null if not signed in (to align chat bubbles).
+ * Uses the locally-cached session (no network round-trip) — the id is only used
+ * for UI, and RLS still enforces auth on every actual query. */
 export async function getCurrentUserId(): Promise<string | null> {
-  const { data } = await supabase.auth.getUser();
-  return data.user?.id ?? null;
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user.id ?? null;
 }
 
 /** All messages on a ride, oldest first. RLS limits this to the two participants. */
@@ -49,12 +51,12 @@ export async function listMessages(rideId: string): Promise<ChatMessage[]> {
 
 /** Send a message on a ride as the signed-in user. Returns the saved row. */
 export async function sendMessage(rideId: string, body: string): Promise<ChatMessage> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Not signed in.');
+  const uid = await getUserId();
+  if (!uid) throw new Error('Not signed in.');
 
   const { data, error } = await supabase
     .from('messages')
-    .insert({ ride_id: rideId, sender_id: auth.user.id, body })
+    .insert({ ride_id: rideId, sender_id: uid, body })
     .select('id, ride_id, sender_id, body, created_at')
     .single();
   if (error) throw error;
@@ -71,7 +73,7 @@ export function subscribeToMessages(
   onInsert: (message: ChatMessage) => void,
 ): () => void {
   const channel = supabase
-    .channel(`messages-${rideId}`)
+    .channel(uniqueTopic(`messages-${rideId}`))
     .on(
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'messages', filter: `ride_id=eq.${rideId}` },
@@ -99,8 +101,7 @@ export function subscribeToPresence(
   let channel: ReturnType<typeof supabase.channel> | null = null;
 
   (async () => {
-    const { data } = await supabase.auth.getUser();
-    const me = data.user?.id;
+    const me = await getUserId();
     if (cancelled || !me) return;
 
     channel = supabase.channel(`presence-${rideId}`, {

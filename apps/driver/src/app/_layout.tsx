@@ -13,7 +13,7 @@ import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { getMyProfile, getSession } from '@shedrives/api';
+import { getMyProfile, getSession, signOut } from '@shedrives/api';
 import { AnimatedSplash } from '@shedrives/ui/components/shared/animated-splash';
 import { ToastProvider } from '@shedrives/ui/components/shared/toast';
 import { EmailVerificationProvider } from '@shedrives/ui/lib/email-verification';
@@ -55,6 +55,13 @@ export default function RootLayout() {
         return;
       }
       const profile = await getMyProfile();
+      // A RIDER session must never live in the driver app (both apps share one
+      // auth pool) — sign it out rather than resume it.
+      if (profile && profile.role !== 'driver') {
+        await signOut();
+        router.replace('/welcome');
+        return;
+      }
       const cleared =
         profile?.verification_status === 'verified' && profile?.is_active !== false;
       if (cleared) {
@@ -89,6 +96,7 @@ export default function RootLayout() {
           <Stack.Screen name="login" />
           <Stack.Screen name="sign-up" />
           <Stack.Screen name="verify-otp" />
+          <Stack.Screen name="auth-callback" />
           <Stack.Screen name="face-verification" />
           <Stack.Screen name="kyc" />
           <Stack.Screen name="under-review" options={{ gestureEnabled: false }} />

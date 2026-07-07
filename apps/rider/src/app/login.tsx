@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -12,10 +12,18 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as WebBrowser from 'expo-web-browser';
-import { createURL, parse } from 'expo-linking';
+import { createURL } from 'expo-linking';
 
-import { finishGoogleOAuth, signOut, startGoogleOAuth, startPhoneLogin } from '@shedrives/api';
+import {
+  discardGoogleOnlyAccount,
+  emailPendingVerification,
+  finishGoogleOAuth,
+  getMyProfile,
+  getPhoneRole,
+  signOut,
+  startGoogleOAuth,
+  startPhoneLogin,
+} from '@shedrives/api';
 import { DividerWithText } from '@shedrives/ui/components/auth/divider-with-text';
 import { FormFooter } from '@shedrives/ui/components/auth/form-footer';
 import { InfoAlert } from '@shedrives/ui/components/auth/info-alert';
@@ -23,16 +31,26 @@ import { PhoneInput } from '@shedrives/ui/components/auth/phone-input';
 import { SocialButton } from '@shedrives/ui/components/auth/social-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { devSafeRedirect, runOAuthBrowserSession } from '@shedrives/ui/lib/google-oauth-browser';
 
-// Lets the in-app browser hand the OAuth result back to the app. Harmless on
-// native; required so the auth session resolves cleanly.
-WebBrowser.maybeCompleteAuthSession();
+// Google sign-in: verified end-to-end in Expo Go (2026-07-07). The Android
+// release-build return leg (browser → shedrives:// deep link) is the one path
+// not yet seen working on a device — if the APK misbehaves, set this to false
+// (or __DEV__) and republish the update to hide the button again.
+const GOOGLE_LOGIN_ENABLED = true;
 
 export default function LoginScreen() {
   const [phoneDigits, setPhoneDigits] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // The auth-callback screen lands back here with a message when a Google
+  // sign-in it finished (Android deep-link path) didn't produce a login.
+  const { googleError } = useLocalSearchParams<{ googleError?: string }>();
+  useEffect(() => {
+    if (typeof googleError === 'string' && googleError) setError(googleError);
+  }, [googleError]);
 
   const handleValidPhone = useCallback((digits: string) => setPhoneDigits(digits), []);
 
@@ -44,6 +62,12 @@ export default function LoginScreen() {
     setError(null);
     setLoading(true);
     try {
+      // A driver's number would pass the OTP (shared auth pool) — catch it
+      // before spending an SMS. Fails open; verify-otp still enforces the role.
+      if ((await getPhoneRole(phone)) === 'driver') {
+        setError('This number belongs to a driver account. Please log in on the SheDrives Driver app.');
+        return;
+      }
       // Send a code to this number only if it already has an account.
       await startPhoneLogin(phone);
       router.push({
@@ -63,26 +87,36 @@ export default function LoginScreen() {
     setGoogleLoading(true);
     try {
       // Open Google in a secure in-app browser; it returns to our deep link with
-      // a one-time code we exchange for a session. The app is phone-first, so a
-      // brand-new Google account is routed to add a phone before entering.
-      const redirectTo = createURL('auth-callback');
-      // TEMP (remove after setup): prints the exact redirect URL to add to the
-      // Supabase Auth → URL Configuration allowlist (Expo Go uses an exp:// URL).
-      console.log('[google] add this to Supabase redirect URLs →', redirectTo);
+      // a one-time code we exchange for a session. devSafeRedirect makes the
+      // Expo Go dev URL pass Supabase's redirect validation (see its docstring).
+      const redirectTo = devSafeRedirect(createURL('auth-callback'));
       const url = await startGoogleOAuth(redirectTo);
-      const result = await WebBrowser.openAuthSessionAsync(url, redirectTo);
-      if (result.type !== 'success' || !result.url) return; // dismissed / cancelled
-      const code = parse(result.url).queryParams?.code;
-      if (typeof code !== 'string') {
-        throw new Error('Google sign-in didn’t complete. Please try again.');
-      }
+      const code = await runOAuthBrowserSession(url, redirectTo);
+      // Browser closed, or Android delivered the redirect to /auth-callback
+      // (which finishes the exchange itself) — nothing more to do here.
+      if (!code) return;
       // Google is LOGIN-ONLY. `needsPhone` means there's no SheDrives account
       // behind this Google email (it has no verified phone), so it's not a real
       // login — turn them away and sign the throwaway session out.
-      const { needsPhone } = await finishGoogleOAuth(code);
+      const { needsPhone, email } = await finishGoogleOAuth(code);
       if (needsPhone) {
+        // Check WHY before discarding the throwaway session (the RPC needs it):
+        // an unverified typed-in email is the usual culprit, not a missing account.
+        const pendingEmail = await emailPendingVerification(email);
+        await discardGoogleOnlyAccount();
+        setError(
+          pendingEmail
+            ? 'This email is on a SheDrives account that hasn’t been verified yet. Log in with your phone number, verify your email under Personal Info, then try Google again.'
+            : 'No SheDrives account found for this Google email. Please sign up with your phone number first.'
+        );
+        return;
+      }
+      // A Google email can belong to a DRIVER account — keep it out of the
+      // rider app (mirrors the driver login's role guard).
+      const profile = await getMyProfile();
+      if (profile?.role !== 'rider') {
         await signOut();
-        setError('No SheDrives account found for this Google email. Please sign up with your phone number first.');
+        setError('This account is registered as a driver. Please log in on the SheDrives Driver app.');
         return;
       }
       router.replace('/home');
@@ -108,7 +142,7 @@ export default function LoginScreen() {
       <View style={styles.sheet}>
         <KeyboardAvoidingView
           style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <ScrollView
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
@@ -122,11 +156,15 @@ export default function LoginScreen() {
 
             <PhoneInput onValid={handleValidPhone} autoFocus />
 
-            <DividerWithText text="OR CONTINUE WITH" />
+            {GOOGLE_LOGIN_ENABLED && (
+              <>
+                <DividerWithText text="OR CONTINUE WITH" />
 
-            <View style={styles.socialRow}>
-              <SocialButton provider="google" onPress={handleGoogle} />
-            </View>
+                <View style={styles.socialRow}>
+                  <SocialButton provider="google" onPress={handleGoogle} />
+                </View>
+              </>
+            )}
           </ScrollView>
 
           <View style={styles.footer}>

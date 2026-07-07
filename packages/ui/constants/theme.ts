@@ -7,6 +7,10 @@ export const Colors = {
   lightGray: '#f5f5f5',
   white: '#ffffff',
   mutedText: '#5a5a5a',
+  // Quiet, structural icon gray — used for decorative/non-interactive icons
+  // (empty-state glyphs, list-row markers) so brand pink is reserved for
+  // things the user can actually tap. Keeps screens from feeling icon-noisy.
+  iconMuted: '#98a2b3',
   inactiveDot: '#d9d9d9',
   pillBackground: '#f9eef4',
   authBackground: '#fdf3f6',

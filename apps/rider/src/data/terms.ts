@@ -61,7 +61,7 @@ export const riderTerms: LegalDocument = {
             },
             {
               title: 'Platform',
-              lines: [{ text: 'SheDrives’ full technology system — the App, dashboards, and any tools we make available.' }],
+              lines: [{ text: 'SheDrives’ full technology system - the App, dashboards, and any tools we make available.' }],
             },
             { title: 'Rider', lines: [{ text: 'A person who uses the Platform to request and receive transportation services.' }] },
             { title: 'Trip', lines: [{ text: 'A single completed or attempted journey arranged through the Platform.' }] },
@@ -100,7 +100,7 @@ export const riderTerms: LegalDocument = {
         { type: 'subheading', number: '5.2', text: 'Keeping Your Account Safe' },
         {
           type: 'p',
-          text: 'SheDrives is passwordless — you sign in with your phone number and a one-time code (OTP). Your account is personal to you. You must:',
+          text: 'SheDrives is passwordless - you sign in with your phone number and a one-time code (OTP). Your account is personal to you. You must:',
         },
         {
           type: 'bullets',
@@ -169,7 +169,7 @@ export const riderTerms: LegalDocument = {
         { type: 'subheading', number: '7.2', text: 'After Booking' },
         {
           type: 'p',
-          text: 'Once a Driver-Partner accepts your request, the App shows you their name, photo, vehicle make and model, and registration plate. You can track their arrival in real time and message them through in-app chat — your personal phone number is never shared.',
+          text: 'Once a Driver-Partner accepts your request, the App shows you their name, photo, vehicle make and model, and registration plate. You can track their arrival in real time and message them through in-app chat - your personal phone number is never shared.',
         },
         { type: 'subheading', number: '7.3', text: 'Booking is Binding' },
         {
@@ -449,17 +449,17 @@ export const riderTerms: LegalDocument = {
       number: '17',
       title: 'Dispute Resolution',
       blocks: [
-        { type: 'subheading', text: 'Step 1 — Contact Us First' },
+        { type: 'subheading', text: 'Step 1 - Contact Us First' },
         {
           type: 'p',
           text: 'If you have a complaint, contact SheDrives first. We will acknowledge within 24 hours and aim to resolve within 10 business days. Contact us in the App or at support@shedrivesng.com. You may also refer a consumer complaint to the FCCPC at fccpc.gov.ng at any time.',
         },
-        { type: 'subheading', text: 'Step 2 — Negotiation' },
+        { type: 'subheading', text: 'Step 2 - Negotiation' },
         {
           type: 'p',
           text: 'If the complaint is not resolved, both parties will try to resolve it through good-faith discussion within 30 days of a written notice of dispute.',
         },
-        { type: 'subheading', text: 'Step 3 — Mediation & Arbitration' },
+        { type: 'subheading', text: 'Step 3 - Mediation & Arbitration' },
         {
           type: 'p',
           text: 'If negotiation fails, either party may refer the matter to mediation. If mediation does not resolve it within a further 30 days, the dispute will be settled by binding arbitration under the Arbitration and Mediation Act 2023 (AMA). The seat of arbitration is Lagos, Nigeria, and the language is English. The arbitral award is final and binding. Nothing here prevents either party from seeking urgent court relief in Nigeria if necessary.',

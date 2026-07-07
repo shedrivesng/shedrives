@@ -99,7 +99,7 @@ export const RIDE_HISTORY: RideWithSection[] = [
       baseFare: 2800,
       discount: { label: 'Loyalty discount', amount: 320 },
       total: 2480,
-      method: { label: 'Bank transfer — Access Bank', icon: 'business-outline' },
+      method: { label: 'Bank transfer - Access Bank', icon: 'business-outline' },
     },
   },
   {

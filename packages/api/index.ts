@@ -1,13 +1,16 @@
 // Shared data layer for both apps. Import from '@shedrives/api'.
-export { supabase } from './src/client';
+export { supabase, uniqueTopic, getUserId } from './src/client';
 export {
   startPhoneSignUp,
   startPhoneLogin,
   verifyPhoneOtp,
   isIdentityBlocked,
   isIdentityRegistered,
+  getPhoneRole,
   startGoogleOAuth,
   finishGoogleOAuth,
+  emailPendingVerification,
+  discardGoogleOnlyAccount,
   startPhoneLink,
   confirmPhoneLink,
   signOut,
@@ -25,10 +28,13 @@ export {
   verifyNin,
   getPayoutAccount,
   savePayoutAccount,
+  listBanks,
+  resolveAccountName,
   type Profile,
   type RiderKycInput,
   type NinVerification,
   type PayoutAccount,
+  type Bank,
 } from './src/profiles';
 export {
   listSavedPlaces,
@@ -55,7 +61,7 @@ export {
   type DriverDocUpload,
 } from './src/cloudinary';
 export { saveDriverKyc, type DriverKycInput, type DocInput } from './src/driver-kyc';
-export { listRideTypes, getMyRideType, type RideType } from './src/ride-types';
+export { listRideTypes, getMyRideType, listTiersWithDrivers, type RideType } from './src/ride-types';
 export {
   TRAFFIC_SPEED_KMH,
   TRAFFIC_RATE_FACTOR,
@@ -73,6 +79,7 @@ export {
   markArrived,
   startRide,
   updateDriverLocation,
+  updateRidePickup,
   updatePickupNotes,
   completeRide,
   cancelRide,
@@ -120,6 +127,7 @@ export {
 export {
   listScheduledRides,
   listAllScheduledRides,
+  getMyUpcomingScheduledRide,
   createScheduledRide,
   claimScheduledRide,
   deleteScheduledRide,

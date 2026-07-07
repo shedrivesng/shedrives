@@ -8,7 +8,10 @@
     "scheme": "shedrivesdriver",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "ng.shedrives.driver"
+      "bundleIdentifier": "ng.shedrives.driver",
+      "config": {
+        "googleMapsApiKey": "AIzaSyCCBJI8vL1Gp_KypQyW9E7yL1tZ5S78XxU"
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -79,9 +82,7 @@
       }
     },
     "owner": "shedrives",
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
+    "runtimeVersion": "1.0.0",
     "updates": {
       "url": "https://u.expo.dev/1f729215-a169-4e0f-8800-3cd8221e7fd2"
     }

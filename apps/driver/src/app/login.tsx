@@ -1,13 +1,21 @@
-import { router } from 'expo-router';
-import { createURL, parse } from 'expo-linking';
+import { router, useLocalSearchParams } from 'expo-router';
+import { createURL } from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
-import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
-import { finishGoogleOAuth, getMyProfile, signOut, startGoogleOAuth, startPhoneLogin } from '@shedrives/api';
+import {
+  discardGoogleOnlyAccount,
+  emailPendingVerification,
+  finishGoogleOAuth,
+  getMyProfile,
+  getPhoneRole,
+  signOut,
+  startGoogleOAuth,
+  startPhoneLogin,
+} from '@shedrives/api';
 import { DividerWithText } from '@shedrives/ui/components/auth/divider-with-text';
 import { FormFooter } from '@shedrives/ui/components/auth/form-footer';
 import { InfoAlert } from '@shedrives/ui/components/auth/info-alert';
@@ -15,15 +23,26 @@ import { PhoneInput } from '@shedrives/ui/components/auth/phone-input';
 import { SocialButton } from '@shedrives/ui/components/auth/social-button';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { devSafeRedirect, runOAuthBrowserSession } from '@shedrives/ui/lib/google-oauth-browser';
 
-// Lets the in-app browser hand the OAuth result back to the app.
-WebBrowser.maybeCompleteAuthSession();
+// Google sign-in: verified end-to-end in Expo Go (2026-07-07). The Android
+// release-build return leg (browser → shedrivesdriver:// deep link) is the one
+// path not yet seen working on a device — if the APK misbehaves, set this to
+// false (or __DEV__) and republish the update to hide the button again.
+const GOOGLE_LOGIN_ENABLED = true;
 
 export default function LoginScreen() {
   const [phoneDigits, setPhoneDigits] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // The auth-callback screen lands back here with a message when a Google
+  // sign-in it finished (Android deep-link path) didn't produce a login.
+  const { googleError } = useLocalSearchParams<{ googleError?: string }>();
+  useEffect(() => {
+    if (typeof googleError === 'string' && googleError) setError(googleError);
+  }, [googleError]);
 
   // PhoneInput reports digits only once they form a valid Nigerian number.
   const handleValidPhone = useCallback((digits: string) => setPhoneDigits(digits), []);
@@ -36,6 +55,12 @@ export default function LoginScreen() {
     setError(null);
     setLoading(true);
     try {
+      // A rider's number would pass the OTP (shared auth pool) — catch it
+      // before spending an SMS. Fails open; verify-otp still enforces the role.
+      if ((await getPhoneRole(phone)) === 'rider') {
+        setError('This number belongs to a rider account. Please log in on the SheDrives rider app.');
+        return;
+      }
       await startPhoneLogin(phone);
       router.push({ pathname: '/verify-otp', params: { phone, flow: 'login' } });
     } catch (e) {
@@ -53,20 +78,27 @@ export default function LoginScreen() {
       // Google is LOGIN-ONLY: it signs an EXISTING driver in (drivers always sign
       // up by phone + KYC, so the role is already set). Open Google in a secure
       // in-app browser; it returns to our deep link with a one-time code.
-      const redirectTo = createURL('auth-callback');
+      // devSafeRedirect makes the Expo Go dev URL pass Supabase's redirect
+      // validation (see its docstring).
+      const redirectTo = devSafeRedirect(createURL('auth-callback'));
       const url = await startGoogleOAuth(redirectTo);
-      const result = await WebBrowser.openAuthSessionAsync(url, redirectTo);
-      if (result.type !== 'success' || !result.url) return; // dismissed / cancelled
-      const code = parse(result.url).queryParams?.code;
-      if (typeof code !== 'string') {
-        throw new Error('Google sign-in didn’t complete. Please try again.');
-      }
+      const code = await runOAuthBrowserSession(url, redirectTo);
+      // Browser closed, or Android delivered the redirect to /auth-callback
+      // (which finishes the exchange itself) — nothing more to do here.
+      if (!code) return;
       // `needsPhone` means no SheDrives account is behind this Google email, so
       // it isn't a real login — turn them away and drop the throwaway session.
-      const { needsPhone } = await finishGoogleOAuth(code);
+      const { needsPhone, email } = await finishGoogleOAuth(code);
       if (needsPhone) {
-        await signOut();
-        setError('No SheDrives driver account found for this Google email. Please sign up with your phone number first.');
+        // Check WHY before discarding the throwaway session (the RPC needs it):
+        // an unverified typed-in email is the usual culprit, not a missing account.
+        const pendingEmail = await emailPendingVerification(email);
+        await discardGoogleOnlyAccount();
+        setError(
+          pendingEmail
+            ? 'This email is on a SheDrives account that hasn’t been verified yet. Log in with your phone number, verify your email under Personal Info, then try Google again.'
+            : 'No SheDrives driver account found for this Google email. Please sign up with your phone number first.'
+        );
         return;
       }
       const profile = await getMyProfile();
@@ -105,7 +137,7 @@ export default function LoginScreen() {
       <View style={styles.sheet}>
         <KeyboardAvoidingView
           style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <ScrollView
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
@@ -118,11 +150,15 @@ export default function LoginScreen() {
 
             <PhoneInput onValid={handleValidPhone} autoFocus />
 
-            <DividerWithText text="OR CONTINUE WITH" />
+            {GOOGLE_LOGIN_ENABLED && (
+              <>
+                <DividerWithText text="OR CONTINUE WITH" />
 
-            <View style={styles.socialRow}>
-              <SocialButton provider="google" onPress={handleGoogle} />
-            </View>
+                <View style={styles.socialRow}>
+                  <SocialButton provider="google" onPress={handleGoogle} />
+                </View>
+              </>
+            )}
           </ScrollView>
 
           <View style={styles.footer}>

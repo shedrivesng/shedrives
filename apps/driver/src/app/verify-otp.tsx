@@ -5,7 +5,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
-import { startPhoneLogin, startPhoneSignUp, verifyPhoneOtp } from '@shedrives/api';
+import { getMyProfile, signOut, startPhoneLogin, startPhoneSignUp, verifyPhoneOtp } from '@shedrives/api';
 import { OtpInput } from '@shedrives/ui/components/auth/otp-input';
 import { PrimaryButton } from '@shedrives/ui/components/ui/primary-button';
 import { Colors, Fonts, Radius, Spacing } from '../../../../packages/ui/constants/theme';
@@ -42,6 +42,17 @@ export default function VerifyOtpScreen() {
     setVerifying(true);
     try {
       await verifyPhoneOtp(phone, code);
+      // Riders and drivers share one auth pool, so a RIDER's number passes the
+      // OTP here too — turn it away (mirrors the Google login's role guard).
+      if (flow !== 'sign-up') {
+        const profile = await getMyProfile();
+        if (profile && profile.role !== 'driver') {
+          await signOut();
+          setCode('');
+          setError('This number belongs to a rider account. Please log in on the SheDrives rider app.');
+          return;
+        }
+      }
       if (flow === 'sign-up') {
         // Email verification is no longer part of sign-up — drivers verify their
         // email later from Personal Info. Continue straight into the face check,
@@ -103,7 +114,7 @@ export default function VerifyOtpScreen() {
 
         <KeyboardAvoidingView
           style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <ScrollView
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"

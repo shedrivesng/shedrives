@@ -119,8 +119,14 @@ export function ImportContactsSheet({ visible, onClose, onImport, remaining = In
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return rows;
+    // Only match on phone when the query actually contains digits — otherwise
+    // `''.includes('')` is always true and every row "matches", so a name search
+    // would never narrow the list (the bug that made search feel broken).
+    const digits = q.replace(/[^\d]/g, '');
     return rows.filter(
-      (r) => r.name.toLowerCase().includes(q) || r.phone.includes(q.replace(/[^\d]/g, '')),
+      (r) =>
+        r.name.toLowerCase().includes(q) ||
+        (digits.length > 0 && r.phone.includes(digits)),
     );
   }, [rows, query]);
 
@@ -191,7 +197,7 @@ export function ImportContactsSheet({ visible, onClose, onImport, remaining = In
                 {remaining !== Infinity ? (
                   <Text style={styles.limitHint}>
                     {atLimit
-                      ? `You can add ${remaining} more — deselect one to swap.`
+                      ? `You can add ${remaining} more - deselect one to swap.`
                       : `Select up to ${remaining}. ${selected.size} selected.`}
                   </Text>
                 ) : null}
@@ -268,7 +274,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
-    maxHeight: '85%',
+    height: '85%',
   },
   sheetInner: {
     paddingHorizontal: Spacing.xl,

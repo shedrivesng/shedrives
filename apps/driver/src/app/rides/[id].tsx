@@ -16,7 +16,7 @@ function formatNaira(amount: number): string {
 }
 
 function timeLabel(iso: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return '-';
   return new Date(iso).toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' });
 }
 
@@ -129,14 +129,14 @@ export default function RideDetailsScreen() {
                   <Text style={styles.routeLabel}>PICKUP</Text>
                   <Text style={styles.tickedTime}>{timeLabel(ride.created_at)}</Text>
                 </View>
-                <Text style={styles.routeValue}>{ride.pickup ?? '—'}</Text>
+                <Text style={styles.routeValue}>{ride.pickup ?? '-'}</Text>
               </View>
               <View style={styles.routeBlock}>
                 <View style={styles.routeRow}>
                   <Text style={styles.routeLabel}>DROP OFF</Text>
                   <Text style={styles.tickedTime}>{timeLabel(ride.ended_at)}</Text>
                 </View>
-                <Text style={styles.routeValue}>{ride.dropoff ?? '—'}</Text>
+                <Text style={styles.routeValue}>{ride.dropoff ?? '-'}</Text>
               </View>
             </View>
           </View>
@@ -145,24 +145,17 @@ export default function RideDetailsScreen() {
         {/* Stats */}
         <View style={styles.statsRow}>
           <View style={styles.statCard}>
-            <Ionicons name="time-outline" size={18} color={Colors.primary} />
-            <View style={styles.statText}>
-              <Text style={styles.statLabel}>Duration</Text>
-              <Text style={styles.statValue}>{ride.duration_min ?? '—'} min</Text>
-            </View>
-          </View>
-          <View style={styles.statCard}>
             <Ionicons name="navigate-outline" size={18} color={Colors.primary} />
             <View style={styles.statText}>
               <Text style={styles.statLabel}>Distance</Text>
               <Text style={styles.statValue}>
-                {ride.distance_km != null ? `${ride.distance_km.toFixed(1)} km` : '—'}
+                {ride.distance_km != null ? `${ride.distance_km.toFixed(1)} km` : '-'}
               </Text>
             </View>
           </View>
         </View>
 
-        {/* Earnings — riders pay the driver directly in cash */}
+        {/* Earnings - riders pay the driver directly in cash */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Earnings</Text>
           <View style={styles.paymentCard}>

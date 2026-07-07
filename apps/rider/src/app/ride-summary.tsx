@@ -117,7 +117,7 @@ export default function RideSummaryScreen() {
             <Row label="Total fare" value={formatNaira(fare)} emphasized />
           </View>
 
-          {/* Pay your driver — SheDrives holds no money; the rider transfers direct. */}
+          {/* Pay your driver - SheDrives holds no money; the rider transfers direct. */}
           <View style={styles.payCard}>
             <View style={styles.payHeader}>
               <View style={styles.payIcon}>
@@ -159,7 +159,7 @@ export default function RideSummaryScreen() {
                 </View>
               ) : (
                 <Text style={styles.payFallback}>
-                  {firstName} hasn't added a payout account yet — ask for their bank details to
+                  {firstName} hasn't added a payout account yet - ask for their bank details to
                   transfer, or pay in cash.
                 </Text>
               )
@@ -170,16 +170,13 @@ export default function RideSummaryScreen() {
             )}
 
             <View style={styles.payDisclaimerRow}>
-              <Ionicons name="information-circle-outline" size={14} color={Colors.mutedText} />
+              {/* <Ionicons name="information-circle-outline" size={14} color={Colors.mutedText} /> */}
               <Text style={styles.payDisclaimer}>
-                You pay your driver directly — SheDrives doesn't handle the payment.
+                You pay your driver directly. SheDrives doesn't handle the payment.
               </Text>
             </View>
           </View>
 
-          <Text style={styles.fareFootnote}>
-            Time-based fare. Any stretch in slow traffic (below 15 km/h) is billed at half rate.
-          </Text>
         </ScrollView>
 
         <View style={styles.footer}>
@@ -190,7 +187,7 @@ export default function RideSummaryScreen() {
       {/* Rate-your-driver prompt. */}
       <Modal visible={ratingOpen} transparent animationType="slide" onRequestClose={() => setRatingOpen(false)}>
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.sheetAvoider}>
           <View style={styles.sheetBackdrop}>
             <View style={styles.sheet}>
@@ -434,7 +431,7 @@ const styles = StyleSheet.create({
   },
   payDisclaimerRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 3,
     marginTop: 10,
   },

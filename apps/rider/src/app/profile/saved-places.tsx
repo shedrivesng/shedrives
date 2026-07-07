@@ -177,6 +177,9 @@ export default function SavedPlacesScreen() {
           icon="location-outline"
           title="No saved places yet"
           body="Add Home, Work, or anywhere you ride often."
+          actionLabel="Add a place"
+          actionIcon="add"
+          onAction={() => setModalOpen(true)}
         />
       ) : (
         <ScrollView
@@ -192,7 +195,7 @@ export default function SavedPlacesScreen() {
             {places.map((place) => (
               <View key={place.id} style={styles.row}>
                 <View style={styles.iconCircle}>
-                  <Ionicons name={place.icon} size={20} color={Colors.primary} />
+                  <Ionicons name={place.icon} size={20} color={Colors.iconMuted} />
                 </View>
                 <View style={styles.rowText}>
                   <Text style={styles.rowName}>{place.label}</Text>
@@ -212,12 +215,15 @@ export default function SavedPlacesScreen() {
         </ScrollView>
       )}
 
-      <View style={styles.footer}>
-        <PrimaryButton
-          label="Add Saved Place"
-          onPress={() => setModalOpen(true)}
-        />
-      </View>
+      {/* Only when there's already a list — an empty list has its own CTA. */}
+      {places.length > 0 ? (
+        <View style={styles.footer}>
+          <PrimaryButton
+            label="Add Saved Place"
+            onPress={() => setModalOpen(true)}
+          />
+        </View>
+      ) : null}
 
       <Modal
         visible={modalOpen}
@@ -226,7 +232,7 @@ export default function SavedPlacesScreen() {
         onRequestClose={closeModal}>
         <View style={styles.modalBackdrop}>
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={styles.modalKeyboardWrap}>
             <View style={styles.modalCard}>
               <View style={styles.modalHandle} />
@@ -378,7 +384,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: Colors.pillBackground,
+    backgroundColor: Colors.lightGray,
     alignItems: 'center',
     justifyContent: 'center',
   },
