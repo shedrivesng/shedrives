@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Platform, StyleSheet, View } from 'react-native';
+import { Animated, Platform, StyleSheet } from 'react-native';
 import { Marker } from 'react-native-maps';
 
 import { Colors } from '../../constants/theme';
+import { PIN_IMAGES } from './pin-images';
 
 type Coord = { latitude: number; longitude: number };
 
@@ -14,33 +15,34 @@ type Props = {
 
 const IS_IOS = Platform.OS === 'ios';
 
-// A map marker for a live location: a soft halo behind a solid dot. Re-renders
-// smoothly as `coordinate` updates.
+// A map marker for a live location: a soft halo behind a solid dot.
 //
-// Android draws a custom marker by snapshotting its view into a bitmap, which a
-// JS transform animation can't play inside — worse, snapshotting a mid-animation
-// scaled view makes the rounded halo capture as a hard SQUARE. So we animate the
-// pulse only on iOS; on Android the halo is a clean static ring. tracksViewChanges
-// is kept on briefly (re-armed whenever the marker moves) so the dot is captured,
-// then switched off for performance.
+// iOS renders the live view, so it gets the real pulse animation. Android
+// draws custom markers by snapshotting views into bitmaps — which can't play
+// an animation and half-renders on some devices — so there it uses a
+// pre-made halo+dot image instead (see pin-images.ts).
 export function PulseMarker({ coordinate }: Props) {
+  if (IS_IOS) return <PulseMarkerIOS coordinate={coordinate} />;
+  return (
+    <Marker coordinate={coordinate} anchor={{ x: 0.5, y: 0.5 }} flat image={PIN_IMAGES.pulseDot} />
+  );
+}
+
+function PulseMarkerIOS({ coordinate }: { coordinate: Coord }) {
   const pulse = useRef(new Animated.Value(0)).current;
 
+  // On the Google provider (release builds) tracksViewChanges re-renders the
+  // icon every frame, so keep it on only briefly after the marker moves —
+  // same behaviour as before. Expo Go's Apple Maps renders live views and
+  // plays the pulse regardless.
   const [tracks, setTracks] = useState(true);
   useEffect(() => {
     setTracks(true);
-    // Multi-pass capture, same idea as StaticMarker: a partly-painted early
-    // snapshot (slow phones) is replaced by a retake once painting settled.
-    const timers = [
-      setTimeout(() => setTracks(false), 800),
-      setTimeout(() => setTracks(true), 2000),
-      setTimeout(() => setTracks(false), 2250),
-    ];
-    return () => timers.forEach(clearTimeout);
+    const t = setTimeout(() => setTracks(false), 800);
+    return () => clearTimeout(t);
   }, [coordinate.latitude, coordinate.longitude]);
 
   useEffect(() => {
-    if (!IS_IOS) return;
     const anim = Animated.loop(
       Animated.timing(pulse, { toValue: 1, duration: 1800, useNativeDriver: true }),
     );
@@ -53,14 +55,10 @@ export function PulseMarker({ coordinate }: Props) {
 
   return (
     <Marker coordinate={coordinate} anchor={{ x: 0.5, y: 0.5 }} flat tracksViewChanges={tracks}>
-      <View style={styles.wrap}>
-        {IS_IOS ? (
-          <Animated.View style={[styles.halo, { transform: [{ scale }], opacity }]} />
-        ) : (
-          <View style={styles.staticHalo} />
-        )}
-        <View style={styles.core} />
-      </View>
+      <Animated.View style={styles.wrap}>
+        <Animated.View style={[styles.halo, { transform: [{ scale }], opacity }]} />
+        <Animated.View style={styles.core} />
+      </Animated.View>
     </Marker>
   );
 }
@@ -72,21 +70,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // iOS: the halo the pulse animation scales/fades.
+  // The halo the pulse animation scales/fades.
   halo: {
     position: 'absolute',
     width: 44,
     height: 44,
     borderRadius: 22,
     backgroundColor: Colors.primary,
-  },
-  // Android: a static soft ring (no transform, so it snapshots as a real circle).
-  staticHalo: {
-    position: 'absolute',
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(255,20,147,0.18)',
   },
   core: {
     width: 20,

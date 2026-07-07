@@ -592,19 +592,17 @@ export default function RideTrackingScreen() {
         {!matched && pickupCoord ? (
           <RoutePin
             coordinate={pickupCoord}
-            tone="pickup"
-            label="Pickup here"
-            value="Tap to edit"
+            variant="pickupEdit"
             onPress={() => {
               if (statusRef.current === 'requested') setEditingPickup(true);
             }}
           />
         ) : null}
         {matched && !inProgress && pickupCoord ? (
-          <RoutePin coordinate={pickupCoord} tone="pickup" label="Pickup" />
+          <RoutePin coordinate={pickupCoord} variant="pickup" />
         ) : null}
         {inProgress && dropoffCoord ? (
-          <RoutePin coordinate={dropoffCoord} tone="dropoff" label="Drop-off" />
+          <RoutePin coordinate={dropoffCoord} variant="dropoff" />
         ) : null}
 
         {/* The driver's car, pointed the way it's travelling. */}

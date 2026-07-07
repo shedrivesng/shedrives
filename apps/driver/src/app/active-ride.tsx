@@ -170,7 +170,7 @@ export default function ActiveRideScreen() {
 
       <MapBackground centerOn={carCoord} follow>
         {remaining ? <RoutePolyline coordinates={remaining} /> : null}
-        {dropCoord ? <RoutePin coordinate={dropCoord} tone="dropoff" label="Drop-off" /> : null}
+        {dropCoord ? <RoutePin coordinate={dropCoord} variant="dropoff" /> : null}
         {/* The car is a real map marker (not a screen overlay) so it stays glued
             to its GPS position when the driver pans the map, and rotates to face
             the direction of travel. The "In ride" pill floats above it. */}

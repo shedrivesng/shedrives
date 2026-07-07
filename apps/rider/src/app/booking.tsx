@@ -275,15 +275,6 @@ export default function BookingScreen() {
 
   const selectedRideType = rideTypes.find((r) => r.id === rideTypeId);
 
-  // Bolt-style map pin labels: the chosen tier's ETA to the pickup, and the
-  // estimated arrival time at the drop-off (now + trip minutes).
-  const pickupEta = selectedRideType?.waitMins ? `${selectedRideType.waitMins} min` : null;
-  const dropoffEta = useMemo(() => {
-    if (tripMinutes == null) return null;
-    const at = new Date(Date.now() + tripMinutes * 60000);
-    return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
-  }, [tripMinutes]);
-
   // Step back through the sheet stages; leave the screen from the first stage.
   const handleBack = () => {
     if (step === 'order') setStep('ride');
@@ -437,13 +428,13 @@ export default function BookingScreen() {
           selectedRideType?.waitMins ? (
             <EtaPin coordinate={pickupCoord} minutes={selectedRideType.waitMins} />
           ) : (
-            <RoutePin coordinate={pickupCoord} tone="pickup" label="Pickup here" />
+            <RoutePin coordinate={pickupCoord} variant="pickupHere" />
           )
         ) : pickupCoord && dropoffCoord ? (
           <>
             <RoutePolyline coordinates={route ?? [pickupCoord, dropoffCoord]} />
-            <RoutePin coordinate={pickupCoord} tone="pickup" label="Pickup" value={pickupEta} />
-            <RoutePin coordinate={dropoffCoord} tone="dropoff" label="Drop-off" value={dropoffEta} />
+            <RoutePin coordinate={pickupCoord} variant="pickup" />
+            <RoutePin coordinate={dropoffCoord} variant="dropoff" />
           </>
         ) : null}
       </MapView>
