@@ -1,7 +1,8 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
-import { StyleSheet } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import MapView, { type Region } from 'react-native-maps';
 
+import { Colors, Fonts, Spacing } from '../../constants/theme';
 import { MAP_PROVIDER } from './map-provider';
 
 export const PORT_HARCOURT_REGION: Region = {
@@ -36,7 +37,7 @@ type Props = {
 };
 
 export const MapBackground = forwardRef<MapBackgroundHandle, Props>(function MapBackground(
-  { region = PORT_HARCOURT_REGION, centerOn, follow = false, children },
+  { region, centerOn, follow = false, children },
   ref
 ) {
   const mapRef = useRef<MapView>(null);
@@ -69,13 +70,45 @@ export const MapBackground = forwardRef<MapBackgroundHandle, Props>(function Map
     );
   }, [centerOn?.latitude, centerOn?.longitude, follow]);
 
+  // Open the map where the user actually is: until the first GPS fix (or an
+  // explicit region) arrives, show a quiet loader instead of a map of the
+  // wrong place — previously everyone briefly saw the Port Harcourt fallback.
+  const initialRegion =
+    region ??
+    (centerOn
+      ? { ...centerOn, latitudeDelta: FOCUS_DELTA, longitudeDelta: FOCUS_DELTA }
+      : null);
+
+  if (!initialRegion) {
+    return (
+      <View style={[StyleSheet.absoluteFillObject, styles.loading]}>
+        <ActivityIndicator size="large" color={Colors.primary} />
+        <Text style={styles.loadingText}>Loading maps…</Text>
+      </View>
+    );
+  }
+
   return (
     <MapView
       ref={mapRef}
       provider={MAP_PROVIDER}
       style={StyleSheet.absoluteFillObject}
-      initialRegion={region}>
+      initialRegion={initialRegion}>
       {children}
     </MapView>
   );
+});
+
+const styles = StyleSheet.create({
+  loading: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.md,
+    backgroundColor: Colors.white,
+  },
+  loadingText: {
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    color: Colors.mutedText,
+  },
 });

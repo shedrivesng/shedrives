@@ -25,14 +25,18 @@ export function devSafeRedirect(url: string): string {
  * account whose email was never verified (migration 0052 — otherwise a
  * stranger's Gmail typo'd at sign-up would let that Gmail's owner log into
  * the account) or (b) matches no account at all (migration 0053 — Google is
- * login-only, so it must never create one). Supabase reports both trigger
- * rejections as a generic "Database error ..." string, so translate it into
- * the steps the user can actually take.
+ * login-only, so it must never create one). Supabase words those rejections
+ * unhelpfully — "Error creating identity" for (a), "Database error ..." for
+ * (b) — so translate them into what the user can actually act on.
  */
 export function friendlyGoogleAuthError(message: string): string {
-  return /database error/i.test(message)
-    ? 'Google sign-in was blocked for this email. If you already have a SheDrives account, log in with your phone number and verify your email under Personal Info, then try Google again. Otherwise, please sign up with your phone number first.'
-    : message;
+  if (/error creating identity/i.test(message)) {
+    return 'Can’t log in: this email hasn’t been verified on SheDrives. Log in with your phone number and verify it under Personal Info first.';
+  }
+  if (/database error/i.test(message)) {
+    return 'No SheDrives account found for this Google email. Please sign up with your phone number first.';
+  }
+  return message;
 }
 
 /**

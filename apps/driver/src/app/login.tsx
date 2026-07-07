@@ -159,11 +159,10 @@ export default function LoginScreen() {
                 </View>
               </>
             )}
-          </ScrollView>
 
-          <View style={styles.footer}>
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
-            <PrimaryButton label="Login" onPress={handleLogin} disabled={!canLogin} loading={loading} />
+            {/* Lives in the scroll content, not the fixed footer: the phone
+                input auto-opens the keyboard, which hides the footer on
+                Android — here the link stays reachable. */}
             <View style={styles.footerLink}>
               <FormFooter
                 promptText="New to SheDrives?"
@@ -171,6 +170,11 @@ export default function LoginScreen() {
                 onLinkPress={() => router.replace('/sign-up')}
               />
             </View>
+          </ScrollView>
+
+          <View style={styles.footer}>
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+            <PrimaryButton label="Login" onPress={handleLogin} disabled={!canLogin} loading={loading} />
           </View>
         </KeyboardAvoidingView>
       </View>
