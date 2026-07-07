@@ -29,7 +29,7 @@ export function RoutePin({ coordinate, tone, label, value, onPress }: Props) {
       anchor={{ x: 0.5, y: 1 }}
       onPress={onPress}
       redrawKey={`${tone}|${label}|${value ?? ''}`}>
-      <View style={styles.wrap}>
+      <View style={styles.wrap} collapsable={false}>
         <View style={[styles.pill, isPickup ? styles.pillPickup : styles.pillDropoff]}>
           <Text style={styles.label}>{label}</Text>
           {value ? <Text style={styles.value}>{value}</Text> : null}
@@ -43,6 +43,11 @@ export function RoutePin({ coordinate, tone, label, value, onPress }: Props) {
 
 const styles = StyleSheet.create({
   wrap: {
+    // Explicit width so Android's marker bitmap can never be sized off a
+    // too-early text measurement and clip the pill's right edge. Must stay
+    // wider than the longest pill ("Pickup here / Tap to edit" ≈ 95pt); the
+    // spare space is transparent and the dot stays centred on the coordinate.
+    width: 132,
     alignItems: 'center',
   },
   pill: {

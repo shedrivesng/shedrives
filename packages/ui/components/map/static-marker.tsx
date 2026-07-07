@@ -15,14 +15,22 @@ type Props = {
   children: React.ReactNode;
 };
 
-// A non-animated custom marker (a pickup/drop-off pin, etc.) that renders
-// reliably on Android. Android draws a custom marker by snapshotting its child
-// view into a bitmap; with tracksViewChanges at its default the snapshot can be
-// taken before the child has composed, leaving a missing or half-drawn marker.
-// We keep tracking on until the child reports layout (plus a short buffer for
-// the paint to land — slow devices and debug builds need it), then freeze so
-// the marker stops re-rendering every frame. Tracking re-arms when the marker
-// moves, the content lays out differently, or redrawKey changes.
+// Android draws a custom marker by SNAPSHOTTING its child view into a bitmap
+// (iOS renders the live view, which is why iPhones never show broken pins).
+// If that snapshot lands while the child is only partly painted — slow phone,
+// JS thread busy right after navigation — the marker shows a half-drawn
+// picture, and freezing tracksViewChanges keeps the broken picture forever.
+//
+// So we never trust a single capture: after the initial one we RE-TAKE the
+// snapshot a few more times at increasing delays. A bad early capture is
+// silently replaced by a later, fully-painted one; on fast phones the retakes
+// are no-ops that each cost one off-screen draw. Between passes the marker is
+// frozen, so the map never pays the every-frame re-render tax.
+const RETAKE_DELAYS_MS = [1200, 3000, 6000];
+// How long each retake leaves tracking on — enough for the native side to
+// grab a fresh capture of the (long since settled) view.
+const RETAKE_WINDOW_MS = 250;
+
 export function StaticMarker({
   coordinate,
   anchor = { x: 0.5, y: 0.5 },
@@ -31,31 +39,39 @@ export function StaticMarker({
   children,
 }: Props) {
   const [tracks, setTracks] = useState(true);
-  const freezeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
-  const freezeAfter = useCallback((ms: number) => {
-    if (freezeTimer.current) clearTimeout(freezeTimer.current);
-    freezeTimer.current = setTimeout(() => setTracks(false), ms);
+  const clearTimers = useCallback(() => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
   }, []);
 
-  useEffect(() => {
+  // Turn tracking on now and back off after `windowMs`. Every "on" registers
+  // its own "off", so tracking can never be left running permanently.
+  const capture = useCallback((windowMs: number) => {
     setTracks(true);
-    // Fallback so the marker still freezes even if onLayout never re-fires
-    // (e.g. the content change didn't alter the layout).
-    freezeAfter(1600);
-    return () => {
-      if (freezeTimer.current) clearTimeout(freezeTimer.current);
-    };
-  }, [coordinate.latitude, coordinate.longitude, redrawKey, freezeAfter]);
+    timers.current.push(setTimeout(() => setTracks(false), windowMs));
+  }, []);
+
+  // (Re)start the full capture schedule whenever the marker mounts, moves, or
+  // its content changes: one generous initial window, then the retake passes.
+  useEffect(() => {
+    clearTimers();
+    capture(400);
+    RETAKE_DELAYS_MS.forEach((delay) => {
+      timers.current.push(setTimeout(() => capture(RETAKE_WINDOW_MS), delay));
+    });
+    return clearTimers;
+  }, [coordinate.latitude, coordinate.longitude, redrawKey, capture, clearTimers]);
 
   return (
     <Marker coordinate={coordinate} anchor={anchor} tracksViewChanges={tracks} onPress={onPress}>
       <View
         collapsable={false}
-        onLayout={() => {
-          setTracks(true);
-          freezeAfter(350);
-        }}>
+        // A size change means the content just re-laid-out (e.g. text settled
+        // wider) — grab a fresh capture right away rather than waiting for the
+        // next scheduled retake.
+        onLayout={() => capture(400)}>
         {children}
       </View>
     </Marker>

@@ -29,8 +29,14 @@ export function PulseMarker({ coordinate }: Props) {
   const [tracks, setTracks] = useState(true);
   useEffect(() => {
     setTracks(true);
-    const t = setTimeout(() => setTracks(false), 800);
-    return () => clearTimeout(t);
+    // Multi-pass capture, same idea as StaticMarker: a partly-painted early
+    // snapshot (slow phones) is replaced by a retake once painting settled.
+    const timers = [
+      setTimeout(() => setTracks(false), 800),
+      setTimeout(() => setTracks(true), 2000),
+      setTimeout(() => setTracks(false), 2250),
+    ];
+    return () => timers.forEach(clearTimeout);
   }, [coordinate.latitude, coordinate.longitude]);
 
   useEffect(() => {
