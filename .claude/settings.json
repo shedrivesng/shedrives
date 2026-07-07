@@ -14,7 +14,10 @@
       "Bash(npx eas-cli *)",
       "Read(//home/airstr/Code/sheDrivesNG/**)",
       "Bash(echo \"rider exit: $?\")",
-      "Bash(echo \"driver exit: $?\")"
+      "Bash(echo \"driver exit: $?\")",
+      "Bash(curl -s --max-time 15 -X POST https://api.expo.dev/graphql -H 'content-type: application/json' -d '{\"query\":\"query { __typename }\"}')",
+      "Bash(curl -s --max-time 15 https://status.expo.dev/api/v2/status.json)",
+      "Bash(EXPO_DEBUG=1 npx eas-cli update --branch preview --message \"Google sign-in re-enabled\" --non-interactive)"
     ]
   },
   "enabledPlugins": {
