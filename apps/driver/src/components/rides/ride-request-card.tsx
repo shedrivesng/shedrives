@@ -4,6 +4,7 @@ import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
+import { formatDuration } from '@shedrives/ui/lib/format-duration';
 
 type Props = {
   name: string;
@@ -94,7 +95,7 @@ export function RideRequestCard({
             </View>
             <View style={styles.metaItem}>
               <Ionicons name="time-outline" size={14} color={Colors.mutedText} />
-              <Text style={styles.metaTime}>{etaMin} min</Text>
+              <Text style={styles.metaTime}>{formatDuration(etaMin)}</Text>
             </View>
           </View>
           <View style={styles.tapHint}>

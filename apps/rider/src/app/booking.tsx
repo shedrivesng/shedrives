@@ -40,6 +40,7 @@ import {
 } from '@/components/schedule/schedule-time-sheet';
 import { estimateFare, estimateTripMinutes, haversineKm } from '@/lib/fare';
 import { getCurrentLocation, reverseGeocode, getRoute, type LatLng } from '@/lib/location';
+import { formatDuration } from '@shedrives/ui/lib/format-duration';
 import { isValidCoord, regionForCoords } from '@shedrives/ui/lib/map-geo';
 import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
 
@@ -654,7 +655,7 @@ function RideTypeRow({
         <View style={styles.rideInfo}>
           <Text style={[styles.rideName, selected && styles.rideNameSelected]}>{type.name}</Text>
           <Text style={styles.rideMeta} numberOfLines={1}>
-            {type.waitMins > 0 ? `${type.waitMins} min` : null}
+            {type.waitMins > 0 ? formatDuration(type.waitMins) : null}
             {type.waitMins > 0 && type.description ? ' · ' : null}
             {type.description}
           </Text>

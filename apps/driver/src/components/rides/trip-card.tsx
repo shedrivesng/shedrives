@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { formatDuration } from '@shedrives/ui/lib/format-duration';
 
 import type { DriverTrip } from '@/data/rides';
 
@@ -62,7 +63,7 @@ export function TripCard({ trip, onDetails }: Props) {
       <View style={styles.bottomRow}>
         <View style={styles.meta}>
           <Ionicons name="time-outline" size={13} color={Colors.mutedText} />
-          <Text style={styles.metaText}>{trip.durationMin} min</Text>
+          <Text style={styles.metaText}>{formatDuration(trip.durationMin)}</Text>
           <View style={styles.metaDot} />
           <Ionicons name="star" size={12} color="#f5a623" />
           <Text style={styles.metaText}>{trip.rating.toFixed(1)}</Text>

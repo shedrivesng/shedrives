@@ -16,6 +16,7 @@ import {
 } from '@shedrives/api';
 import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { formatDuration } from '@shedrives/ui/lib/format-duration';
 import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 
 import { useDriverStatus } from '@/lib/driver-status';
@@ -353,7 +354,7 @@ export default function RequestsTab() {
             </Text>
             {upcomingMins != null ? (
               <Text style={styles.upcomingWhen}>
-                {upcomingMins > 0 ? `in about ${upcomingMins} min` : 'starting now'}
+                {upcomingMins > 0 ? `in about ${formatDuration(upcomingMins)}` : 'starting now'}
               </Text>
             ) : null}
             <View style={styles.upcomingRoute}>

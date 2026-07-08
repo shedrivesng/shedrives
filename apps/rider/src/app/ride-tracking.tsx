@@ -45,6 +45,7 @@ import { CancelConfirmSheet } from '@shedrives/ui/components/shared/cancel-confi
 import { DraggableSheet } from '@shedrives/ui/components/shared/draggable-sheet';
 import { SearchingBar } from '@shedrives/ui/components/shared/searching-bar';
 import { SosButton } from '@shedrives/ui/components/shared/sos-button';
+import { formatDuration } from '@shedrives/ui/lib/format-duration';
 import { bearingBetween, isValidCoord, metresBetween, regionForCoords } from '@shedrives/ui/lib/map-geo';
 import { Colors, Fonts, Radius, Shadows, Spacing } from '@shedrives/ui/constants/theme';
 
@@ -554,12 +555,12 @@ export default function RideTrackingScreen() {
   const driverHere = arrived || (distToPickupKm != null && distToPickupKm <= DRIVER_HERE_KM);
   const matchedTitle = inProgress
     ? dropoffEtaMin != null
-      ? `Dropoff in ${dropoffEtaMin} min${dropoffEtaMin > 1 ? 's' : ''}`
+      ? `Dropoff in ${formatDuration(dropoffEtaMin)}`
       : 'Heading to your drop-off'
     : driverHere
       ? 'Your driver is here'
       : etaMin != null
-        ? `Pickup in ${etaMin} min${etaMin > 1 ? 's' : ''}`
+        ? `Pickup in ${formatDuration(etaMin)}`
         : 'Arriving shortly';
 
   // Snap stops for the ride sheet: a peek (title + driver + notes) that leaves

@@ -6,6 +6,7 @@ import { MAP_PROVIDER } from '@shedrives/ui/components/map/map-provider';
 import { StaticMarker } from '@shedrives/ui/components/map/static-marker';
 import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { formatDuration } from '@shedrives/ui/lib/format-duration';
 
 import {
   formatNaira,
@@ -41,7 +42,7 @@ export function ScheduledRideCard({ ride, onPress }: Props) {
         <View style={styles.metaRow}>
           <View style={styles.metaItem}>
             <Ionicons name="time-outline" size={15} color={Colors.primary} />
-            <Text style={styles.metaText}>{ride.durationMin} min</Text>
+            <Text style={styles.metaText}>{formatDuration(ride.durationMin)}</Text>
           </View>
           <View style={styles.metaDivider} />
           <View style={styles.metaItem}>

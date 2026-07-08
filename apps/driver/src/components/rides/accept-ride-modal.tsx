@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { useAnimatedPress } from '@shedrives/ui/hooks/use-animated-press';
+import { formatDuration } from '@shedrives/ui/lib/format-duration';
 import { RideRequest } from '@/data/requests';
 
 type Props = {
@@ -64,7 +65,7 @@ export function AcceptRideModal({ visible, request, onClose, onConfirm, onDeclin
               </View>
               <View style={styles.locationContent}>
                 <View style={styles.locationItem}>
-                  <Text style={styles.locationLabel}>PICKUP ({request.distanceMiles} km away, {request.etaMin} min)</Text>
+                  <Text style={styles.locationLabel}>PICKUP ({request.distanceMiles} km away, {formatDuration(request.etaMin)})</Text>
                   <Text style={styles.locationValue}>{request.pickup}</Text>
                 </View>
                 <View style={styles.locationItem}>
