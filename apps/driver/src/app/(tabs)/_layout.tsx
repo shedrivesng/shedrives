@@ -3,7 +3,6 @@ import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { listTrustedContacts, sendSosAlert } from '@shedrives/api';
-import { BiometricGate } from '@/components/biometric-gate';
 import { TabBarIcon } from '@/components/home/tab-bar-icon';
 import { Colors, Fonts } from '@shedrives/ui/constants/theme';
 import { setSosSender } from '@shedrives/ui/lib/sos-sender';
@@ -33,7 +32,6 @@ export default function TabsLayout() {
   }, []);
 
   return (
-    <BiometricGate>
     <Tabs
       screenOptions={{
         headerShown: false,
@@ -64,7 +62,6 @@ export default function TabsLayout() {
         }}
       />
     </Tabs>
-    </BiometricGate>
   );
 }
 

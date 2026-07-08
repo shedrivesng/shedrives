@@ -99,6 +99,7 @@ export default function RequestsTab() {
   // Card view-models, recomputed as the driver moves so each pickup's "away"
   // distance/ETA stays live.
   const requests = useMemo(() => rows.map((r) => toRequest(r, driverLoc)), [rows, driverLoc]);
+  // (The new-request chime is app-wide — see useRequestChimeWatch in _layout.)
 
   // Pull the driver's active ride (if any) + open requests; silent on poll.
   // While a ride is active the tab shows only that ride — a driver handles one

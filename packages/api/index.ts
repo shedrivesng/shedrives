@@ -24,6 +24,8 @@ export {
 export {
   getMyProfile,
   updateMyProfile,
+  getEmailUpdatesPref,
+  setEmailUpdatesPref,
   saveRiderKyc,
   verifyNin,
   getPayoutAccount,

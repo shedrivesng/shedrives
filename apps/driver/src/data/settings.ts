@@ -3,13 +3,6 @@ import type { Ionicons } from '@expo/vector-icons';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
 
-// Driving-quality stats shown on the settings sub-screen.
-export const drivingStats = {
-  ridesCompleted: 142,
-  ridesCanceled: 8,
-  rating: 4.98,
-};
-
 export type SettingToggle = {
   id: string;
   icon: IoniconName;
@@ -17,16 +10,6 @@ export type SettingToggle = {
   subtitle: string;
   defaultValue: boolean;
 };
-
-export const accountToggles: SettingToggle[] = [
-  {
-    id: 'biometric',
-    icon: 'finger-print-outline',
-    title: 'Sign in with Face ID',
-    subtitle: 'Use biometrics to unlock the app',
-    defaultValue: false,
-  },
-];
 
 export const notificationToggles: SettingToggle[] = [
   {
@@ -37,10 +20,10 @@ export const notificationToggles: SettingToggle[] = [
     defaultValue: true,
   },
   {
-    id: 'sms',
-    icon: 'chatbox-ellipses-outline',
-    title: 'SMS updates',
-    subtitle: 'Get text messages for key events',
+    id: 'email',
+    icon: 'mail-outline',
+    title: 'Email updates',
+    subtitle: 'Get occasional emails and news from us',
     defaultValue: true,
   },
 ];
@@ -50,14 +33,7 @@ export const preferenceToggles: SettingToggle[] = [
     id: 'sounds',
     icon: 'volume-medium-outline',
     title: 'App sounds',
-    subtitle: 'Play sounds for taps and alerts',
+    subtitle: 'Play sounds for ride requests and alerts',
     defaultValue: true,
-  },
-  {
-    id: 'ride-updates',
-    icon: 'megaphone-outline',
-    title: 'Promos and offers',
-    subtitle: 'Get notified about driver bonuses and incentives',
-    defaultValue: false,
   },
 ];

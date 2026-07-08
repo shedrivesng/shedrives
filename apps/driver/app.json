@@ -60,17 +60,12 @@
         }
       ],
       [
-        "expo-local-authentication",
-        {
-          "faceIDPermission": "SheDrives uses Face ID to securely unlock the app."
-        }
-      ],
-      [
         "expo-contacts",
         {
           "contactsPermission": "SheDrives uses your contacts so you can quickly pick trusted emergency contacts from your phonebook."
         }
-      ]
+      ],
+      "expo-audio"
     ],
     "experiments": {
       "typedRoutes": true
@@ -82,7 +77,7 @@
       }
     },
     "owner": "shedrives",
-    "runtimeVersion": "1.0.0",
+    "runtimeVersion": "1.1.0",
     "updates": {
       "url": "https://u.expo.dev/1f729215-a169-4e0f-8800-3cd8221e7fd2"
     }

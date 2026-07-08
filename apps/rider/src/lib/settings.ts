@@ -1,17 +1,15 @@
-// Device-local app preferences, persisted in AsyncStorage. These are per-device
-// by design (biometric + sounds only make sense on this phone), so they don't
-// live in Supabase. Push/SMS prefs will additionally be synced to the backend
-// when real delivery is built (Phase 4).
+// Device-local app preferences, persisted in AsyncStorage for instant render.
+// 'email' mirrors profiles.email_updates in Supabase (the server-side truth
+// that email delivery checks); the Settings screen syncs it both ways. 'push'
+// stays local until push notifications are built.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 
-export type SettingId = 'push' | 'sms' | 'biometric' | 'sounds';
+export type SettingId = 'push' | 'email';
 
 export const SETTING_DEFAULTS: Record<SettingId, boolean> = {
   push: true,
-  sms: true,
-  biometric: false,
-  sounds: true,
+  email: true,
 };
 
 const storageKey = (id: SettingId) => `settings:${id}`;

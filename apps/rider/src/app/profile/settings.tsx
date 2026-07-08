@@ -1,15 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { deleteMyAccount } from '@shedrives/api';
+import { deleteMyAccount, getEmailUpdatesPref, setEmailUpdatesPref } from '@shedrives/api';
 import { DeleteAccountSection } from '@shedrives/ui/components/shared/delete-account-section';
 import { TabsHeader } from '@/components/shared/tabs-header';
 import { Colors, Fonts, Radius, Shadows, Spacing } from '@shedrives/ui/constants/theme';
 import { SETTING_TOGGLES, type SettingToggle } from '@/data/profile';
-import { authenticate, isBiometricAvailable } from '@/lib/biometric';
 import { useSettings, type SettingId } from '@/lib/settings';
 
 type ToggleRowProps = {
@@ -42,20 +42,31 @@ function ToggleRow({ item, value, onValueChange }: ToggleRowProps) {
 export default function SettingsScreen() {
   const { values, update } = useSettings();
 
-  const handleToggle = async (id: SettingId, next: boolean) => {
-    // Biometric login is a real device feature: before enabling, confirm the
-    // device supports it AND the user can pass the prompt right now.
-    if (id === 'biometric' && next) {
-      if (!(await isBiometricAvailable())) {
-        Alert.alert(
-          'Biometrics unavailable',
-          'Set up Face ID or a fingerprint on your device first, then try again.',
-        );
-        return;
-      }
-      if (!(await authenticate('Confirm to enable biometric login'))) return;
+  // The email pref's truth lives in Supabase (profiles.email_updates) so the
+  // backend can check it before sending. Pull it on mount; if we're offline
+  // the last-known local value keeps rendering.
+  useEffect(() => {
+    let active = true;
+    getEmailUpdatesPref()
+      .then((enabled) => {
+        if (active) update('email', enabled);
+      })
+      .catch(() => {
+        /* offline: keep the local value */
+      });
+    return () => {
+      active = false;
+    };
+  }, [update]);
+
+  const handleToggle = (id: SettingId, next: boolean) => {
+    update(id, next); // optimistic: flip locally right away
+    if (id === 'email') {
+      setEmailUpdatesPref(next).catch(() => {
+        update(id, !next); // server save failed — flip back
+        Alert.alert('Could not save', 'Check your connection and try again.');
+      });
     }
-    update(id, next);
   };
 
   return (
@@ -72,14 +83,14 @@ export default function SettingsScreen() {
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
         <Text style={styles.intro}>
-          Manage how SheDrives notifies you and keeps your account secure.
+          Manage how SheDrives notifies you.
         </Text>
 
         {/* Language / i18n is deferred - it needs a full translation system.
             Re-enable the Preferences section + LinkRow once that's built. */}
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Notifications & security</Text>
+          <Text style={styles.sectionTitle}>Notifications</Text>
           <View style={styles.list}>
             {SETTING_TOGGLES.map((toggle) => {
               const id = toggle.id as SettingId;

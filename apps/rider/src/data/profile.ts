@@ -62,7 +62,7 @@ export const PROFILE_MENU: MenuEntry[] = [
     id: 'settings',
     icon: 'settings-outline',
     title: 'Settings',
-    subtitle: 'Language, notifications, and preferences',
+    subtitle: 'Notifications and preferences',
     route: '/profile/settings',
   },
   {
@@ -148,24 +148,10 @@ export const SETTING_TOGGLES: SettingToggle[] = [
     defaultValue: true,
   },
   {
-    id: 'sms',
-    icon: 'chatbox-ellipses-outline',
-    title: 'Ride updates by SMS',
-    subtitle: 'Get text messages when your ride changes',
-    defaultValue: true,
-  },
-  {
-    id: 'biometric',
-    icon: 'finger-print-outline',
-    title: 'Biometric login',
-    subtitle: 'Use Face ID or fingerprint to unlock',
-    defaultValue: false,
-  },
-  {
-    id: 'sounds',
-    icon: 'volume-medium-outline',
-    title: 'App sounds',
-    subtitle: 'Play sounds for taps and alerts',
+    id: 'email',
+    icon: 'mail-outline',
+    title: 'Ride updates by email',
+    subtitle: 'Get an email when your ride changes',
     defaultValue: true,
   },
 ];

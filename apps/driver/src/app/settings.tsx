@@ -4,7 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { deleteMyAccount, getDriverStats, type DriverStats } from '@shedrives/api';
+import {
+  deleteMyAccount,
+  getDriverStats,
+  getEmailUpdatesPref,
+  setEmailUpdatesPref,
+  type DriverStats,
+} from '@shedrives/api';
 import { DeleteAccountSection } from '@shedrives/ui/components/shared/delete-account-section';
 import { ScreenHeader } from '@shedrives/ui/components/shared/screen-header';
 import { Colors, Fonts, Spacing } from '@shedrives/ui/constants/theme';
@@ -12,23 +18,12 @@ import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 
 import { SettingToggleRow } from '@/components/profile/setting-toggle-row';
 import { StatCard } from '@/components/profile/stat-card';
-import { Dropdown } from '@shedrives/ui/components/shared/dropdown';
-import { authenticate, isBiometricAvailable } from '@/lib/biometric';
 import { loadSettings, saveSettings } from '@/lib/settings-store';
 import {
-  accountToggles,
   notificationToggles,
   preferenceToggles,
   type SettingToggle,
 } from '@/data/settings';
-
-const LANGUAGES = [
-  'English (UK)',
-  'English (Nigeria)',
-  'Hausa',
-  'Yoruba',
-  'Igbo',
-] as const;
 
 function initialToggleState(...groups: SettingToggle[][]) {
   const initial: Record<string, boolean> = {};
@@ -39,9 +34,8 @@ function initialToggleState(...groups: SettingToggle[][]) {
 }
 
 export default function SettingsScreen() {
-  const [language, setLanguage] = useState<string>('English (UK)');
   const [toggles, setToggles] = useState<Record<string, boolean>>(() =>
-    initialToggleState(accountToggles, notificationToggles, preferenceToggles)
+    initialToggleState(notificationToggles, preferenceToggles)
   );
   // Until the persisted prefs load, hold off on writing back so we don't
   // overwrite stored values with the initial defaults.
@@ -73,10 +67,19 @@ export default function SettingsScreen() {
       if (!active) return;
       if (stored) {
         setToggles((prev) => ({ ...prev, ...stored.toggles }));
-        if (stored.language) setLanguage(stored.language);
       }
       setHydrated(true);
     });
+    // The email pref's truth lives in Supabase (profiles.email_updates) so the
+    // backend can check it before sending. Pull it on mount; if we're offline
+    // the last-known local value keeps rendering.
+    getEmailUpdatesPref()
+      .then((enabled) => {
+        if (active) setToggles((prev) => ({ ...prev, email: enabled }));
+      })
+      .catch(() => {
+        /* offline: keep the local value */
+      });
     return () => {
       active = false;
     };
@@ -85,24 +88,17 @@ export default function SettingsScreen() {
   // Persist whenever a preference changes (after the initial hydrate).
   useEffect(() => {
     if (!hydrated) return;
-    saveSettings({ toggles, language });
-  }, [hydrated, toggles, language]);
+    saveSettings({ toggles });
+  }, [hydrated, toggles]);
 
-  const setToggle = (id: string) => async (next: boolean) => {
-    // "Sign in with Face ID" is a real device feature: before turning it on,
-    // confirm the device supports biometrics AND the user can pass the prompt
-    // right now, so the app-lock can never strand them on next launch.
-    if (id === 'biometric' && next) {
-      if (!(await isBiometricAvailable())) {
-        Alert.alert(
-          'Biometrics unavailable',
-          'Set up Face ID or a fingerprint on your device first, then try again.',
-        );
-        return;
-      }
-      if (!(await authenticate('Confirm to enable Face ID login'))) return;
+  const setToggle = (id: string) => (next: boolean) => {
+    setToggles((prev) => ({ ...prev, [id]: next })); // optimistic: flip right away
+    if (id === 'email') {
+      setEmailUpdatesPref(next).catch(() => {
+        setToggles((prev) => ({ ...prev, [id]: !next })); // server save failed — flip back
+        Alert.alert('Could not save', 'Check your connection and try again.');
+      });
     }
-    setToggles((prev) => ({ ...prev, [id]: next }));
   };
 
   return (
@@ -116,20 +112,6 @@ export default function SettingsScreen() {
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
         }>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Account & Security</Text>
-          {accountToggles.map((t) => (
-            <SettingToggleRow
-              key={t.id}
-              icon={t.icon}
-              title={t.title}
-              subtitle={t.subtitle}
-              value={toggles[t.id]}
-              onValueChange={setToggle(t.id)}
-            />
-          ))}
-        </View>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Notifications</Text>
@@ -159,11 +141,9 @@ export default function SettingsScreen() {
           ))}
         </View>
         
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Language</Text>
-          <Dropdown value={language} options={LANGUAGES} onChange={setLanguage} />
-        </View>
-        
+        {/* Language / i18n is deferred - it needs a full translation system.
+            Re-enable the Language section + Dropdown once that's built. */}
+
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Driving Stats</Text>
           <View style={styles.statsRow}>
