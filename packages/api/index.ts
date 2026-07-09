@@ -59,10 +59,12 @@ export {
   uploadSelfieToCloudinary,
   uploadDriverDocsToCloudinary,
   destroyAvatarOnCloudinary,
+  getSignedDocUrls,
   type CloudinaryAsset,
   type DriverDocUpload,
 } from './src/cloudinary';
 export { saveDriverKyc, type DriverKycInput, type DocInput } from './src/driver-kyc';
+export { getMyVehicle, type MyVehicle } from './src/vehicles';
 export { listRideTypes, getMyRideType, listTiersWithDrivers, type RideType } from './src/ride-types';
 export {
   TRAFFIC_SPEED_KMH,

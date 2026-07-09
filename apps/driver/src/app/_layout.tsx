@@ -107,6 +107,7 @@ export default function RootLayout() {
           <Stack.Screen name="under-review" options={{ gestureEnabled: false }} />
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="payment" />
+          <Stack.Screen name="my-vehicle" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="rides/[id]" />
           <Stack.Screen name="chat/[id]" />
