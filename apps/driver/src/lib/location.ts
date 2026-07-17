@@ -1,11 +1,63 @@
 // Device location for the driver app (pickup proximity, "enable location" tip,
 // and the road-following route on the in-progress trip map).
 import * as Location from 'expo-location';
+import { Linking, Platform } from 'react-native';
 
 const GOOGLE_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_KEY;
 const MAPS = 'https://maps.googleapis.com/maps/api';
 
 export type LatLng = { latitude: number; longitude: number };
+
+// A single turn-by-turn instruction from the Directions API, used by the black
+// directions card + the full directions list on the go-to-pickup and trip
+// screens.
+export type TurnStep = {
+  instruction: string; // plain text ("Turn right onto Silver Lake Rd")
+  distanceText: string; // "150 m", "1.2 km" — until this step's maneuver
+  maneuver: string; // "turn-right", "roundabout-left", … ('' for a plain "continue")
+};
+
+// How close (km) the driver must be to a point to count as "here" — the moment
+// we auto-mark arrival at the pickup and un-grey Complete at the drop-off.
+// Mirrors the rider's own `DRIVER_HERE_KM` so both sides flip together.
+export const DRIVER_HERE_KM = 0.15;
+
+/**
+ * Hand off to real turn-by-turn navigation in the Google Maps app — the driver
+ * gets Google's animated, voice-guided, "turn left here" arrow directions
+ * instead of our in-app line. This is how Uber/Bolt drivers navigate too: we
+ * don't rebuild a nav engine, we launch the one on the phone.
+ *
+ * Android: `google.navigation:` drops the driver straight into drive mode.
+ * iOS / fallback: the universal Maps URL opens the Google Maps app if it's
+ * installed (or the browser), one tap from "Start". Best-effort — a missing
+ * app or a decline just does nothing rather than throwing.
+ */
+export async function openTurnByTurn(dest: LatLng): Promise<void> {
+  const { latitude, longitude } = dest;
+  const web = `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}&travelmode=driving`;
+  try {
+    if (Platform.OS === 'android') {
+      const nav = `google.navigation:q=${latitude},${longitude}&mode=d`;
+      if (await Linking.canOpenURL(nav)) {
+        await Linking.openURL(nav);
+        return;
+      }
+    }
+    await Linking.openURL(web);
+  } catch {
+    // no navigation app available / user declined — nothing to do
+  }
+}
+
+/**
+ * Rough driving minutes to cover `km` of road, straight-line distance scaled up
+ * for real roads at a typical city speed. Mirrors the rider's ETA estimate so
+ * both sides quote consistent times.
+ */
+export function driveMinutes(km: number): number {
+  return Math.max(1, Math.round(((km * 1.3) / 26) * 60));
+}
 
 /** Great-circle distance between two points, in km. */
 export function haversineKm(a: LatLng, b: LatLng): number {
@@ -44,6 +96,72 @@ export async function getRoute(origin: LatLng, dest: LatLng): Promise<LatLng[] |
   } catch {
     return null;
   }
+}
+
+/**
+ * Like `getRoute`, but also returns the turn-by-turn steps so the trip screens
+ * can show a live "Turn left here" directions card + full list. Metric units so
+ * distances read in m/km. Returns empty arrays (never throws) when we can't get
+ * directions — callers fall back to a straight line and hide the card.
+ */
+export async function getRouteWithSteps(
+  origin: LatLng,
+  dest: LatLng,
+): Promise<{ points: LatLng[]; steps: TurnStep[] }> {
+  const empty = { points: [] as LatLng[], steps: [] as TurnStep[] };
+  if (!GOOGLE_KEY) return empty;
+  const url =
+    `${MAPS}/directions/json?mode=driving&units=metric` +
+    `&origin=${origin.latitude},${origin.longitude}` +
+    `&destination=${dest.latitude},${dest.longitude}` +
+    `&key=${GOOGLE_KEY}`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return empty;
+    const data = (await res.json()) as {
+      status?: string;
+      routes?: Array<{
+        overview_polyline?: { points?: string };
+        legs?: Array<{
+          steps?: Array<{
+            html_instructions?: string;
+            maneuver?: string;
+            distance?: { text?: string };
+          }>;
+        }>;
+      }>;
+    };
+    const route = data.status === 'OK' ? data.routes?.[0] : undefined;
+    if (!route) return empty;
+    const points = route.overview_polyline?.points
+      ? decodePolyline(route.overview_polyline.points)
+      : [];
+    const steps: TurnStep[] = (route.legs ?? []).flatMap((leg) =>
+      (leg.steps ?? []).map((s) => ({
+        instruction: stripHtml(s.html_instructions ?? ''),
+        distanceText: s.distance?.text ?? '',
+        maneuver: s.maneuver ?? '',
+      })),
+    );
+    return { points, steps };
+  } catch {
+    return empty;
+  }
+}
+
+// Google returns step instructions as HTML ("Turn <b>right</b> onto <b>Main
+// St</b>"). Flatten to plain text for our own card/list styling.
+function stripHtml(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 // Decode an "encoded polyline" string (precision 5) into lat/lng points.

@@ -2,32 +2,31 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useMemo, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  acceptRide,
   getDriverActiveRide,
   listAvailableRequests,
   supabase,
   uniqueTopic,
   type Ride,
+  type RideType,
 } from '@shedrives/api';
-import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 import { formatDuration } from '@shedrives/ui/lib/format-duration';
 import { usePullRefresh } from '@shedrives/ui/lib/use-pull-refresh';
 
 import { useDriverStatus } from '@/lib/driver-status';
-import { AcceptRideModal } from '@/components/rides/accept-ride-modal';
 import { ActiveRideCard } from '@/components/rides/active-ride-card';
-import { DeclineRideModal } from '@/components/rides/decline-ride-modal';
 import { RideRequestCard } from '@/components/rides/ride-request-card';
 import { RidesSkeleton } from '@/components/rides/rides-skeleton';
 import { SortFilterChip } from '@/components/rides/sort-filter-chip';
 import { Entrance } from '@/components/shared/entrance';
 import { getCurrentLocation, hasLocationPermission, haversineKm, type LatLng } from '@/lib/location';
+import { isDismissed } from '@/lib/dismissed-requests';
+import { getRideTypesCached, tierNameFrom } from '@/lib/ride-types-cache';
 import { useLiveLocation } from '@/lib/use-live-location';
 import { type RideRequest } from '@/data/requests';
 import { getUpcomingPickup, type UpcomingPickup } from '@/data/scheduled-rides';
@@ -59,7 +58,7 @@ function minutesUntilPickup(iso: string | null): number | null {
 // women-only app, and don't carry a rating yet, so those are fixed. Distance and
 // ETA are the driver's approach to the PICKUP (from their live GPS) - i.e. how
 // far the rider is from the driver - NOT the trip length.
-function toRequest(r: Ride, driverLoc: LatLng | null): RideRequest {
+function toRequest(r: Ride, driverLoc: LatLng | null, tier: string): RideRequest {
   const pickupCoord =
     r.pickup_lat != null && r.pickup_lng != null
       ? { latitude: r.pickup_lat, longitude: r.pickup_lng }
@@ -70,9 +69,14 @@ function toRequest(r: Ride, driverLoc: LatLng | null): RideRequest {
     name: r.rider_name ?? 'Rider',
     avatarUrl: r.rider_avatar_url ?? null,
     rating: 5.0,
+    tier,
     price: `₦${(r.fare ?? 0).toLocaleString()}`,
     distanceMiles: approachKm != null ? approachKm.toFixed(1) : '-',
     etaMin: approachKm != null ? approachMinutes(approachKm) : 0,
+    // Trip length (pickup → drop-off) already computed at booking and stored on
+    // the row — no extra route lookup needed for the card.
+    tripKm: r.distance_km != null ? r.distance_km.toFixed(1) : '-',
+    tripMin: r.duration_min ?? 0,
     pickup: r.pickup ?? '-',
     dropoff: r.dropoff ?? '-',
     payment: r.payment_method === 'transfer' ? 'Transfer' : 'Cash',
@@ -87,18 +91,28 @@ export default function RequestsTab() {
   // is active), new requests are paused so the driver stays free for it.
   const [upcoming, setUpcoming] = useState<UpcomingPickup | null>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedRequest, setSelectedRequest] = useState<RideRequest | null>(null);
-  const [showAcceptModal, setShowAcceptModal] = useState(false);
-  const [showDeclineModal, setShowDeclineModal] = useState(false);
+  const [tierList, setTierList] = useState<RideType[]>([]);
   const [distanceSort, setDistanceSort] = useState<DistanceSort>(null);
   const [locationEnabled, setLocationEnabled] = useState(false);
   const { online, onBreak } = useDriverStatus();
-  const { show } = useToast();
   const driverLoc = useLiveLocation();
 
+  // Tier catalog, fetched once (cached) so each card can show its tier name.
+  useEffect(() => {
+    getRideTypesCached()
+      .then(setTierList)
+      .catch(() => {});
+  }, []);
+
   // Card view-models, recomputed as the driver moves so each pickup's "away"
-  // distance/ETA stays live.
-  const requests = useMemo(() => rows.map((r) => toRequest(r, driverLoc)), [rows, driverLoc]);
+  // distance/ETA stays live. Declined requests are filtered out for the session.
+  const requests = useMemo(
+    () =>
+      rows
+        .filter((r) => !isDismissed(r.id))
+        .map((r) => toRequest(r, driverLoc, tierNameFrom(tierList, r.ride_type))),
+    [rows, driverLoc, tierList],
+  );
   // (The new-request chime is app-wide — see useRequestChimeWatch in _layout.)
 
   // Pull the driver's active ride (if any) + open requests; silent on poll.
@@ -178,52 +192,22 @@ export default function RequestsTab() {
     if (pos) setLocationEnabled(true);
   }, []);
 
-  const handleAccept = useCallback((request: RideRequest) => {
+  // Tapping a request opens the full-screen confirmation (map + Accept/Decline),
+  // which claims the ride and moves into the go-to-pickup flow.
+  const openRequest = useCallback((request: RideRequest) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setSelectedRequest(request);
-    setShowAcceptModal(true);
+    router.push(`/ride-confirm/${request.id}`);
   }, []);
 
-  // Claim the ride in the backend, then move into the chat / active-ride flow.
-  const confirmAccept = useCallback(async () => {
-    const id = selectedRequest?.id;
-    setShowAcceptModal(false);
-    if (!id) return;
-    try {
-      const ride = await acceptRide(id);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setSelectedRequest(null);
-      setActiveRide(ride); // surfaces it as the tab's "Active" ride
-      router.push(`/chat/${id}`);
-    } catch (e) {
-      setSelectedRequest(null);
-      show({
-        message: e instanceof Error ? e.message : 'Could not accept this ride.',
-        tone: 'error',
-      });
-      load(); // it may have just been taken - refresh the list
-    }
-  }, [selectedRequest, show, load]);
-
-  // Decline just hides it locally (no backend "decline" concept yet).
-  const confirmDecline = useCallback(() => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    const id = selectedRequest?.id;
-    setShowDeclineModal(false);
-    setSelectedRequest(null);
-    if (id) setRows((rs) => rs.filter((r) => r.id !== id));
-    show({ message: 'Ride declined', tone: 'error' });
-  }, [selectedRequest, show]);
-
-  // Resume the active ride: in_progress → the live trip screen, otherwise back
-  // to chat to coordinate / start it.
+  // Resume the active ride: in_progress → the live trip screen, otherwise the
+  // go-to-pickup screen to navigate to / collect the rider.
   const continueActiveRide = useCallback(() => {
     if (!activeRide) return;
     Haptics.selectionAsync();
     if (activeRide.status === 'in_progress') {
       router.push({ pathname: '/active-ride', params: { id: activeRide.id } });
     } else {
-      router.push(`/chat/${activeRide.id}`);
+      router.push(`/go-to-pickup/${activeRide.id}`);
     }
   }, [activeRide]);
 
@@ -332,13 +316,16 @@ export default function RequestsTab() {
                 <RideRequestCard
                   name={request.name}
                   avatarUrl={request.avatarUrl}
+                  tier={request.tier}
                   price={request.price}
-                  distanceMiles={request.distanceMiles}
-                  etaMin={request.etaMin}
+                  approachMin={request.etaMin}
+                  approachKm={request.distanceMiles}
+                  tripMin={request.tripMin}
+                  tripKm={request.tripKm}
                   pickup={request.pickup}
                   dropoff={request.dropoff}
                   payment={request.payment}
-                  onPress={() => handleAccept(request)}
+                  onPress={() => openRequest(request)}
                 />
               </Entrance>
             ))
@@ -403,22 +390,6 @@ export default function RequestsTab() {
         </View>
       ) : null}
 
-      <AcceptRideModal
-        visible={showAcceptModal}
-        request={selectedRequest}
-        onClose={() => setShowAcceptModal(false)}
-        onConfirm={confirmAccept}
-        onDecline={() => {
-          setShowAcceptModal(false);
-          setShowDeclineModal(true);
-        }}
-      />
-
-      <DeclineRideModal
-        visible={showDeclineModal}
-        onClose={() => setShowDeclineModal(false)}
-        onConfirmDecline={confirmDecline}
-      />
     </View>
   );
 }

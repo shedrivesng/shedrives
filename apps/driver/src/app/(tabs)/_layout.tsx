@@ -50,7 +50,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="rides"
         options={{
-          title: 'Requests',
+          title: 'Trip Radar',
           tabBarIcon: ({ focused }) => <TabBarIcon name="car-outline" focused={focused} />,
         }}
       />

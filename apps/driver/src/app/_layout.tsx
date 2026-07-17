@@ -110,6 +110,8 @@ export default function RootLayout() {
           <Stack.Screen name="my-vehicle" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="rides/[id]" />
+          <Stack.Screen name="ride-confirm/[id]" />
+          <Stack.Screen name="go-to-pickup/[id]" />
           <Stack.Screen name="chat/[id]" />
           <Stack.Screen name="active-ride" />
           <Stack.Screen name="ride-summary" />
