@@ -20,7 +20,12 @@
       "Bash(EXPO_DEBUG=1 npx eas-cli update --branch preview --message \"Google sign-in re-enabled\" --non-interactive)",
       "Bash(git fetch *)",
       "Bash(git checkout *)",
-      "Bash(git pull *)"
+      "Bash(git pull *)",
+      "Bash(echo \"=== rider exit: $? ===\")",
+      "Bash(echo \"=== driver exit: $? ===\")",
+      "Bash(node -e \"console.log\\(require.resolve\\('expo-audio'\\)\\)\")",
+      "WebSearch",
+      "WebFetch(domain:cloudinary.com)"
     ]
   },
   "enabledPlugins": {

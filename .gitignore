@@ -18,6 +18,10 @@ expo-env.d.ts
 *.key
 *.mobileprovision
 
+# Store submission credentials — NEVER commit (can publish to your Play/App Store account)
+google-play-service-account.json
+*-service-account.json
+
 # Metro
 .metro-health-check*
 
