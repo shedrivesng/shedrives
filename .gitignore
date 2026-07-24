@@ -51,3 +51,6 @@ app-example
 /android
 apps/*/ios/
 apps/*/android/
+
+# supabase CLI local artifacts
+supabase/.temp/
