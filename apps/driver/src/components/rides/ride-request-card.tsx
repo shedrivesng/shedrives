@@ -9,28 +9,34 @@ import { formatDuration } from '@shedrives/ui/lib/format-duration';
 type Props = {
   name: string;
   avatarUrl?: string | null;
+  // Ride tier label (e.g. "Standard") — shown as the top-left pill.
+  tier?: string;
   price: string;
-  distanceMiles: string;
-  etaMin: number;
+  // Approach leg: driver → pickup ("X min (Y km) away").
+  approachMin: number;
+  approachKm: string;
+  // Trip leg: pickup → drop-off ("X min (Y km) trip").
+  tripMin: number;
+  tripKm: string;
   pickup: string;
   dropoff: string;
   payment: string;
-  // Short tag in the top-left of the card (e.g. "Nearest").
-  tag?: string;
-  // Tapping the card opens the accept sheet (where accept/decline happen).
+  // Tapping the card opens the full-screen confirmation (map + Accept/Decline).
   onPress: () => void;
 };
 
 export function RideRequestCard({
   name,
   avatarUrl,
+  tier = 'Standard',
   price,
-  distanceMiles,
-  etaMin,
+  approachMin,
+  approachKm,
+  tripMin,
+  tripKm,
   pickup,
   dropoff,
   payment,
-  tag = 'Nearest',
   onPress,
 }: Props) {
   const press = useAnimatedPress(0.98);
@@ -42,18 +48,17 @@ export function RideRequestCard({
         onPress={onPress}
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}>
-        {/* Tags */}
+        {/* Tier + payment */}
         <View style={styles.tagRow}>
-          <View style={styles.tagPill}>
-            <Ionicons name="location" size={12} color={Colors.primary} />
-            <Text style={styles.tagText}>{tag}</Text>
+          <View style={styles.tierPill}>
+            <Text style={styles.tierText}>{tier}</Text>
           </View>
           <View style={styles.paymentPill}>
             <Text style={styles.paymentText}>{payment}</Text>
           </View>
         </View>
 
-        {/* Rider + price */}
+        {/* Rider + fare */}
         <View style={styles.headRow}>
           <View style={styles.person}>
             {avatarUrl ? (
@@ -63,45 +68,47 @@ export function RideRequestCard({
                 <Ionicons name="person" size={20} color={Colors.primary} />
               </View>
             )}
-            <View style={styles.personText}>
-              <Text style={styles.name}>{name}</Text>
-            </View>
+            <Text style={styles.name} numberOfLines={1}>
+              {name}
+            </Text>
           </View>
           <Text style={styles.price}>{price}</Text>
         </View>
 
-        {/* Route */}
+        {/* Two-leg timeline: ⬇ how far to reach her, ⬆ how long the trip runs. */}
         <View style={styles.route}>
-          <View style={styles.routeItem}>
-            <Ionicons name="ellipse" size={10} color={Colors.primary} />
-            <Text style={styles.routeText} numberOfLines={1}>
-              {pickup}
-            </Text>
+          <View style={styles.leg}>
+            <View style={styles.timelineCol}>
+              <Ionicons name="arrow-down" size={14} color={Colors.primary} />
+              <View style={styles.connector} />
+            </View>
+            <View style={styles.legText}>
+              <Text style={styles.legHeadline}>
+                {formatDuration(approachMin)} ({approachKm} km) away
+              </Text>
+              <Text style={styles.legAddress} numberOfLines={1}>
+                {pickup}
+              </Text>
+            </View>
           </View>
-          <View style={styles.routeItem}>
-            <Ionicons name="ellipse" size={10} color={Colors.mutedText} />
-            <Text style={styles.routeText} numberOfLines={1}>
-              {dropoff}
-            </Text>
+          <View style={styles.leg}>
+            <View style={styles.timelineCol}>
+              <Ionicons name="arrow-up" size={14} color={Colors.mutedText} />
+            </View>
+            <View style={styles.legText}>
+              <Text style={styles.legHeadline}>
+                {formatDuration(tripMin)} ({tripKm} km) trip
+              </Text>
+              <Text style={styles.legAddress} numberOfLines={1}>
+                {dropoff}
+              </Text>
+            </View>
           </View>
         </View>
 
-        {/* Meta */}
         <View style={styles.footer}>
-          <View style={styles.meta}>
-            <View style={styles.metaItem}>
-              <Ionicons name="navigate-outline" size={14} color={Colors.primary} />
-              <Text style={styles.metaDistance}>{distanceMiles}km away</Text>
-            </View>
-            <View style={styles.metaItem}>
-              <Ionicons name="time-outline" size={14} color={Colors.mutedText} />
-              <Text style={styles.metaTime}>{formatDuration(etaMin)}</Text>
-            </View>
-          </View>
-          <View style={styles.tapHint}>
-            <Text style={styles.tapHintText}>Tap to respond</Text>
-            <Ionicons name="chevron-forward" size={14} color={Colors.primary} />
-          </View>
+          <Text style={styles.tapHintText}>Tap to respond</Text>
+          <Ionicons name="chevron-forward" size={14} color={Colors.primary} />
         </View>
       </Pressable>
     </Animated.View>
@@ -127,19 +134,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  tagPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: Colors.pillBackground,
+  tierPill: {
+    backgroundColor: Colors.black,
     borderRadius: Radius.pill,
-    paddingHorizontal: Spacing.sm,
+    paddingHorizontal: Spacing.md,
     paddingVertical: 4,
   },
-  tagText: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 11,
-    color: Colors.primary,
+  tierText: {
+    fontFamily: Fonts.bold,
+    fontSize: 12,
+    color: Colors.white,
   },
   paymentPill: {
     backgroundColor: Colors.pillBackground,
@@ -156,6 +160,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: Spacing.md,
   },
   person: {
     flexDirection: 'row',
@@ -171,108 +176,59 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  personText: {
-    flexDirection: "row",
-    gap: 2,
-  },
   name: {
+    flex: 1,
     fontFamily: Fonts.bold,
     fontSize: 15,
     color: Colors.black,
   },
-  ratingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  rating: {
-    fontFamily: Fonts.medium,
-    fontSize: 12,
-    color: Colors.mutedText,
-  },
   price: {
     fontFamily: Fonts.extraBold,
-    fontSize: 20,
+    fontSize: 22,
     color: Colors.primary,
   },
   route: {
-    gap: Spacing.sm,
+    gap: 0,
   },
-  routeItem: {
+  leg: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
+    gap: Spacing.md,
   },
-  routeText: {
+  timelineCol: {
+    width: 16,
+    alignItems: 'center',
+  },
+  connector: {
+    width: 2,
     flex: 1,
-    fontFamily: Fonts.medium,
-    fontSize: 13,
-    color: Colors.darkGray,
+    minHeight: 14,
+    backgroundColor: Colors.inputBorder,
+    marginVertical: 2,
   },
-  footer: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    marginTop: Spacing.xs,
+  legText: {
+    flex: 1,
+    paddingBottom: Spacing.md,
+    gap: 1,
   },
-  meta: {
-    gap: Spacing.sm,
-    flexDirection: 'row',
+  legHeadline: {
+    fontFamily: Fonts.bold,
+    fontSize: 14,
+    color: Colors.black,
   },
-  metaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  metaDistance: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 13,
-    color: Colors.primary,
-  },
-  metaTime: {
-    fontFamily: Fonts.medium,
+  legAddress: {
+    fontFamily: Fonts.regular,
     fontSize: 13,
     color: Colors.mutedText,
   },
-  tapHint: {
+  footer: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'flex-end',
     gap: 2,
   },
   tapHintText: {
     fontFamily: Fonts.semiBold,
     fontSize: 12,
     color: Colors.primary,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: Spacing.lg,
-  },
-  action: {
-    alignItems: 'center',
-    gap: 4,
-  },
-  accept: {
-    width: 44,
-    height: 44,
-    borderRadius: 24,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  decline: {
-    width: 44,
-    height: 44,
-    borderRadius: 24,
-    backgroundColor: Colors.white,
-    borderWidth: 1,
-    borderColor: '#e2e2e2',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actionLabel: {
-    fontFamily: Fonts.medium,
-    fontSize: 11,
-    color: Colors.mutedText,
   },
 });

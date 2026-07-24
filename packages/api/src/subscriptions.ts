@@ -26,7 +26,7 @@ async function unwrapFunctionError(error: unknown): Promise<Error> {
   return error instanceof Error ? error : new Error('Request failed.');
 }
 
-export type SubscriptionPlanId = 'weekly' | 'monthly';
+export type SubscriptionPlanId = 'daily' | 'weekly' | 'monthly';
 // 'pending' = a Direct Debit mandate authorised but not yet charged (no access
 // granted yet). It flips to 'active' once the first debit clears.
 export type SubscriptionState = 'active' | 'pending' | 'cancelled' | 'expired';

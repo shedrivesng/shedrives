@@ -1,41 +1,81 @@
 // Plan catalogue shown on the Subscription tab. These are display values only —
-// the server (subscription_plan_amount, migration 0022) is the price authority,
-// so a tampered client can never subscribe at the wrong amount. The driver's
-// CURRENT subscription comes from the backend (getMySubscription), not here.
-export type SubscriptionInterval = 'weekly' | 'monthly';
+// the server (subscription_plan_amount) is the price authority, so a tampered
+// client can never subscribe at the wrong amount. The driver's CURRENT
+// subscription comes from the backend (getMySubscription), not here.
+export type SubscriptionInterval = 'daily' | 'weekly' | 'monthly';
 
 export type SubscriptionPlan = {
-  id: 'weekly' | 'monthly';
+  id: 'daily' | 'weekly' | 'monthly';
   name: string;
+  /** Bare plan word for the active-plan card, e.g. "Weekly" (vs "Weekly Pass") */
+  shortName: string;
   price: number;
   interval: SubscriptionInterval;
-  monthlyEquivalent?: number;
-  savingsLabel?: string;
+  /** Length of one billing period in days — drives the days-left progress bar */
+  periodDays: number;
+  /** Rate suffix shown next to the amount, e.g. "/ wk" */
+  rateSuffix: string;
+  /** Human-readable duration shown as a badge, e.g. "24 Hours", "7 Days" */
+  durationLabel: string;
+  /** One-liner shown below the price */
+  tagline: string;
   popular?: boolean;
+  bestValue?: boolean;
   features: string[];
 };
 
 export const plans: SubscriptionPlan[] = [
   {
-    id: 'weekly',
-    name: 'Weekly',
-    price: 20000,
-    interval: 'weekly',
+    id: 'daily',
+    name: 'Daily Pass',
+    shortName: 'Daily',
+    price: 5000,
+    interval: 'daily',
+    periodDays: 1,
+    rateSuffix: '/ day',
+    durationLabel: '24 Hours',
+    tagline: 'Perfect for occasional drivers.',
     features: [
-      'Access to all ride requests',
-      'Real-time navigation support',
-      '24/7 driver support',
+      'Unlimited ride requests',
+      'Keep 100% of your earnings',
+      'Subscription expires after 24 hours',
+    ],
+  },
+  {
+    id: 'weekly',
+    name: 'Weekly Pass',
+    shortName: 'Weekly',
+    price: 25000,
+    interval: 'weekly',
+    periodDays: 7,
+    rateSuffix: '/ wk',
+    durationLabel: '7 Days',
+    tagline: 'Best balance of flexibility and value.',
+    popular: true,
+    features: [
+      'Unlimited ride requests',
+      'Keep 100% of your earnings',
+      'Priority ride matching',
+      'Faster support response',
     ],
   },
   {
     id: 'monthly',
-    name: 'Monthly',
-    price: 75000,
+    name: 'Monthly Pass',
+    shortName: 'Monthly',
+    price: 90000,
     interval: 'monthly',
-    popular: true,
+    periodDays: 30,
+    rateSuffix: '/ mo',
+    durationLabel: '30 Days',
+    tagline: 'Maximum savings for full-time drivers.',
+    bestValue: true,
     features: [
-      'Everything in Weekly',
-      'Cancel anytime',
+      'Unlimited ride requests',
+      'Keep 100% of your earnings',
+      'Highest ride priority',
+      'Premium Driver Badge',
+      'VIP support',
     ],
   },
 ];

@@ -8,9 +8,15 @@ export type RideRequest = {
   name: string;
   avatarUrl: string | null;
   rating: number;
+  // Tier label (SheGo / SheComfort / SheElite) resolved from the ride's type id.
+  tier: string;
   price: string;
+  // Approach leg: driver → pickup ("away").
   distanceMiles: string;
   etaMin: number;
+  // Trip leg: pickup → drop-off.
+  tripKm: string;
+  tripMin: number;
   pickup: string;
   dropoff: string;
   payment: string;

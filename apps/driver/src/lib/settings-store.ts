@@ -1,14 +1,16 @@
-// Local persistence for the Settings screen toggles + language. These are
-// device/app preferences (biometrics, notifications, sounds, language), so they
-// live on-device via AsyncStorage rather than in Supabase. Best-effort: a read
-// or write failure falls back to in-memory defaults rather than throwing.
+// Local persistence for the Settings screen toggles. These are device/app
+// preferences (notifications, sounds), so they live on-device via AsyncStorage
+// rather than in Supabase. Best-effort: a read or write failure falls back to
+// in-memory defaults rather than throwing.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const KEY = 'driver:settings:v1';
 
 export type StoredSettings = {
   toggles: Record<string, boolean>;
-  language: string;
+  // Language / i18n is deferred; optional so old snapshots that stored a
+  // language still parse.
+  language?: string;
 };
 
 /** Read persisted settings, or null if none are stored yet (first run). */
@@ -22,12 +24,12 @@ export async function loadSettings(): Promise<StoredSettings | null> {
 }
 
 /**
- * Whether biometric app-lock is enabled. Read by the BiometricGate on launch
- * and resume; defaults to false (off) when nothing is stored yet.
+ * Whether the "App sounds" toggle is on. Read before playing the ride-request
+ * chime; defaults to true (sounds on) when nothing is stored yet.
  */
-export async function isBiometricEnabled(): Promise<boolean> {
+export async function isSoundEnabled(): Promise<boolean> {
   const stored = await loadSettings();
-  return stored?.toggles?.biometric ?? false;
+  return stored?.toggles?.sounds ?? true;
 }
 
 /** Persist the full settings snapshot. */

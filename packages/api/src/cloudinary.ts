@@ -114,3 +114,23 @@ export async function destroyAvatarOnCloudinary(): Promise<void> {
   });
   if (error) throw new Error(error.message || 'Could not remove photo.');
 }
+
+/**
+ * Mint short signed delivery URLs for the caller's OWN private KYC docs (which
+ * are stored only as Cloudinary public_ids). Returns a `public_id -> viewable
+ * URL` map; ids that aren't the caller's own are dropped server-side. Used by
+ * the driver's read-only "My vehicle" page to display the photos submitted at
+ * sign-up. Resolves to `{}` if the endpoint is unavailable so callers can
+ * degrade gracefully rather than throw.
+ */
+export async function getSignedDocUrls(
+  publicIds: string[],
+): Promise<Record<string, string>> {
+  const ids = publicIds.filter(Boolean);
+  if (ids.length === 0) return {};
+  const { data, error } = await supabase.functions.invoke<{
+    urls: Record<string, string>;
+  }>(FUNCTION, { body: { action: 'deliver', kind: 'driver-doc', publicIds: ids } });
+  if (error) return {};
+  return data?.urls ?? {};
+}

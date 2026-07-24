@@ -206,19 +206,27 @@ export default function RideTrackingScreen() {
       route ??
       (pickupCoord && dropoffCoord ? [pickupCoord, dropoffCoord] : null);
     if (!base || base.length === 0) return null;
-    if (!live) return base;
+    // During the trip the rider is IN the driver's car, so the car's PUBLISHED
+    // position is the authoritative "where we are now" — it always moves (it's
+    // the same feed that drives the car marker), even when the rider's own GPS
+    // is denied or, while testing, the rider device sits still while the driver
+    // is driven remotely. That stationary-rider case is exactly why the pink
+    // line used to never close up. Fall back to the rider's own GPS only if the
+    // driver isn't publishing a position yet.
+    const anchor = driverCoord ?? live;
+    if (!anchor) return base;
     let nearest = 0;
     let best = Infinity;
     for (let i = 0; i < base.length; i++) {
-      const d = haversineKm(live, base[i]);
+      const d = haversineKm(anchor, base[i]);
       if (d < best) {
         best = d;
         nearest = i;
       }
     }
-    return [live, ...base.slice(nearest)];
+    return [anchor, ...base.slice(nearest)];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route, live?.latitude, live?.longitude, pickupLat, pickupLng, dropoffLat, dropoffLng]);
+  }, [route, driverCoord?.latitude, driverCoord?.longitude, live?.latitude, live?.longitude, pickupLat, pickupLng, dropoffLat, dropoffLng]);
 
   // Live drop-off ETA while the trip runs, from the still-ahead part of the
   // road route at a typical city speed. Feeds the "Dropoff in X min" title.

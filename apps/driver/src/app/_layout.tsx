@@ -21,6 +21,7 @@ import { EmailVerificationProvider } from '@shedrives/ui/lib/email-verification'
 import { TrialChrome } from '@/components/trial-chrome';
 import { driverProfile } from '@/data/profile';
 import { isFaceDone } from '@/lib/onboarding-draft';
+import { useRequestChimeWatch } from '@/lib/use-request-chime-watch';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -28,6 +29,10 @@ export default function RootLayout() {
   // The animated splash overlays the navigator until its reveal finishes; we
   // drop it once `splashDone` flips so it never re-shows on later navigation.
   const [splashDone, setSplashDone] = useState(false);
+
+  // App-wide: chime on new ride requests whatever screen the driver is on.
+  // Inert while offline/on-break (and before sign-in, when its fetches fail).
+  useRequestChimeWatch();
 
   const [fontsLoaded, fontError] = useFonts({
     PlusJakartaSans_400Regular,
@@ -102,8 +107,11 @@ export default function RootLayout() {
           <Stack.Screen name="under-review" options={{ gestureEnabled: false }} />
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="payment" />
+          <Stack.Screen name="my-vehicle" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="rides/[id]" />
+          <Stack.Screen name="ride-confirm/[id]" />
+          <Stack.Screen name="go-to-pickup/[id]" />
           <Stack.Screen name="chat/[id]" />
           <Stack.Screen name="active-ride" />
           <Stack.Screen name="ride-summary" />

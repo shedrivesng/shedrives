@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
     // --- initialize ---------------------------------------------------------
     if (action === 'initialize') {
       const plan = body.plan as string;
-      if (plan !== 'weekly' && plan !== 'monthly') {
+      if (plan !== 'daily' && plan !== 'weekly' && plan !== 'monthly') {
         return json({ error: 'Unknown plan.' }, 400);
       }
 

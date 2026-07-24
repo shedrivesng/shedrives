@@ -3,10 +3,10 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { completeRide, getRide, type Ride } from '@shedrives/api';
+import { cancelRide, completeRide, getRide, type Ride } from '@shedrives/api';
 import { MapBackground } from '@shedrives/ui/components/map/map-background';
 import { RoutePin } from '@shedrives/ui/components/map/route-pin';
 import { RoutePolyline } from '@shedrives/ui/components/map/route-polyline';
@@ -14,39 +14,49 @@ import { VehicleMarker } from '@shedrives/ui/components/map/vehicle-marker';
 import { useToast } from '@shedrives/ui/components/shared/toast';
 import { bearingBetween, metresBetween } from '@shedrives/ui/lib/map-geo';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
+import { formatDuration } from '@shedrives/ui/lib/format-duration';
 
+import { DirectionsListSheet } from '@/components/rides/directions-list-sheet';
 import { EndRideModal } from '@/components/rides/end-ride-modal';
-import { getRoute, haversineKm, type LatLng } from '@/lib/location';
+import { RiderDetailsSheet } from '@/components/rides/rider-details-sheet';
+import { TurnDirectionsCard } from '@/components/rides/turn-directions-card';
+import {
+  DRIVER_HERE_KM,
+  driveMinutes,
+  getRouteWithSteps,
+  haversineKm,
+  type LatLng,
+  type TurnStep,
+} from '@/lib/location';
+import { getRideTypesCached, tierNameFrom } from '@/lib/ride-types-cache';
 import { useDriverLocationPublisher } from '@/lib/use-driver-location-publisher';
 import { useLiveLocation } from '@/lib/use-live-location';
 import { useRiderCancelWatch } from '@/lib/use-rider-cancel-watch';
 
+// Recompute directions from the live position (step 0 = next turn), throttled.
+const ROUTE_REFRESH_MS = 15000;
+
 export default function ActiveRideScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  // Keep publishing the driver's live position through the trip so the rider's
-  // map tracks the car to the drop-off.
+  // Keep publishing the driver's live position so the rider tracks the car to
+  // the drop-off.
   useDriverLocationPublisher(id, true);
   const [ride, setRide] = useState<Ride | null>(null);
-  // Road-following route for the in-progress map. Null until it loads (or if the
-  // Directions lookup fails) - we fall back to a straight pickup->drop-off line.
-  const [route, setRoute] = useState<LatLng[] | null>(null);
-  // Whether the route lookup has finished (success OR failure) - used to hold the
-  // opening loader until the directions are ready to draw.
-  const [routeLoaded, setRouteLoaded] = useState(false);
-  // Safety valve: reveal the map even if the GPS fix is slow/denied, so the
-  // loader can never hang forever.
+  const [tier, setTier] = useState('Standard');
+  const [routePts, setRoutePts] = useState<LatLng[] | null>(null);
+  const [steps, setSteps] = useState<TurnStep[]>([]);
   const [revealTimedOut, setRevealTimedOut] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [directionsOpen, setDirectionsOpen] = useState(false);
+  const [riderSheetOpen, setRiderSheetOpen] = useState(false);
   const [ending, setEnding] = useState(false);
 
-  // The driver's REAL position drives the car marker + the map, so the car only
-  // moves when the vehicle actually moves - no synthetic time-based glide.
+  // The driver's REAL position drives the car marker + the map.
   const live = useLiveLocation();
-
-  const pickup = ride?.pickup ?? 'Pickup point';
-  const dropoff = ride?.dropoff ?? 'Drop-off';
-
   const toast = useToast();
+
+  const dropoff = ride?.dropoff ?? 'Drop-off';
+  const firstName = (ride?.rider_name ?? 'Rider').split(' ')[0];
 
   useEffect(() => {
     if (!id) return;
@@ -55,46 +65,14 @@ export default function ActiveRideScreen() {
       .catch(() => {});
   }, [id]);
 
-  // Fetch the real, road-following route once the ride's coords are known, so the
-  // trip map shows the directions to the drop-off (like the rider's map).
   useEffect(() => {
-    const r = ride;
-    if (r == null) return; // wait for the ride details first
-    if (
-      r.pickup_lat == null ||
-      r.pickup_lng == null ||
-      r.dropoff_lat == null ||
-      r.dropoff_lng == null
-    ) {
-      setRouteLoaded(true); // no coords to route - don't hold the loader
-      return;
-    }
-    let active = true;
-    getRoute(
-      { latitude: r.pickup_lat, longitude: r.pickup_lng },
-      { latitude: r.dropoff_lat, longitude: r.dropoff_lng },
-    ).then((pts) => {
-      if (active) {
-        setRoute(pts);
-        setRouteLoaded(true);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [ride?.pickup_lat, ride?.pickup_lng, ride?.dropoff_lat, ride?.dropoff_lng]);
+    if (!ride) return;
+    getRideTypesCached()
+      .then((list) => setTier(tierNameFrom(list, ride.ride_type)))
+      .catch(() => {});
+  }, [ride?.ride_type]);
 
-  // Hold a loader over the trip screen until everything it needs is on-screen at
-  // once: the ride details, the road route, and a first GPS fix. The map still
-  // mounts underneath the loader, so the car marker and directions finish drawing
-  // behind it and are already there the moment the loader lifts - no pop-in.
-  useEffect(() => {
-    const t = setTimeout(() => setRevealTimedOut(true), 6000);
-    return () => clearTimeout(t);
-  }, []);
-  const ready = !!ride && routeLoaded && (!!live || revealTimedOut);
-
-  // If the rider cancels mid-trip, drop the driver back to home with a heads-up.
+  // If the rider cancels mid-trip, drop back to home with a heads-up.
   useRiderCancelWatch(
     id,
     useCallback(() => {
@@ -103,21 +81,46 @@ export default function ActiveRideScreen() {
     }, [toast]),
   );
 
-  const pickupCoord: LatLng | null =
-    ride?.pickup_lat != null && ride?.pickup_lng != null
-      ? { latitude: ride.pickup_lat, longitude: ride.pickup_lng }
-      : null;
   const dropCoord: LatLng | null =
     ride?.dropoff_lat != null && ride?.dropoff_lng != null
       ? { latitude: ride.dropoff_lat, longitude: ride.dropoff_lng }
       : null;
+  const pickupCoord: LatLng | null =
+    ride?.pickup_lat != null && ride?.pickup_lng != null
+      ? { latitude: ride.pickup_lat, longitude: ride.pickup_lng }
+      : null;
 
-  // The car sits at the driver's real GPS position (falling back to the pickup
-  // until the first fix arrives); the map follows it.
-  const carCoord = live ?? pickupCoord;
+  // Recompute the driver→drop-off route (with steps) from the live position,
+  // throttled, so the directions card always shows the next maneuver.
+  const lastFetch = useRef(0);
+  useEffect(() => {
+    if (!dropCoord || !live) return;
+    const now = Date.now();
+    if (steps.length > 0 && now - lastFetch.current < ROUTE_REFRESH_MS) return;
+    lastFetch.current = now;
+    let active = true;
+    getRouteWithSteps(live, dropCoord).then(({ points, steps: st }) => {
+      if (!active) return;
+      if (points.length) setRoutePts(points);
+      setSteps(st);
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live?.latitude, live?.longitude, dropCoord?.latitude, dropCoord?.longitude]);
 
-  // Point the car the way it's actually driving: bearing between successive GPS
-  // fixes (only once it has moved enough to be a real direction, not jitter).
+  // Hold a loader until the ride + a first GPS fix are ready (the map + route
+  // draw underneath so they're already there when the loader lifts).
+  useEffect(() => {
+    const t = setTimeout(() => setRevealTimedOut(true), 6000);
+    return () => clearTimeout(t);
+  }, []);
+  const ready = !!ride && (!!live || revealTimedOut);
+
+  const carCoord = live ?? pickupCoord ?? dropCoord;
+
+  // Point the car the way it's actually driving.
   const [heading, setHeading] = useState(0);
   const lastPos = useRef<LatLng | null>(null);
   useEffect(() => {
@@ -127,10 +130,9 @@ export default function ActiveRideScreen() {
     lastPos.current = live;
   }, [live?.latitude, live?.longitude]);
 
-  // Trim the route to the part still ahead of the driver so the pink line closes
-  // up as they actually drive - based on real position, not an elapsed timer.
+  // Trim the route to what's still ahead of the driver.
   const remaining = useMemo<LatLng[] | null>(() => {
-    const base = route ?? (pickupCoord && dropCoord ? [pickupCoord, dropCoord] : null);
+    const base = routePts ?? (live && dropCoord ? [live, dropCoord] : null);
     if (!base || base.length === 0) return null;
     if (!live) return base;
     let nearest = 0;
@@ -144,17 +146,21 @@ export default function ActiveRideScreen() {
     }
     return [live, ...base.slice(nearest)];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route, live?.latitude, live?.longitude, ride?.pickup_lat, ride?.pickup_lng, ride?.dropoff_lat, ride?.dropoff_lng]);
+  }, [routePts, live?.latitude, live?.longitude, dropCoord?.latitude, dropCoord?.longitude]);
+
+  const distToDropKm = live && dropCoord ? haversineKm(live, dropCoord) : null;
+  const etaMin = distToDropKm != null ? driveMinutes(distToDropKm) : null;
+  // Complete only unlocks once the driver has actually reached the drop-off.
+  const atDropoff = distToDropKm != null && distToDropKm <= DRIVER_HERE_KM;
 
   const confirmEndRide = async () => {
     if (!id || ending) return;
     setEnding(true);
     try {
-      // Fixed quoted fare: complete with the fare already locked onto the ride at
-      // booking - no live meter to reconcile.
+      // Fixed quoted fare: complete with the fare locked at booking — no meter.
       await completeRide(id);
     } catch {
-      // even if the network blips, move on - the summary is informational
+      // even if the network blips, move on — the summary is informational
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setConfirmOpen(false);
@@ -164,6 +170,26 @@ export default function ActiveRideScreen() {
     });
   };
 
+  const cancelWithReason = async (reason: string) => {
+    setRiderSheetOpen(false);
+    if (id) {
+      try {
+        await cancelRide(id, reason);
+      } catch {
+        // best-effort; still leave the ride
+      }
+    }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    router.replace('/(tabs)/home');
+    toast.show({ message: 'Ride cancelled', tone: 'info' });
+  };
+
+  const callRider = () => {
+    if (!ride?.rider_phone) return;
+    Haptics.selectionAsync();
+    Linking.openURL(`tel:${ride.rider_phone}`);
+  };
+
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
@@ -171,9 +197,6 @@ export default function ActiveRideScreen() {
       <MapBackground centerOn={carCoord} follow>
         {remaining ? <RoutePolyline coordinates={remaining} /> : null}
         {dropCoord ? <RoutePin coordinate={dropCoord} variant="dropoff" /> : null}
-        {/* The car is a real map marker (not a screen overlay) so it stays glued
-            to its GPS position when the driver pans the map, and rotates to face
-            the direction of travel. The "In ride" pill floats above it. */}
         {carCoord ? (
           <VehicleMarker
             coordinate={carCoord}
@@ -185,42 +208,73 @@ export default function ActiveRideScreen() {
         ) : null}
       </MapBackground>
 
+      {/* Turn-by-turn card to the drop-off */}
       <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.topOverlay}>
-        <View style={styles.topRow} pointerEvents="box-none">
-          <View style={styles.statusPill}>
-            <View style={styles.statusDot} />
-            <Text style={styles.statusText}>Trip in progress</Text>
+        <TurnDirectionsCard
+          step={steps[0] ?? null}
+          destinationLabel={dropoff}
+          onPress={() => setDirectionsOpen(true)}
+        />
+      </SafeAreaView>
+
+      {/* Trip action card */}
+      <SafeAreaView edges={['bottom']} style={styles.bottomWrap}>
+        <View style={styles.card}>
+          <View style={styles.statusHeader}>
+            <Ionicons name="time-outline" size={18} color={Colors.primary} />
+            <Text style={styles.statusHeaderText}>
+              {etaMin != null ? formatDuration(etaMin) : '—'}
+              {distToDropKm != null ? ` · ${distToDropKm.toFixed(1)} km` : ''}
+            </Text>
+            <Text style={styles.statusSub} numberOfLines={1}>
+              · Dropping off {firstName}
+            </Text>
           </View>
-          <Pressable style={styles.endBtn} onPress={() => setConfirmOpen(true)} hitSlop={6}>
-            <Ionicons name="stop-circle" size={16} color={Colors.white} />
-            <Text style={styles.endText}>End ride</Text>
+
+          <View style={styles.contactRow}>
+            <Pressable style={styles.circleBtn} onPress={() => router.push(`/chat/${id}`)} hitSlop={6}>
+              <Ionicons name="chatbubble-ellipses" size={20} color={Colors.primary} />
+            </Pressable>
+            <Text style={styles.riderName} numberOfLines={1}>
+              {firstName}
+            </Text>
+            <Pressable style={styles.circleBtn} onPress={() => setRiderSheetOpen(true)} hitSlop={6}>
+              <Ionicons name="person" size={20} color={Colors.primary} />
+            </Pressable>
+          </View>
+
+          {/* Complete — greyed until the driver reaches the drop-off. Before
+              that, the only way out is Cancel (via the rider sheet). */}
+          <Pressable
+            style={[styles.completeBtn, !atDropoff && styles.completeBtnDisabled]}
+            onPress={() => setConfirmOpen(true)}
+            disabled={!atDropoff}>
+            <Ionicons name="checkmark-circle" size={18} color={Colors.white} />
+            <Text style={styles.completeText}>
+              {atDropoff ? 'Complete trip' : 'Complete at drop-off'}
+            </Text>
           </Pressable>
         </View>
       </SafeAreaView>
 
-      {/* Trip panel - route only. No timer and no live meter: the fare is the
-          fixed amount quoted at booking (shown to the rider at the end). */}
-      <SafeAreaView edges={['bottom']} style={styles.bottomWrap}>
-        <View style={styles.fareCard}>
-          <View style={styles.routeRow}>
-            <View style={styles.routeBlock}>
-              <View style={styles.routeItem}>
-                <View style={styles.timeline}>
-                  <View style={styles.dotPickup} />
-                  <View style={styles.connector} />
-                </View>
-                <Text style={styles.routeText} numberOfLines={1}>{pickup}</Text>
-              </View>
-              <View style={styles.routeItem}>
-                <View style={styles.timeline}>
-                  <Ionicons name="location" size={16} color={Colors.primary} />
-                </View>
-                <Text style={styles.routeText} numberOfLines={1}>{dropoff}</Text>
-              </View>
-            </View>
-          </View>
-        </View>
-      </SafeAreaView>
+      <DirectionsListSheet
+        visible={directionsOpen}
+        steps={steps}
+        destinationLabel={dropoff}
+        onClose={() => setDirectionsOpen(false)}
+      />
+
+      <RiderDetailsSheet
+        visible={riderSheetOpen}
+        riderName={ride?.rider_name ?? 'Rider'}
+        avatarUrl={ride?.rider_avatar_url}
+        tier={tier}
+        payment={ride?.payment_method === 'transfer' ? 'Bank transfer' : 'Cash'}
+        phone={ride?.rider_phone}
+        onCall={callRider}
+        onCancelWithReason={cancelWithReason}
+        onClose={() => setRiderSheetOpen(false)}
+      />
 
       <EndRideModal
         visible={confirmOpen}
@@ -228,8 +282,6 @@ export default function ActiveRideScreen() {
         onEnd={confirmEndRide}
       />
 
-      {/* Opening loader: sits over the map (which is mounting underneath) until
-          the ride, route and first GPS fix are all ready. */}
       {!ready ? (
         <View style={styles.loaderOverlay}>
           <ActivityIndicator size="large" color={Colors.primary} />
@@ -250,112 +302,82 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    paddingHorizontal: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
-  },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  statusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: Colors.white,
-    borderRadius: Radius.pill,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 8,
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
-  },
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: Colors.success,
-  },
-  statusText: {
-    fontFamily: Fonts.semiBold,
-    fontSize: 12,
-    color: Colors.black,
-  },
-  endBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: Colors.danger,
-    borderRadius: Radius.pill,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 8,
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
-  },
-  endText: {
-    fontFamily: Fonts.bold,
-    fontSize: 13,
-    color: Colors.white,
   },
   bottomWrap: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    paddingHorizontal: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
   },
-  fareCard: {
+  card: {
     backgroundColor: Colors.white,
     borderRadius: Radius.xl,
     padding: Spacing.lg,
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.md,
+    gap: Spacing.lg,
     shadowColor: '#000',
     shadowOpacity: 0.12,
-    shadowRadius: 12,
+    shadowRadius: 16,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
+    elevation: 8,
   },
-  routeRow: {
+  statusHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  statusHeaderText: {
+    fontFamily: Fonts.bold,
+    fontSize: 15,
+    color: Colors.black,
+  },
+  statusSub: {
+    flex: 1,
+    fontFamily: Fonts.medium,
+    fontSize: 14,
+    color: Colors.mutedText,
+  },
+  contactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: Spacing.md,
   },
-  routeBlock: {
-    flex: 1,
-    gap: Spacing.sm,
+  circleBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Colors.pillBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  routeItem: {
+  riderName: {
+    flex: 1,
+    textAlign: 'center',
+    fontFamily: Fonts.extraBold,
+    fontSize: 18,
+    color: Colors.black,
+  },
+  completeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: Spacing.sm,
+    height: 54,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primary,
   },
-  timeline: {
-    width: 16,
-    alignItems: 'center',
+  completeBtnDisabled: {
+    backgroundColor: '#D9D9D9',
   },
-  dotPickup: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    borderWidth: 2,
-    borderColor: Colors.primary,
-  },
-  connector: {
-    width: 2,
-    height: 14,
-    backgroundColor: Colors.inputBorder,
-    marginTop: 2,
-  },
-  routeText: {
-    flex: 1,
-    fontFamily: Fonts.semiBold,
-    fontSize: 14,
-    color: Colors.black,
+  completeText: {
+    fontFamily: Fonts.bold,
+    fontSize: 16,
+    color: Colors.white,
+    letterSpacing: 0.3,
   },
   loaderOverlay: {
     ...StyleSheet.absoluteFillObject,

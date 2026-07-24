@@ -590,7 +590,10 @@ export default function KycScreen() {
                       setManufacturer(value);
                       setModel("");
                     }}
-                    // placeholder="Select manufacturer"
+                    searchable
+                    allowCustom
+                    placeholder="Select manufacturer"
+                    searchPlaceholder="Search or type your make"
                   />
                 </View>
 
@@ -604,11 +607,14 @@ export default function KycScreen() {
                       value={model}
                       options={availableModels}
                       onChange={setModel}
-                      // placeholder="Select model"
+                      searchable
+                      allowCustom
+                      placeholder="Select model"
+                      searchPlaceholder="Search or type your model"
                     />
                     <Text style={styles.helperText}>
-                      If you don't know your vehicle model from the list then
-                      let us know at support@shedrivesng.com
+                      Can't find your exact vehicle? Type it in the search box
+                      and tap "Use …".
                     </Text>
                   </View>
                 ) : null}

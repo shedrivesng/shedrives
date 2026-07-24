@@ -22,7 +22,6 @@ import {
   getRide,
   listMessages,
   sendMessage,
-  startRide as startRideApi,
   subscribeToMessages,
   subscribeToPresence,
   supabase,
@@ -33,7 +32,7 @@ import {
 import { useToast } from '@shedrives/ui/components/shared/toast';
 import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
 
-import { StartRideModal } from '@/components/rides/start-ride-modal';
+import { openTurnByTurn, type LatLng } from '@/lib/location';
 import { useDriverLocationPublisher } from '@/lib/use-driver-location-publisher';
 import { useRiderCancelWatch } from '@/lib/use-rider-cancel-watch';
 
@@ -46,6 +45,10 @@ export default function ChatScreen() {
   const [riderPhone, setRiderPhone] = useState<string | null>(null);
   const [riderAvatar, setRiderAvatar] = useState<string | null>(null);
   const [pickupNotes, setPickupNotes] = useState<string | null>(null);
+  // The pickup point, so the driver can hand off to Google Maps turn-by-turn to
+  // reach the rider (the leg where directions matter most — finding her).
+  const [pickupCoord, setPickupCoord] = useState<LatLng | null>(null);
+  const [pickupLabel, setPickupLabel] = useState('');
   const firstName = riderName.split(' ')[0];
   const toast = useToast();
 
@@ -73,6 +76,10 @@ export default function ChatScreen() {
         setRiderPhone(ride.rider_phone);
         setRiderAvatar(ride.rider_avatar_url);
         setPickupNotes(ride.pickup_notes);
+        setPickupLabel(ride.pickup ?? '');
+        if (ride.pickup_lat != null && ride.pickup_lng != null) {
+          setPickupCoord({ latitude: ride.pickup_lat, longitude: ride.pickup_lng });
+        }
       })
       .catch(() => {});
     // The rider can edit their pickup note after the driver opens this chat —
@@ -97,7 +104,6 @@ export default function ChatScreen() {
   const [myUserId, setMyUserId] = useState<string | null>(null);
   const [otherOnline, setOtherOnline] = useState(false);
   const [draft, setDraft] = useState('');
-  const [startModalVisible, setStartModalVisible] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
 
   // Append a message, ignoring one we already have (the Realtime echo of our own
@@ -150,18 +156,6 @@ export default function ChatScreen() {
     Linking.openURL(`tel:${riderPhone}`);
   }, [riderPhone]);
 
-  const startRide = useCallback(async () => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setStartModalVisible(false);
-    if (!id) return;
-    try {
-      await startRideApi(id); // ride → in_progress
-    } catch {
-      // proceed to the live screen regardless; status can be retried
-    }
-    router.push({ pathname: '/active-ride', params: { id } });
-  }, [id]);
-
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
@@ -187,9 +181,6 @@ export default function ChatScreen() {
             </View>
           </View>
           <View style={styles.headerRight}>
-            <Pressable onPress={() => setStartModalVisible(true)} hitSlop={8}>
-              <Text style={styles.startLink}>Start ride</Text>
-            </Pressable>
             <Pressable
               onPress={handleCall}
               hitSlop={8}
@@ -200,6 +191,26 @@ export default function ChatScreen() {
           </View>
         </View>
       </SafeAreaView>
+
+      {pickupCoord ? (
+        <View style={styles.pickupBar}>
+          <View style={styles.pickupInfo}>
+            <Ionicons name="navigate-circle-outline" size={20} color={Colors.primary} />
+            <View style={styles.pickupTextWrap}>
+              <Text style={styles.pickupLabel}>Pickup</Text>
+              {pickupLabel ? (
+                <Text style={styles.pickupValue} numberOfLines={1}>{pickupLabel}</Text>
+              ) : null}
+            </View>
+          </View>
+          <Pressable
+            style={({ pressed }) => [styles.navBtn, pressed && styles.navBtnPressed]}
+            onPress={() => openTurnByTurn(pickupCoord)}>
+            <Ionicons name="navigate" size={16} color={Colors.white} />
+            <Text style={styles.navText}>Navigate</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {pickupNotes ? (
         <View style={styles.notesBanner}>
@@ -266,13 +277,6 @@ export default function ChatScreen() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
-
-      <StartRideModal
-        visible={startModalVisible}
-        riderName={firstName}
-        onClose={() => setStartModalVisible(false)}
-        onStart={startRide}
-      />
     </View>
   );
 }
@@ -348,6 +352,57 @@ const styles = StyleSheet.create({
   },
   callBtnDisabled: {
     opacity: 0.4,
+  },
+  pickupBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+    marginHorizontal: Spacing.lg,
+    marginTop: Spacing.sm,
+    paddingLeft: Spacing.md,
+    paddingRight: Spacing.sm,
+    paddingVertical: Spacing.sm,
+    backgroundColor: Colors.lightGray,
+    borderRadius: Radius.md,
+  },
+  pickupInfo: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  pickupTextWrap: {
+    flex: 1,
+  },
+  pickupLabel: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 11,
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+    color: Colors.primary,
+  },
+  pickupValue: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    color: Colors.black,
+  },
+  navBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 8,
+  },
+  navBtnPressed: {
+    opacity: 0.9,
+  },
+  navText: {
+    fontFamily: Fonts.bold,
+    fontSize: 13,
+    color: Colors.white,
   },
   notesBanner: {
     flexDirection: 'row',

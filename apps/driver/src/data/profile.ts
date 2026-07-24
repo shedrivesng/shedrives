@@ -54,6 +54,13 @@ export const profileMenu: ProfileMenuEntry[] = [
     route: '/payment',
   },
   {
+    id: 'vehicle',
+    icon: 'car-sport-outline',
+    title: 'My Vehicle',
+    subtitle: 'Your registered vehicle details',
+    route: '/my-vehicle',
+  },
+  {
     id: 'trip-history',
     icon: 'time-outline',
     title: 'Trip History',

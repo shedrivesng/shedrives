@@ -12,6 +12,9 @@ export type Profile = {
   phone: string | null;
   email: string | null;
   email_verified: boolean;
+  // Notification pref (migration 0055): send this user ride-update emails.
+  // Server-side truth so email delivery can check it before sending.
+  email_updates: boolean;
   city: string | null;
   avatar_url: string | null;
   verification_status: string;
@@ -162,6 +165,29 @@ export async function updateMyProfile(patch: Partial<Profile>): Promise<void> {
   if (!data || data.length === 0) {
     throw new Error('Your profile could not be found. Please sign in again.');
   }
+}
+
+/**
+ * Whether the signed-in user wants ride-update emails. Reads only the one
+ * column (not the whole profile); defaults to true when signed out so the
+ * Settings toggle renders sensibly before auth resolves.
+ */
+export async function getEmailUpdatesPref(): Promise<boolean> {
+  const uid = await getUserId();
+  if (!uid) return true;
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('email_updates')
+    .eq('id', uid)
+    .single();
+  if (error) throw error;
+  return (data?.email_updates as boolean) ?? true;
+}
+
+/** Save the ride-update-emails preference to the user's profile. */
+export async function setEmailUpdatesPref(enabled: boolean): Promise<void> {
+  await updateMyProfile({ email_updates: enabled });
 }
 
 /** Everything the rider KYC flow collects, plus their first emergency contact. */

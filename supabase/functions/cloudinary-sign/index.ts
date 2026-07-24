@@ -59,6 +59,24 @@ function safeSlot(s: string): string {
   return String(s).toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40) || 'file';
 }
 
+// A Cloudinary *URL* signature (distinct from the upload/API signature above,
+// which is the full SHA-1 hex): base64url(sha1(source + secret)) truncated to 8
+// chars, wrapped as `s--…--`. No transformation/version is part of the source,
+// so `source` is just the public_id. This is what lets us DELIVER a private
+// (type=authenticated) asset — a driver document — for viewing.
+async function signedDeliveryUrl(publicId: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    'SHA-1',
+    new TextEncoder().encode(publicId + API_SECRET),
+  );
+  const b64 = btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+  const sig = b64.slice(0, 8);
+  return `https://res.cloudinary.com/${CLOUD_NAME}/image/authenticated/s--${sig}--/${publicId}`;
+}
+
 function publicIdFor(kind: string, uid: string, slot: string): string {
   if (kind === 'avatar') return `shedrives/avatars/${uid}`;
   if (kind === 'selfie') return `shedrives/verification/${uid}/selfie`;
@@ -109,6 +127,24 @@ Deno.serve(async (req) => {
       const out = await res.json().catch(() => ({}));
       if (!res.ok) return json({ error: out?.error?.message ?? 'Destroy failed.' }, 400);
       return json({ ok: true, result: out.result });
+    }
+
+    // --- deliver (view a private/authenticated asset) -----------------------
+    // The apps store only the public_id for private KYC docs; to DISPLAY one we
+    // mint a signed delivery URL here (the secret never leaves the server). Hard-
+    // scoped to the caller's OWN driver-docs folder, so a driver can only ever
+    // view their own documents — any id outside their prefix is silently dropped.
+    if (body.action === 'deliver') {
+      if (kind !== 'driver-doc') return json({ error: 'Only driver docs can be delivered.' }, 400);
+      const ids: string[] = Array.isArray(body.publicIds) ? body.publicIds : [];
+      const prefix = `shedrives/driver-docs/${uid}/`;
+      const urls: Record<string, string> = {};
+      for (const raw of ids) {
+        const publicId = String(raw);
+        if (!publicId.startsWith(prefix)) continue;
+        urls[publicId] = await signedDeliveryUrl(publicId);
+      }
+      return json({ urls });
     }
 
     // --- sign uploads -------------------------------------------------------
