@@ -1,37 +1,45 @@
-import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
+import { router, useLocalSearchParams } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-import { cancelRide, completeRide, getRide, type Ride } from '@shedrives/api';
-import { MapBackground } from '@shedrives/ui/components/map/map-background';
-import { RoutePin } from '@shedrives/ui/components/map/route-pin';
-import { RoutePolyline } from '@shedrives/ui/components/map/route-polyline';
-import { VehicleMarker } from '@shedrives/ui/components/map/vehicle-marker';
-import { useToast } from '@shedrives/ui/components/shared/toast';
-import { bearingBetween, metresBetween } from '@shedrives/ui/lib/map-geo';
-import { Colors, Fonts, Radius, Spacing } from '@shedrives/ui/constants/theme';
-import { formatDuration } from '@shedrives/ui/lib/format-duration';
+import { cancelRide, completeRide, getRide, type Ride } from "@shedrives/api";
+import { MapBackground } from "@shedrives/ui/components/map/map-background";
+import { RoutePin } from "@shedrives/ui/components/map/route-pin";
+import { RoutePolyline } from "@shedrives/ui/components/map/route-polyline";
+import { VehicleMarker } from "@shedrives/ui/components/map/vehicle-marker";
+import { useToast } from "@shedrives/ui/components/shared/toast";
+import { Colors, Fonts, Radius, Spacing } from "@shedrives/ui/constants/theme";
+import { formatDuration } from "@shedrives/ui/lib/format-duration";
+import { bearingBetween, metresBetween } from "@shedrives/ui/lib/map-geo";
 
-import { DirectionsListSheet } from '@/components/rides/directions-list-sheet';
-import { EndRideModal } from '@/components/rides/end-ride-modal';
-import { RiderDetailsSheet } from '@/components/rides/rider-details-sheet';
-import { TurnDirectionsCard } from '@/components/rides/turn-directions-card';
+import { DirectionsListSheet } from "@/components/rides/directions-list-sheet";
+import { EndRideModal } from "@/components/rides/end-ride-modal";
+import { RiderDetailsSheet } from "@/components/rides/rider-details-sheet";
+import { TurnDirectionsCard } from "@/components/rides/turn-directions-card";
 import {
   DRIVER_HERE_KM,
   driveMinutes,
   getRouteWithSteps,
   haversineKm,
+  openTurnByTurn,
   type LatLng,
   type TurnStep,
-} from '@/lib/location';
-import { getRideTypesCached, tierNameFrom } from '@/lib/ride-types-cache';
-import { useDriverLocationPublisher } from '@/lib/use-driver-location-publisher';
-import { useLiveLocation } from '@/lib/use-live-location';
-import { useRiderCancelWatch } from '@/lib/use-rider-cancel-watch';
+} from "@/lib/location";
+import { getRideTypesCached, tierNameFrom } from "@/lib/ride-types-cache";
+import { useDriverLocationPublisher } from "@/lib/use-driver-location-publisher";
+import { useLiveLocation } from "@/lib/use-live-location";
+import { useRiderCancelWatch } from "@/lib/use-rider-cancel-watch";
 
 // Recompute directions from the live position (step 0 = next turn), throttled.
 const ROUTE_REFRESH_MS = 15000;
@@ -42,7 +50,7 @@ export default function ActiveRideScreen() {
   // the drop-off.
   useDriverLocationPublisher(id, true);
   const [ride, setRide] = useState<Ride | null>(null);
-  const [tier, setTier] = useState('Standard');
+  const [tier, setTier] = useState("Standard");
   const [routePts, setRoutePts] = useState<LatLng[] | null>(null);
   const [steps, setSteps] = useState<TurnStep[]>([]);
   const [revealTimedOut, setRevealTimedOut] = useState(false);
@@ -55,8 +63,8 @@ export default function ActiveRideScreen() {
   const live = useLiveLocation();
   const toast = useToast();
 
-  const dropoff = ride?.dropoff ?? 'Drop-off';
-  const firstName = (ride?.rider_name ?? 'Rider').split(' ')[0];
+  const dropoff = ride?.dropoff ?? "Drop-off";
+  const firstName = (ride?.rider_name ?? "Rider").split(" ")[0];
 
   useEffect(() => {
     if (!id) return;
@@ -76,8 +84,8 @@ export default function ActiveRideScreen() {
   useRiderCancelWatch(
     id,
     useCallback(() => {
-      router.replace('/(tabs)/home');
-      toast.show({ message: 'The rider cancelled this ride.', tone: 'info' });
+      router.replace("/(tabs)/home");
+      toast.show({ message: "The rider cancelled this ride.", tone: "info" });
     }, [toast]),
   );
 
@@ -108,7 +116,12 @@ export default function ActiveRideScreen() {
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live?.latitude, live?.longitude, dropCoord?.latitude, dropCoord?.longitude]);
+  }, [
+    live?.latitude,
+    live?.longitude,
+    dropCoord?.latitude,
+    dropCoord?.longitude,
+  ]);
 
   // Hold a loader until the ride + a first GPS fix are ready (the map + route
   // draw underneath so they're already there when the loader lifts).
@@ -126,7 +139,8 @@ export default function ActiveRideScreen() {
   useEffect(() => {
     if (!live) return;
     const prev = lastPos.current;
-    if (prev && metresBetween(prev, live) >= 12) setHeading(bearingBetween(prev, live));
+    if (prev && metresBetween(prev, live) >= 12)
+      setHeading(bearingBetween(prev, live));
     lastPos.current = live;
   }, [live?.latitude, live?.longitude]);
 
@@ -146,7 +160,13 @@ export default function ActiveRideScreen() {
     }
     return [live, ...base.slice(nearest)];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routePts, live?.latitude, live?.longitude, dropCoord?.latitude, dropCoord?.longitude]);
+  }, [
+    routePts,
+    live?.latitude,
+    live?.longitude,
+    dropCoord?.latitude,
+    dropCoord?.longitude,
+  ]);
 
   const distToDropKm = live && dropCoord ? haversineKm(live, dropCoord) : null;
   const etaMin = distToDropKm != null ? driveMinutes(distToDropKm) : null;
@@ -165,8 +185,8 @@ export default function ActiveRideScreen() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setConfirmOpen(false);
     router.replace({
-      pathname: '/ride-summary',
-      params: { id: id ?? '', fare: String(ride?.fare ?? 0) },
+      pathname: "/ride-summary",
+      params: { id: id ?? "", fare: String(ride?.fare ?? 0) },
     });
   };
 
@@ -180,8 +200,8 @@ export default function ActiveRideScreen() {
       }
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    router.replace('/(tabs)/home');
-    toast.show({ message: 'Ride cancelled', tone: 'info' });
+    router.replace("/(tabs)/home");
+    toast.show({ message: "Ride cancelled", tone: "info" });
   };
 
   const callRider = () => {
@@ -196,20 +216,25 @@ export default function ActiveRideScreen() {
 
       <MapBackground centerOn={carCoord} follow>
         {remaining ? <RoutePolyline coordinates={remaining} /> : null}
-        {dropCoord ? <RoutePin coordinate={dropCoord} variant="dropoff" /> : null}
+        {dropCoord ? (
+          <RoutePin coordinate={dropCoord} variant="dropoff" />
+        ) : null}
         {carCoord ? (
           <VehicleMarker
             coordinate={carCoord}
             heading={heading}
             size={56}
             label="In ride"
-            source={require('@/assets/images/birdseye-car.png')}
+            source={require("@/assets/images/birdseye-car.png")}
           />
         ) : null}
       </MapBackground>
 
       {/* Turn-by-turn card to the drop-off */}
-      <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.topOverlay}>
+      <SafeAreaView
+        edges={["top"]}
+        pointerEvents="box-none"
+        style={styles.topOverlay}>
         <TurnDirectionsCard
           step={steps[0] ?? null}
           destinationLabel={dropoff}
@@ -217,14 +242,29 @@ export default function ActiveRideScreen() {
         />
       </SafeAreaView>
 
+
       {/* Trip action card */}
-      <SafeAreaView edges={['bottom']} style={styles.bottomWrap}>
+      <SafeAreaView edges={["bottom"]} style={styles.bottomWrap}>
         <View style={styles.card}>
+          {/* Navigation button - floating on top-right of the card */}
+          <View style={styles.navBtnWrapper}>
+            <Pressable
+              style={({ pressed }) => [
+                styles.navBtn,
+                pressed && styles.navBtnPressed,
+              ]}
+              onPress={() => pickupCoord && openTurnByTurn(pickupCoord)}
+              disabled={!pickupCoord}>
+              <Ionicons name="locate-outline" size={20} color={Colors.white} />
+              <Text style={styles.navText}>Navigate</Text>
+            </Pressable>
+          </View>
+
           <View style={styles.statusHeader}>
             <Ionicons name="time-outline" size={18} color={Colors.primary} />
             <Text style={styles.statusHeaderText}>
-              {etaMin != null ? formatDuration(etaMin) : '—'}
-              {distToDropKm != null ? ` · ${distToDropKm.toFixed(1)} km` : ''}
+              {etaMin != null ? formatDuration(etaMin) : "—"}
+              {distToDropKm != null ? ` · ${distToDropKm.toFixed(1)} km` : ""}
             </Text>
             <Text style={styles.statusSub} numberOfLines={1}>
               · Dropping off {firstName}
@@ -232,26 +272,37 @@ export default function ActiveRideScreen() {
           </View>
 
           <View style={styles.contactRow}>
-            <Pressable style={styles.circleBtn} onPress={() => router.push(`/chat/${id}`)} hitSlop={6}>
-              <Ionicons name="chatbubble-ellipses" size={20} color={Colors.primary} />
+            <Pressable
+              style={styles.circleBtn}
+              onPress={() => router.push(`/chat/${id}`)}
+              hitSlop={6}>
+              <Ionicons
+                name="chatbubble-ellipses"
+                size={20}
+                color={Colors.primary}
+              />
             </Pressable>
             <Text style={styles.riderName} numberOfLines={1}>
               {firstName}
             </Text>
-            <Pressable style={styles.circleBtn} onPress={() => setRiderSheetOpen(true)} hitSlop={6}>
+            <Pressable
+              style={styles.circleBtn}
+              onPress={() => setRiderSheetOpen(true)}
+              hitSlop={6}>
               <Ionicons name="person" size={20} color={Colors.primary} />
             </Pressable>
           </View>
 
-          {/* Complete — greyed until the driver reaches the drop-off. Before
-              that, the only way out is Cancel (via the rider sheet). */}
           <Pressable
-            style={[styles.completeBtn, !atDropoff && styles.completeBtnDisabled]}
+            style={[
+              styles.completeBtn,
+              !atDropoff && styles.completeBtnDisabled,
+            ]}
             onPress={() => setConfirmOpen(true)}
             disabled={!atDropoff}>
             <Ionicons name="checkmark-circle" size={18} color={Colors.white} />
             <Text style={styles.completeText}>
-              {atDropoff ? 'Complete trip' : 'Complete at drop-off'}
+              {atDropoff ? "Complete trip" : "Complete at drop-off"}
             </Text>
           </Pressable>
         </View>
@@ -266,10 +317,10 @@ export default function ActiveRideScreen() {
 
       <RiderDetailsSheet
         visible={riderSheetOpen}
-        riderName={ride?.rider_name ?? 'Rider'}
+        riderName={ride?.rider_name ?? "Rider"}
         avatarUrl={ride?.rider_avatar_url}
         tier={tier}
-        payment={ride?.payment_method === 'transfer' ? 'Bank transfer' : 'Cash'}
+        payment={ride?.payment_method === "transfer" ? "Bank transfer" : "Cash"}
         phone={ride?.rider_phone}
         onCall={callRider}
         onCancelWithReason={cancelWithReason}
@@ -298,7 +349,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
   },
   topOverlay: {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
     left: 0,
     right: 0,
@@ -306,7 +357,7 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.sm,
   },
   bottomWrap: {
-    position: 'absolute',
+    position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
@@ -316,17 +367,54 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: Radius.xl,
     padding: Spacing.lg,
+    paddingTop: Spacing.xl + Spacing.md, // Add extra top padding to accommodate the floating button
     marginBottom: Spacing.md,
     gap: Spacing.lg,
-    shadowColor: '#000',
+    shadowColor: "#000",
     shadowOpacity: 0.12,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 4 },
     elevation: 8,
+    position: "relative", // Important for absolute positioning context
+  },
+
+  navBtnWrapper: {
+    position: "absolute",
+    top: -50, 
+    right: Spacing.sm,
+    zIndex: 1,
+  },
+
+  navText: {
+    fontFamily: Fonts.bold,
+    fontSize: 13,
+    color: Colors.white,
+  },
+
+  navBtn: {
+    flexDirection: 'row',
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.pill,
+    padding: Spacing.sm,
+    gap: Spacing.sm,
+    // width: 40,
+    // height: 40,
+    shadowColor: "#000",
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+
+  navBtnPressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.95 }],
   },
   statusHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: Spacing.sm,
   },
   statusHeaderText: {
@@ -341,9 +429,9 @@ const styles = StyleSheet.create({
     color: Colors.mutedText,
   },
   contactRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     gap: Spacing.md,
   },
   circleBtn: {
@@ -351,27 +439,27 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 24,
     backgroundColor: Colors.pillBackground,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   riderName: {
     flex: 1,
-    textAlign: 'center',
+    textAlign: "center",
     fontFamily: Fonts.extraBold,
     fontSize: 18,
     color: Colors.black,
   },
   completeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: Spacing.sm,
     height: 54,
     borderRadius: Radius.pill,
     backgroundColor: Colors.primary,
   },
   completeBtnDisabled: {
-    backgroundColor: '#D9D9D9',
+    backgroundColor: "#D9D9D9",
   },
   completeText: {
     fontFamily: Fonts.bold,
@@ -382,8 +470,8 @@ const styles = StyleSheet.create({
   loaderOverlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: Colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     gap: Spacing.md,
     zIndex: 10,
   },

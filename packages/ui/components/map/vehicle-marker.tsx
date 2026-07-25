@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Image, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { Marker } from 'react-native-maps';
+import { Ionicons } from '@expo/vector-icons';
 
 import { Colors, Fonts, Radius } from '../../constants/theme';
 import { isValidCoord } from '../../lib/map-geo';
@@ -84,7 +85,12 @@ export function VehicleMarker({ coordinate, source, size = 56, heading, label }:
         flat
         rotation={rotation}
         tracksViewChanges={tracks}>
-        <Image source={source} style={{ width, height }} resizeMode="contain" />
+        {/* Navigation arrow icon */}
+        <Ionicons 
+          name="navigate" 
+          size={size} 
+          color={Colors.primary} 
+        />
       </Marker>
       {label ? (
         // Anchored bottom-centre at the coordinate; a transparent spacer under the

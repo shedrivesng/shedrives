@@ -203,12 +203,6 @@ export default function ChatScreen() {
               ) : null}
             </View>
           </View>
-          <Pressable
-            style={({ pressed }) => [styles.navBtn, pressed && styles.navBtnPressed]}
-            onPress={() => openTurnByTurn(pickupCoord)}>
-            <Ionicons name="navigate" size={16} color={Colors.white} />
-            <Text style={styles.navText}>Navigate</Text>
-          </Pressable>
         </View>
       ) : null}
 
@@ -386,23 +380,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.regular,
     fontSize: 13,
     color: Colors.black,
-  },
-  navBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.pill,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 8,
-  },
-  navBtnPressed: {
-    opacity: 0.9,
-  },
-  navText: {
-    fontFamily: Fonts.bold,
-    fontSize: 13,
-    color: Colors.white,
   },
   notesBanner: {
     flexDirection: 'row',
