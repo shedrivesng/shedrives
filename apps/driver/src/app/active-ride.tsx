@@ -289,7 +289,7 @@ export default function ActiveRideScreen() {
               style={styles.circleBtn}
               onPress={() => setRiderSheetOpen(true)}
               hitSlop={6}>
-              <Ionicons name="person" size={20} color={Colors.primary} />
+              <Ionicons name="close" size={20} color={Colors.danger} />
             </Pressable>
           </View>
 

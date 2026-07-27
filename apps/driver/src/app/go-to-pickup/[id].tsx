@@ -24,6 +24,7 @@ import {
   driveMinutes,
   getRouteWithSteps,
   haversineKm,
+  openTurnByTurn,
   type LatLng,
   type TurnStep,
 } from '@/lib/location';
@@ -223,6 +224,20 @@ export default function GoToPickupScreen() {
   const mmss = `${Math.floor(countdown / 60)}:${String(countdown % 60).padStart(2, '0')}`;
   const waitLabel = waitFlip ? 'Waiting for rider' : 'Rider notified';
 
+  // Navigation button component to reuse
+  const NavigationButton = () => (
+    <Pressable
+      style={({ pressed }) => [
+        styles.navBtn,
+        pressed && styles.navBtnPressed,
+      ]}
+      onPress={() => pickupCoord && openTurnByTurn(pickupCoord)}
+      disabled={!pickupCoord}>
+      <Ionicons name="locate-outline" size={20} color={Colors.white} />
+      <Text style={styles.navText}>Navigate</Text>
+    </Pressable>
+  );
+
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
@@ -252,8 +267,13 @@ export default function GoToPickupScreen() {
         />
       </SafeAreaView>
 
-      {/* Bottom action card */}
+      {/* Bottom action card - with navigation button always visible */}
       <SafeAreaView edges={['bottom']} style={styles.bottomWrap}>
+        {/* Navigation button - always visible, positioned absolutely */}
+        <View style={styles.navBtnWrapper}>
+          <NavigationButton />
+        </View>
+
         {!expanded ? (
           // Collapsed peek: time + distance, tap to open contact / start.
           <Pressable style={styles.peek} onPress={() => setExpanded(true)}>
@@ -317,7 +337,7 @@ export default function GoToPickupScreen() {
                 style={styles.circleBtn}
                 onPress={() => setRiderSheetOpen(true)}
                 hitSlop={6}>
-                <Ionicons name="person" size={20} color={Colors.primary} />
+                <Ionicons name="close" size={20} color={Colors.danger} />
               </Pressable>
             </View>
 
@@ -434,7 +454,7 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.white,
     borderRadius: Radius.xl,
-    paddingTop: Spacing.sm,
+    paddingTop: Spacing.xl + Spacing.md,
     paddingBottom: Spacing.lg,
     paddingHorizontal: Spacing.lg,
     marginBottom: Spacing.md,
@@ -448,6 +468,37 @@ const styles = StyleSheet.create({
   cardGripRow: {
     alignItems: 'center',
     paddingBottom: Spacing.xs,
+  },
+  navBtnWrapper: {
+    position: 'absolute',
+    top: -45, // Positioned to overlap both peek and expanded states
+    right: Spacing.md,
+    zIndex: 2, // Higher z-index to stay above everything
+  },
+  navBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.pill,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    gap: Spacing.sm,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+    minWidth: 90,
+  },
+  navBtnPressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.95 }],
+  },
+  navText: {
+    fontFamily: Fonts.bold,
+    fontSize: 13,
+    color: Colors.white,
   },
   statusHeader: {
     flexDirection: 'row',
