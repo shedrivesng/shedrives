@@ -818,15 +818,15 @@ export default function RideTrackingScreen() {
             <View style={styles.moreSection}>
               <Text style={styles.moreTitle}>More</Text>
               <MoreRow icon="share-outline" label="Share ride details" onPress={shareTrip} />
-              <MoreRow icon="chatbubble-outline" label="Contact driver" onPress={openChat} />
-              {!inProgress ? (
-                <MoreRow
+              {inProgress ? (
+                <MoreRow icon="chatbubble-outline" label="Contact driver" onPress={openChat} />
+              ) : null}
+              <MoreRow
                   icon="close-circle-outline"
                   label="Cancel ride"
                   onPress={() => setCancelVisible(true)}
                   danger
                 />
-              ) : null}
             </View>
           </DraggableSheet>
         </View>
