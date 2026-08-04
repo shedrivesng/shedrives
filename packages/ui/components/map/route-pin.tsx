@@ -25,7 +25,7 @@ export function RoutePin({ coordinate, variant, onPress }: Props) {
   }, []);
 
   const isDropoff = variant === 'dropoff';
-  const color = isDropoff ? Colors.black : Colors.primary;
+  const color = isDropoff ? Colors.primaryDark : Colors.primary;
 
   return (
     <Marker
