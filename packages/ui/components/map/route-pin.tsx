@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Marker } from 'react-native-maps';
 
-import { PIN_IMAGES } from './pin-images';
+import { Colors } from '../../constants/theme';
 
 type Coord = { latitude: number; longitude: number };
 
@@ -8,23 +10,52 @@ export type RoutePinVariant = 'pickup' | 'dropoff' | 'pickupHere' | 'pickupEdit'
 
 type Props = {
   coordinate: Coord;
-  // Which pre-rendered pin to show: 'pickup' / 'dropoff' pills, 'pickupHere'
-  // ("Pickup here"), or 'pickupEdit' ("Pickup here / Tap to edit").
   variant: RoutePinVariant;
-  // Optional tap handler (the 'pickupEdit' pin opens the pickup editor).
   onPress?: () => void;
 };
 
-// Bolt-style labelled map pin: a coloured pill, a tail, and the location dot.
-// Rendered from a pre-made bitmap (see pin-images.ts for why) with the dot at
-// the very bottom, so anchor y:1 points it exactly at the coordinate.
+// Replaces the image-based pins with a clean, view-based circle dot that looks
+// like the core of the PulseMarker. The same tracksViewChanges trick ensures
+// Android snapshots it correctly without cropping or partial-render bugs.
 export function RoutePin({ coordinate, variant, onPress }: Props) {
+  const [tracks, setTracks] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setTracks(false), 1200);
+    return () => clearTimeout(t);
+  }, []);
+
+  const isDropoff = variant === 'dropoff';
+  const color = isDropoff ? Colors.black : Colors.primary;
+
   return (
     <Marker
       coordinate={coordinate}
-      anchor={{ x: 0.5, y: 1 }}
-      image={PIN_IMAGES[variant]}
+      anchor={{ x: 0.5, y: 0.5 }}
+      tracksViewChanges={tracks}
       onPress={onPress}
-    />
+      zIndex={2}>
+      <View
+        style={[
+          styles.core,
+          { backgroundColor: color },
+          Platform.OS === 'android' ? { elevation: 4 } : {},
+        ]}
+      />
+    </Marker>
   );
 }
+
+const styles = StyleSheet.create({
+  core: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: Colors.white,
+    // iOS shadow
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+  },
+});

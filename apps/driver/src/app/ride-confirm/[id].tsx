@@ -136,9 +136,7 @@ export default function RideConfirmScreen() {
         {live ? (
           <VehicleMarker
             coordinate={live}
-            size={52}
-            label="You"
-            source={require('@/assets/images/birdseye-car.png')}
+            status="dot"
           />
         ) : null}
       </MapBackground>

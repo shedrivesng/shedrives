@@ -251,9 +251,7 @@ export default function GoToPickupScreen() {
           <VehicleMarker
             coordinate={carCoord}
             heading={heading}
-            size={56}
-            label={arrived ? "You're here" : 'Heading to pickup'}
-            source={require('@/assets/images/birdseye-car.png')}
+            status="dot"
           />
         ) : null}
       </MapBackground>

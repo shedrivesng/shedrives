@@ -223,9 +223,9 @@ export default function ActiveRideScreen() {
           <VehicleMarker
             coordinate={carCoord}
             heading={heading}
+            status="car"
             size={56}
-            label="In ride"
-            source={require("@/assets/images/birdseye-car.png")}
+            carSource={require("@/assets/images/birdseye-car.png")}
           />
         ) : null}
       </MapBackground>

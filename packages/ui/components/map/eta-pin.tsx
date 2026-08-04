@@ -22,7 +22,5 @@ const ANCHOR_Y = (52 + 20 + 54 / 2) / (52 + 20 + 54);
 // from pre-made bitmaps (one per minute value — see pin-images.ts for why);
 // out-of-range minutes fall back to the plain "Pickup here" pin.
 export function EtaPin({ coordinate, minutes }: Props) {
-  const image = ETA_BUBBLES[minutes];
-  if (!image) return <RoutePin coordinate={coordinate} variant="pickupHere" />;
-  return <Marker coordinate={coordinate} anchor={{ x: 0.5, y: ANCHOR_Y }} image={image} />;
+  return <RoutePin coordinate={coordinate} variant="pickup" />;
 }

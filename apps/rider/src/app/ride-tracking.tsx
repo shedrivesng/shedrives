@@ -618,9 +618,10 @@ export default function RideTrackingScreen() {
         {matched && driverCoord ? (
           <VehicleMarker
             coordinate={driverCoord}
-            source={require('@/assets/images/birdseye-car.png')}
             heading={driverHeading}
-            size={46}
+            status={inProgress ? 'car' : 'dot'}
+            size={inProgress ? 56 : 20}
+            carSource={require("@/assets/images/birdseye-car.png")}
           />
         ) : null}
         {inProgress && !driverCoord && live ? <PulseMarker coordinate={live} /> : null}
